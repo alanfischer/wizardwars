@@ -720,9 +720,13 @@ func test_a_corrected_client_corpse_comes_to_rest() -> void:
 
 	assert_false(corpse._correcting, "the correction finished rather than latching on forever")
 	# Came to rest: either it baked — which needs every bone asleep, and the shake re-woke them
-	# each tick so it never could — or its pelvis has simply stopped moving.
+	# each tick so it never could — or its pelvis has simply stopped moving. Within a few
+	# windows, not the first one: a corpse on a floor is chaos, and a limb tipping back over its
+	# cone can stir it once on any change to the solver. The shake never settles at all.
 	var settled := corpse._baked
-	if not settled:
+	for window in 10:
+		if settled:
+			break
 		var was: Vector3 = corpse._root_bone.global_position
 		await _tick(30)
 		settled = corpse._baked or corpse._root_bone.global_position.distance_to(was) < 0.05
