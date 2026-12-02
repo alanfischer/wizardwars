@@ -132,6 +132,61 @@ func test_a_blow_pops_a_prop_and_it_comes_back() -> void:
 	HolidayGroup.respawn_after = was
 
 
+class _Guest:
+	extends CharacterBody3D
+	var is_dead := false
+	var healed := 0.0
+	var mana := 0.0
+
+	func heal(amount: float, _healer: Node3D = null, _allow_overheal := false) -> void:
+		healed += amount
+
+	func add_mana(amount: float) -> void:
+		mana += amount
+
+
+func _guest(at: Vector3) -> _Guest:
+	var g := _Guest.new()
+	g.collision_layer = GameConsts.MASK_PLAYER
+	g.collision_mask = 0
+	var col := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.4
+	capsule.height = 1.8
+	col.shape = capsule
+	col.position = Vector3(0, 0.9, 0)
+	g.add_child(col)
+	_root().add_child(g)
+	_keep(g)
+	g.global_position = at
+	return g
+
+
+func test_a_touch_pops_a_prop_and_gives_a_treat() -> void:
+	var group: HolidayGroup = await _hosted()
+	var prop: HolidayProp = group._hits[0]
+	var guest := _guest(prop.global_position + Vector3(0, 0, prop._touch.get_child(0).shape.radius + 0.3))
+	for i in 20:
+		await _tree().physics_frame
+	assert_true(group.is_popped(0), "walking into a prop pops it")
+	assert_almost_eq(guest.healed, prop.treat, 0.001, "and heals the toucher")
+	assert_almost_eq(guest.mana, prop.treat, 0.001, "and gives mana")
+	assert_true(prop.treat >= HolidayProp.TREAT.x and prop.treat <= HolidayProp.TREAT.y, "a treat by its size")
+	for i in 20:
+		await _tree().physics_frame
+	assert_almost_eq(guest.healed, prop.treat, 0.001, "once, not every poll while it is gone")
+
+
+func test_a_dead_player_pops_nothing() -> void:
+	var group: HolidayGroup = await _hosted()
+	var prop: HolidayProp = group._hits[0]
+	var guest := _guest(prop.global_position)
+	guest.is_dead = true
+	for i in 20:
+		await _tree().physics_frame
+	assert_false(group.is_popped(0), "a corpse leaves it be")
+
+
 func test_a_shot_a_blast_and_a_swing_reach_props() -> void:
 	var group: HolidayGroup = await _hosted()
 	var centre := SpatialQuery.collision_center(group._hits[0])

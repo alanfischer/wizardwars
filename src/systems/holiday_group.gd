@@ -41,6 +41,7 @@ var popped: int:
 	get: return state.x
 var _mesh: MeshInstance3D
 var _hits: Array[HolidayProp] = []
+var _touch_wait := 0.0
 
 
 func setup(data: Dictionary, is_host: bool) -> void:
@@ -73,6 +74,7 @@ func setup(data: Dictionary, is_host: bool) -> void:
 			var hit := HolidayProp.make(self, k, props[k]["at"], props[k]["r"], props[k]["h"])
 			add_child(hit)
 			_hits.append(hit)
+	set_physics_process(is_host)
 
 
 static func material() -> ShaderMaterial:
@@ -125,6 +127,15 @@ func _bounds() -> MeshInstance3D:
 	mi.mesh = mesh
 	mi.position = box.get_center()
 	return mi
+
+
+func _physics_process(delta: float) -> void:
+	_touch_wait -= delta
+	if _touch_wait > 0.0:
+		return
+	_touch_wait = TouchBehavior.POLL_INTERVAL
+	for hit in _hits:
+		hit.check_touch()
 
 
 func net_sync_properties() -> PackedStringArray:
