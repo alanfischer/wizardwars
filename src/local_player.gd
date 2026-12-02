@@ -131,6 +131,7 @@ var _vr_head_residual := Vector3.ZERO   # world-space amount the head has out-ru
 var _on_ladder := false
 var _in_water := false
 var _head_liquid := GameConsts.Liquid.NONE  # what the CAMERA is submerged in, for the fog
+var _underwater := UnderwaterView.new()
 var _is_crouched := false
 var _last_input_cmd: RefCounted = null  # InputCommand; last cmd for server-authoritative send
 
@@ -311,6 +312,8 @@ func set_spectating(enabled: bool) -> void:
 
 
 func _post_ready() -> void:
+	_underwater.name = "Underwater"
+	add_child(_underwater)
 	ClientCommandSystem.register("render", _cmd_render, "/render [wireframe|debug|normal]", "Toggle render debug mode.")
 	ClientCommandSystem.register("pos", _cmd_pos, "/pos [on|off]", "Toggle a live position readout (Godot + GoldSrc units).")
 	ClientCommandSystem.register("invertmouse", _cmd_invert_mouse, "/invertmouse [on|off]",
@@ -1830,10 +1833,8 @@ func _physics_process(delta: float) -> void:
 
 	# Water detection — fog toggle
 	_in_water = _check_water()
-	var head_liquid := _check_head_liquid()
-	if head_liquid != _head_liquid:
-		_head_liquid = head_liquid
-		_set_underwater_fog(head_liquid)
+	_head_liquid = _check_head_liquid()
+	_underwater.update_view(_head_liquid, _active_camera().global_position)
 
 	# Lava/slime damage — offline only. Online (host included) the body puppet's
 	# _physics_process owns it; damage arrives back via sync_player_damage.
@@ -1958,39 +1959,6 @@ func _check_water() -> bool:
 
 func _check_head_liquid() -> GameConsts.Liquid:
 	return SpatialQuery.liquid_at_point(self, _active_camera().global_position)
-
-
-# --- Underwater fog ---
-
-## Colour and density of being submerged, per liquid. One green for all three read as a
-## swimming pool no matter what you had jumped into — ww_volcano and ww_keep are lava.
-const _LIQUID_FOG := {
-	GameConsts.Liquid.WATER: [Color(0.06, 0.15, 0.1), 0.4, 0.25],
-	GameConsts.Liquid.SLIME: [Color(0.10, 0.16, 0.04), 0.35, 0.45],
-	GameConsts.Liquid.LAVA: [Color(0.45, 0.10, 0.02), 0.7, 0.9],
-}
-
-
-## Fog stays enabled on every map's environment, clear above water: on gl_compatibility fog on and
-## off are separate shader variants, so toggling it compiled every visible material on the first dive.
-static func prime_fog(env: Environment) -> void:
-	env.fog_enabled = true
-	env.fog_density = 0.0
-	env.fog_sky_affect = 0.0
-
-
-func _set_underwater_fog(liquid: GameConsts.Liquid) -> void:
-	var world_env := get_tree().root.find_child("WorldEnvironment", true, false) as WorldEnvironment
-	if not world_env or not world_env.environment:
-		return
-	var env := world_env.environment
-	if liquid == GameConsts.Liquid.NONE:
-		env.fog_density = 0.0
-		return
-	var preset: Array = _LIQUID_FOG.get(liquid, _LIQUID_FOG[GameConsts.Liquid.WATER])
-	env.fog_light_color = preset[0]
-	env.fog_light_energy = preset[1]
-	env.fog_density = preset[2]
 
 
 # --- Debug rendering ---

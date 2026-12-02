@@ -55,6 +55,25 @@ class Texture:
         out += struct.pack("<H", 256) + self.palette + b"\0\0"
         return bytes(out)
 
+    def is_liquid(self):
+        """The engine reads underwater fog only off a '!' or "water" texture (Xash3D img_wad.c)."""
+        return self.name.startswith("!") or norm(self.name).startswith("water")
+
+    def keep_liquid_fog(self, original):
+        """Give a liquid texture the original's fog: palette entry 3 is its colour, entry 4's red
+        byte its density. Pixels that drew with those two entries move to the nearest other one."""
+        if not self.is_liquid():
+            return self
+        p = self.palette
+        others = [i for i in range(256) if i not in (3, 4)]
+
+        def nearest(c):
+            return min(others, key=lambda i: sum((p[i * 3 + k] - p[c * 3 + k]) ** 2 for k in range(3)))
+        remap = {3: nearest(3), 4: nearest(4)}
+        self.mips = [bytes(remap.get(c, c) for c in m) for m in self.mips]
+        self.palette = p[:9] + original.palette[9:15] + p[15:]
+        return self
+
     def rgba(self, level=0, decal=False):
         """RGBA bytes of one mip level, applying the `{` (or decal) alpha convention."""
         w, h = self.width >> level, self.height >> level

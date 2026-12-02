@@ -216,6 +216,73 @@ func liquid_at_point(node: Node3D, pos: Vector3) -> GameConsts.Liquid:
 	return found
 
 
+const _LIQUID_MASK := GameConsts.MASK_WATER | GameConsts.MASK_LAVA | GameConsts.MASK_SLIME
+## Liquid volume -> its water surface meshes, found once per volume.
+var _liquid_surfaces := {}
+
+
+## What GoldSrc fogged the view with in the liquid at `pos`: {"surface_y", and "color" +
+## "density" (per metre) when its texture carries fog}. Empty when `pos` is dry. Like the engine,
+## the fog is the first liquid texture of the brush entity `pos` is in, or for the world's own
+## water, of the liquid nearest `pos` — here the water surface over it.
+func liquid_fog_at(node: Node3D, pos: Vector3) -> Dictionary:
+	var hits := _point_hits(node, pos, _LIQUID_MASK, 1)
+	if hits.is_empty():
+		return {}
+	var top := _liquid_top(node, pos)
+	var info := {"surface_y": top}
+	var surface := _surface_over(hits[0].collider as Node, pos, top)
+	if surface and surface.has_meta(&"liquid_fog_color"):
+		info["color"] = surface.get_meta(&"liquid_fog_color")
+		info["density"] = surface.get_meta(&"liquid_fog_density")
+	return info
+
+
+## The height where the liquid over `pos` ends: climbed in steps, then bisected to a centimetre.
+func _liquid_top(node: Node3D, pos: Vector3) -> float:
+	const STEP := 0.5
+	var wet := pos.y
+	var dry := pos.y + STEP
+	while not _point_hits(node, Vector3(pos.x, dry, pos.z), _LIQUID_MASK, 1).is_empty():
+		wet = dry
+		dry += STEP
+		if dry - pos.y > 100.0:
+			return dry
+	for i in 6:
+		var mid := (wet + dry) * 0.5
+		if _point_hits(node, Vector3(pos.x, mid, pos.z), _LIQUID_MASK, 1).is_empty():
+			dry = mid
+		else:
+			wet = mid
+	return (wet + dry) * 0.5
+
+
+func _surface_over(volume: Node, pos: Vector3, top: float) -> MeshInstance3D:
+	var owner_node := volume.get_parent() if volume else null
+	if owner_node == null:
+		return null
+	var key := owner_node.get_instance_id()
+	if not _liquid_surfaces.has(key):
+		var found: Array[MeshInstance3D] = []
+		for mi in owner_node.find_children("*", "MeshInstance3D", true, false):
+			if mi.has_meta(&"is_water_surface"):
+				found.append(mi)
+		_liquid_surfaces[key] = found
+	var best: MeshInstance3D = null
+	var best_score := INF
+	for mi: MeshInstance3D in _liquid_surfaces[key]:
+		if not is_instance_valid(mi):
+			continue
+		var box := mi.global_transform * mi.get_aabb()
+		var dx := maxf(maxf(box.position.x - pos.x, pos.x - box.end.x), 0.0)
+		var dz := maxf(maxf(box.position.z - pos.z, pos.z - box.end.z), 0.0)
+		var score := Vector2(dx, dz).length() + absf(box.end.y - top)
+		if score < best_score:
+			best_score = score
+			best = mi
+	return best
+
+
 ## Ground height under `pos` for something being put down — a dropped flag, a model placed on
 ## spawn — or INF when nothing is under it within 200 m.
 ##
