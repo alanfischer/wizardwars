@@ -164,8 +164,12 @@ func _show(was: int) -> void:
 		var r: float = p["r"]
 		var at: Vector3 = to_global(p["at"]) + Vector3(0, minf(float(p["h"]) * 0.5, 0.6), 0)
 		if popped & bit:
-			ConfettiEffect.spawn(get_parent(), at, colors, r, clampi(int(60.0 + r * 120.0), 60, 160))
-			SoundSystem.play_3d_local(POP_SOUND, at, randf_range(0.9, 1.15))
+			var count := clampi(int(60.0 + r * 120.0), 60, 160)
+			ConfettiEffect.spawn(get_parent(), at, colors, r, count)
+			# Louder and lower the more confetti it throws: a cornucopia booms, a gourd snaps.
+			var big := (count - 60) / 100.0
+			SoundSystem.play_3d_local(POP_SOUND, at, randf_range(0.95, 1.05) * lerpf(1.2, 0.85, big),
+				linear_to_db(count / 100.0))
 		else:
 			ConfettiEffect.spawn(get_parent(), at, colors, r * 0.4, 18)
 
