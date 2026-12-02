@@ -37,6 +37,7 @@ static func _ensure_world_environment(root: Node3D) -> bool:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.5
+	LocalPlayer.prime_fog(env)
 	var we := WorldEnvironment.new()
 	we.name = "WorldEnvironment"
 	we.environment = env
