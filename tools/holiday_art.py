@@ -223,9 +223,9 @@ def pop_sound():
     rng = np.random.default_rng(131)
     n = int(SR * 0.7)
     t = np.arange(n) / SR
-    crack = np.diff(rng.standard_normal(n + 1)) * np.exp(-t / 0.004)
+    crack = np.diff(rng.standard_normal(n + 1)) * (np.exp(-t / 0.004) + 0.35 * np.exp(-t / 0.025))
     sweep = 2 * np.pi * np.cumsum(220.0 - 1400.0 * np.minimum(t, 0.08)) / SR
-    thump = 0.9 * np.sin(sweep) * np.exp(-t / 0.03)
+    thump = 1.2 * np.sin(sweep) * np.exp(-t / 0.05)
     rustle = np.zeros(n)
     for _ in range(140):
         at = int(SR * (0.04 + rng.exponential(0.14)))
@@ -233,10 +233,11 @@ def pop_sound():
             continue
         burst = rng.standard_normal(90) * np.exp(-np.arange(90) / 25.0)
         rustle[at:at + 90] += np.diff(burst, prepend=0.0) * rng.uniform(0.2, 1.0)
-    rustle *= 0.12 * np.exp(-t / 0.3)
+    rustle *= 0.25 * np.exp(-t / 0.3)
     y = crack + thump + rustle
+    y = np.tanh(5.0 * y / np.abs(y).max())  # the crack alone set the peak and left the rest faint
     y *= np.minimum(1.0, (n - np.arange(n)) / (SR * 0.05))  # no click at the end
-    y = y / np.abs(y).max() * 0.8
+    y = y / np.abs(y).max() * 0.95
     with wave.open(POP, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
