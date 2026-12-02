@@ -30,7 +30,7 @@ const PIPELINE_META := &"pipeline_id"
 const PIPELINE_PROPERTY := "metadata/pipeline_id"
 # Bump whenever the conversion pipeline's output changes, to force cached .scn maps to
 # reconvert — the cache keys off this constant, not the BSP's contents.
-const CACHE_VERSION := 3
+const CACHE_VERSION := 4
 
 
 func convert(bsp_name: String) -> bool:

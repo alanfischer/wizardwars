@@ -39,8 +39,14 @@ const ROOM_FAMILIES := {
 	26: [0.70, 0.20, 0.60],  # weirdo
 }
 const FAMILY_SIZE_SCALE := [0.8, 1.0, 1.2]  # small, medium, large
+## GoldSrc's waterroom_type: with the listener's head under, every sound takes the water room.
+const WATER_ROOM := 14
+## The water presets are low-passed hard; Godot's reverb can't dull the dry signal, so a filter
+## on Effects does it for everything the engine's DSP would have touched.
+const UNDERWATER_CUTOFF_HZ := 700.0
 
 var _room_type := 0
+var _underwater := false
 var _room_owner: Node = null
 var _effects := AudioSettings.DEFAULT_EFFECTS
 
@@ -62,6 +68,10 @@ func _ensure_effects_bus() -> void:
 	AudioServer.add_bus(idx)
 	AudioServer.set_bus_name(idx, EFFECTS_BUS)
 	AudioServer.set_bus_send(idx, &"Master")
+	var muffle := AudioEffectLowPassFilter.new()
+	muffle.cutoff_hz = UNDERWATER_CUTOFF_HZ
+	AudioServer.add_bus_effect(idx, muffle, 0)
+	AudioServer.set_bus_effect_enabled(idx, 0, false)
 
 
 ## Create the World bus (routed to Effects) with a reverb sitting at fully dry,
@@ -136,6 +146,22 @@ func set_room_type(roomtype: int, owner_node: Node = null) -> void:
 	if roomtype == _room_type:
 		return
 	_room_type = roomtype
+	_apply_room()
+
+
+## The listener's head went under or came up: muffle everything, as GoldSrc's DSP did.
+func set_underwater(on: bool) -> void:
+	if on == _underwater:
+		return
+	_underwater = on
+	var idx := AudioServer.get_bus_index(EFFECTS_BUS)
+	if idx != -1 and AudioServer.get_bus_effect_count(idx) > 0:
+		AudioServer.set_bus_effect_enabled(idx, 0, on)
+	_apply_room()
+
+
+func _apply_room() -> void:
+	var roomtype := WATER_ROOM if _underwater else _room_type
 	var reverb := _world_reverb()
 	if reverb == null:
 		return

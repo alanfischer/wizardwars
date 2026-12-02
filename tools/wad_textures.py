@@ -4,7 +4,7 @@
 The maps still name the WADs they were built with (halflife.wad, tfc.wad, ...). Those aren't
 shipped: MapConverter loads whichever declared WADs exist and then ww_base.wad, which holds
 every texture any map takes from them. The first committed ww_base.wad is those textures
-copied verbatim; it is the reference every build starts from, read straight out of git.
+copied verbatim; it is the reference every build starts from (see original_wad).
 
 New art is textures/<texture name>.png. A texture without a PNG keeps its original bytes, so
 the WAD is replaced one texture at a time and `status` says how much is left. Needs Pillow.
@@ -31,7 +31,6 @@ import glob
 import os
 import re
 import struct
-import subprocess
 import sys
 
 from PIL import Image, ImageDraw, ImageStat
@@ -44,6 +43,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ART = os.path.join(ROOT, "textures")
 BASE = "ww_base.wad"
 ORIGINAL_CACHE = os.path.join(ROOT, "build", "ww_base.original.wad")
+ORIGINAL_REV = "f320e84f"
 USERDATA = os.path.expanduser("~/Library/Application Support/Godot/app_userdata/Wizard Wars/resources")
 # What decals.wad held. They are coverage ramps, not pictures (see wad.py).
 DECALS = {"{shot1", "{shot2", "{shot3", "{shot4", "{scorch1", "{scorch2", "{scorch3",
@@ -55,20 +55,14 @@ SKIP = {"aaatrigger", "clip", "origin", "sky", "null", "hint", "skip", "{invisib
 
 
 def original_wad():
-    """ww_base.wad as first committed: the untouched stock textures."""
-    rev = subprocess.run(["git", "-C", ROOT, "log", "--diff-filter=A", "--format=%H", "-1", "--", BASE],
-                         capture_output=True, text=True).stdout.strip()
-    if not rev:
-        return Wad(os.path.join(ROOT, BASE))     # not committed yet: it IS the original
-    stamp = ORIGINAL_CACHE + ".rev"
-    if not (os.path.exists(ORIGINAL_CACHE) and os.path.exists(stamp) and open(stamp).read() == rev):
-        os.makedirs(os.path.dirname(ORIGINAL_CACHE), exist_ok=True)
-        blob = subprocess.run(["git", "-C", ROOT, "show", "%s:%s" % (rev, BASE)],
-                              capture_output=True, check=True).stdout
-        with open(ORIGINAL_CACHE, "wb") as f:
-            f.write(blob)
-        with open(stamp, "w") as f:
-            f.write(rev)
+    """ww_base.wad as first committed to wizardwars-archive: the untouched stock textures.
+
+    This repo's history starts after the art was replaced, so its first ww_base.wad is NOT the
+    original and must never be read as one: every build would re-encode replaced art against
+    itself and overwrite the cached original."""
+    if not os.path.exists(ORIGINAL_CACHE):
+        raise SystemExit("%s is missing: it is ww_base.wad at %s in the wizardwars-archive repo"
+                         % (ORIGINAL_CACHE, ORIGINAL_REV))
     return Wad(ORIGINAL_CACHE)
 
 
@@ -175,7 +169,7 @@ def encode(img, original):
             for i, a in enumerate(alpha):
                 idx[i] = 255 if a < 128 else (0 if idx[i] == 255 else idx[i])
         mips.append(bytes(idx))
-    return Texture(name, w, h, mips, bytes(pal))
+    return Texture(name, w, h, mips, bytes(pal)).keep_liquid_fog(original)
 
 
 # --- commands -----------------------------------------------------------------

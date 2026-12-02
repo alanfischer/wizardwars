@@ -552,6 +552,12 @@ func precache_model(path: String) -> void:
 	_model_warmup_nodes[path] = m
 
 
+## Stage any node for _warm_gpu_shaders, for a draw nothing else here covers.
+var _extra_warmup_nodes: Array[Node] = []
+func precache_node(node: Node) -> void:
+	_extra_warmup_nodes.append(node)
+
+
 ## Precache a sprite (loads PNGs into memory).
 ## Also stages the sprite for _warm_gpu_shaders, as imported and in the effect look both ways up.
 var _sprite_warmup_nodes := {}
@@ -1125,6 +1131,7 @@ func precache_resources(scene_root: Node) -> void:
 		SoundSystem.precache(sound_path)
 	# Satchels aren't weapons, so nothing above reaches them.
 	Satchel.precache()
+	UnderwaterView.precache()
 	_warm_gpu_shaders(scene_root)
 	Log.info("Precached resources for %d weapons and %d player classes" % [
 		count, GameConsts.Element.values().size() + 1])
@@ -1245,6 +1252,9 @@ func _warm_gpu_shaders(scene_root: Node) -> void:
 		for sprite: Sprite3D in _sprite_warmup_nodes[path]:
 			vp.add_child(sprite)
 	_sprite_warmup_nodes.clear()
+	for node in _extra_warmup_nodes:
+		vp.add_child(node)
+	_extra_warmup_nodes.clear()
 
 	scene_root.add_child(vp)
 	# Keep alive a few frames so every pass (incl. one-shot particles) actually draws.
