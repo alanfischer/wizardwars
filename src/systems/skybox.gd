@@ -62,6 +62,7 @@ func setup(sky_name: String, map_root: Node = null, sun_ent: Dictionary = {}, da
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.15, 0.15, 0.15)
 	env.ambient_light_energy = 1.0
+	LocalPlayer.prime_fog(env)
 
 	_world_env = WorldEnvironment.new()
 	_world_env.name = "WorldEnvironment"

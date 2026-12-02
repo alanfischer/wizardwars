@@ -1971,19 +1971,26 @@ const _LIQUID_FOG := {
 }
 
 
+## Fog stays enabled on every map's environment, clear above water: on gl_compatibility fog on and
+## off are separate shader variants, so toggling it compiled every visible material on the first dive.
+static func prime_fog(env: Environment) -> void:
+	env.fog_enabled = true
+	env.fog_density = 0.0
+	env.fog_sky_affect = 0.0
+
+
 func _set_underwater_fog(liquid: GameConsts.Liquid) -> void:
 	var world_env := get_tree().root.find_child("WorldEnvironment", true, false) as WorldEnvironment
 	if not world_env or not world_env.environment:
 		return
 	var env := world_env.environment
-	env.fog_enabled = liquid != GameConsts.Liquid.NONE
-	if not env.fog_enabled:
+	if liquid == GameConsts.Liquid.NONE:
+		env.fog_density = 0.0
 		return
 	var preset: Array = _LIQUID_FOG.get(liquid, _LIQUID_FOG[GameConsts.Liquid.WATER])
 	env.fog_light_color = preset[0]
 	env.fog_light_energy = preset[1]
 	env.fog_density = preset[2]
-	env.fog_sky_affect = 0.0
 
 
 # --- Debug rendering ---
