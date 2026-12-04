@@ -83,7 +83,7 @@ func create_server_peer(port: int, max_clients: int) -> MultiplayerPeer:
 	var peer := _new_peer()
 	if peer == null:
 		return null
-	peer_error = int(peer.call(&"create_server", port, max_clients))
+	peer_error = int(peer.call(&"create_server", port, max_clients)) as Error
 	return peer if peer_error == OK else null
 
 
@@ -92,7 +92,7 @@ func create_client_peer(address: String, port: int) -> MultiplayerPeer:
 	var peer := _new_peer()
 	if peer == null:
 		return null
-	peer_error = int(peer.call(&"create_client", address, port))
+	peer_error = int(peer.call(&"create_client", address, port)) as Error
 	return peer if peer_error == OK else null
 
 
