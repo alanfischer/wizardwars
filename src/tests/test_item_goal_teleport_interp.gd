@@ -7,7 +7,6 @@ extends "res://src/tests/test_base.gd"
 
 func _spawn_item_as_client() -> ItemTFGoal:
 	NetworkManager.test_authority = NetworkManager.TestAuthority.CLIENT
-	NetworkManager.transport.relevance_events = true
 	var item := ItemTFGoal.new()
 	item.set_meta("entity", {"classname": "item_tfgoal", "goal_no": "1"})
 	_root().add_child(item)
@@ -28,7 +27,6 @@ func _buffer_has_data(id: int) -> bool:
 
 func _cleanup(item: Node) -> void:
 	NetworkManager.test_authority = NetworkManager.TestAuthority.REAL
-	NetworkManager.transport.relevance_events = false
 	NetworkManager.reset_entities()
 	item.queue_free()
 

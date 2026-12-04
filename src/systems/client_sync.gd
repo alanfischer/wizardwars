@@ -339,11 +339,7 @@ func _on_sync_player_respawn(peer_id: int) -> void:
 			remote.apply_remote_spawn_state(remote.element, true, false)
 		else:
 			remote.reset_for_spawn(remote.element, true, false)
-		# On goldnet collision is presence-gated, so the stream re-enables it on PVS re-entry;
-		# force-enabling here would strand an out-of-view respawn as invisible-but-colliding.
-		if not NetworkManager.transport.relevance_events:
-			var shape = remote.get_node_or_null("CollisionShape3D")
-			if shape:
-				shape.set_deferred("disabled", false)
+		# Collision is presence-gated, so the stream re-enables it on PVS re-entry; force-enabling
+		# here would strand an out-of-view respawn as invisible-but-colliding.
 		for st in [GameConsts.StatusType.POISON, GameConsts.StatusType.BURNING, GameConsts.StatusType.FROSTED]:
 			_remove_floating_status(remote, st)

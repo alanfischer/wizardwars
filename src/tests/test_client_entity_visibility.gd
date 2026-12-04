@@ -20,7 +20,6 @@ class FakeMapEntity:
 
 func _spawn_as_client(starts_off: bool) -> FakeMapEntity:
 	NetworkManager.test_authority = NetworkManager.TestAuthority.CLIENT
-	NetworkManager.transport.relevance_events = true
 	var e := FakeMapEntity.new()
 	e.starts_off = starts_off
 	e.set_meta("entity", {"classname": "test_entity"})
@@ -31,7 +30,6 @@ func _spawn_as_client(starts_off: bool) -> FakeMapEntity:
 
 func _cleanup(e: Node) -> void:
 	NetworkManager.test_authority = NetworkManager.TestAuthority.REAL
-	NetworkManager.transport.relevance_events = false
 	NetworkManager.reset_entities()
 	e.queue_free()
 

@@ -212,18 +212,6 @@ var pvs_visible: int = 0  # client: tracked entities in this client's PVS (relev
 var pvs_total: int = 0    # client: all tracked entities the server sees
 var _pvs_stats_timer := 0.0
 
-# peer_id -> { entity_id -> true } for movers in that peer's PVS. Diffed each relevancy tick into
-# explicit activate/deactivate events (sync_entity_relevance), so clients gate mover render/collision
-# on real server relevancy, not guessed packet cadence.
-var _peer_relevant: Dictionary = {}
-var _relevancy_timer := 0.0
-const RELEVANCY_INTERVAL := 0.1  # 10 Hz — PVS transitions are rare (crossing a leaf boundary)
-
-# Server's clock on a small dedicated stream (transport header isn't portably touchable) — the only
-# server-clock feed always present regardless of entity traffic, so mover shadow state can freeze
-# while idle (GoldSrc idle-free) without starving the clock.
-var _server_time_beacon_timer := 0.0
-const SERVER_TIME_BEACON_INTERVAL := 1.0 / 15.0
 
 
 var net_ping_ms := 0              # latest RTT in ms
@@ -281,23 +269,7 @@ func kick_peer(peer_id: int, reason: String) -> void:
 		return
 	if peer_id == multiplayer.get_unique_id():
 		return  # can't kick yourself — rpc-to-self is invalid and the host owns the session
-	if transport.kick(_peer, peer_id, reason):
-		return
-	if is_peer_connected(peer_id):
-		receive_kick_reason.rpc_id(peer_id, reason)
-	# Give the RPC a moment to arrive before the server closes the connection
-	await get_tree().create_timer(0.1).timeout
-	if _peer and is_peer_connected(peer_id):
-		_peer.disconnect_peer(peer_id)
-
-
-## Stock only: goldnet's disconnect carries the reason itself (transport.kick).
-@rpc("authority", "call_remote", "reliable", 2)
-func receive_kick_reason(reason: String) -> void:
-	# Logged as well as shown: a player reporting "it just disconnected" leaves the reason in
-	# client.log, where the popup they clicked through is not.
-	Log.info("Kicked by server: %s" % reason)
-	_disconnect_reason = reason
+	transport.kick(_peer, peer_id, reason)  # the reason rides the disconnect itself
 
 
 func disconnect_from_game() -> void:
@@ -657,7 +629,6 @@ func reset_entities() -> void:
 	_synced_entities.clear()
 	_entity_buffers.clear()
 	_pending_entity_state.clear()
-	_peer_relevant.clear()
 	# Peers must re-announce readiness (request_player_states) after loading the new map, or the
 	# server streams mover baselines during their reload window and poisons their replication path
 	# cache — the "no brush models after a map change" bug. Dropped on disconnect too, by _clear_peer_state.
@@ -806,7 +777,6 @@ func _erase_peer_state(id: int) -> void:
 	_peers.erase(id)
 	_vr_hand_positions.erase(id)
 	_map_ready_peers.erase(id)
-	_peer_relevant.erase(id)
 	_free_owner_state(id)
 
 
@@ -815,7 +785,6 @@ func _clear_peer_state() -> void:
 	_peers.clear()
 	_vr_hand_positions.clear()
 	_map_ready_peers.clear()
-	_peer_relevant.clear()
 	for id in _owner_states.keys():
 		_free_owner_state(id)
 
@@ -993,16 +962,6 @@ func _process_session(delta: float) -> void:
 			for peer_id in multiplayer.get_peers():
 				var vt: Vector2i = VisibilitySystem.count_visible_to_peer(peer_id)
 				_sync_pvs_stats.rpc_id(peer_id, vt.x, vt.y)
-		_relevancy_timer += delta
-		if _relevancy_timer >= RELEVANCY_INTERVAL:
-			_relevancy_timer = 0.0
-			_update_peer_relevancy()
-		# Stock transport only — under goldnet every snapshot header already carries the clock.
-		if not transport.is_goldnet:
-			_server_time_beacon_timer += delta
-			if _server_time_beacon_timer >= SERVER_TIME_BEACON_INTERVAL:
-				_server_time_beacon_timer = 0.0
-				_sync_server_time.rpc(Time.get_ticks_msec())
 
 
 ## Public server status: what is running and who is on it. Bots hold negative synthetic peer ids.
@@ -1071,8 +1030,7 @@ func is_clock_synced() -> bool:
 
 
 ## Feed one server-time observation (ms) into the estimator. Called from the goldnet snapshot
-## header (server_time_received), the stock beacon (_sync_server_time), and remote-player snapshot
-## stamps. Stale/reordered observations are ignored inside the helper.
+## header (server_time_received) and remote-player snapshot stamps. Stale/reordered observations are ignored inside the helper.
 func _update_server_clock(server_time_ms: int) -> void:
 	_server_clock.sample(server_time_ms)
 
@@ -1151,14 +1109,6 @@ func _net_pong(client_time: int) -> void:
 	_on_pong_received(client_time)
 
 
-## Server → Clients: the server's current clock (Time.get_ticks_msec). The always-on feed for the
-## client server-clock estimator, independent of any entity traffic. Unreliable — a dropped beacon
-## just means one fewer offset sample; the estimator ratchets/slews on the rest.
-@rpc("authority", "call_remote", "unreliable")
-func _sync_server_time(server_time_ms: int) -> void:
-	_update_server_clock(server_time_ms)
-
-
 func _on_pong_received(client_time: int) -> void:
 	var rtt := Time.get_ticks_msec() - client_time
 	if rtt < 0:
@@ -1209,8 +1159,8 @@ func _set_tick_interval(interval: float) -> void:
 	INTERP_DELAY = clampf(INTERP_DELAY, INTERP_DELAY_MIN, INTERP_DELAY_MAX)
 
 
-## Server: retune the broadcast rate (sv_updaterate). The synchronizers' replication_interval drives
-## stock, and goldnet's snapshot_rate caps every client's grant, which goldnet re-derives itself.
+## Server: retune the broadcast rate (sv_updaterate). goldnet's snapshot_rate caps every client's
+## grant.
 func apply_sv_updaterate(rate: float) -> void:
 	_set_tick_interval(1.0 / clampf(rate, UPDATERATE_MIN, UPDATERATE_MAX))
 	for sync in _pvs_syncs:
@@ -1395,7 +1345,7 @@ func send_request_chat(message: String, team_only: bool) -> void:
 
 ## One input command, as FireControl.command_fields(); one missing a field rebuilds as null. A command
 ## stream (CommandStream): each call arrives once, in order. goldnet carries it over its uplink,
-## sending only the fields that changed since the last; stock, as the reliable RPC it is.
+## sending only the fields that changed since the last.
 @rpc("any_peer", "call_remote", "reliable")
 func submit_input(fields: Dictionary) -> void:
 	if not multiplayer.is_server():
@@ -1416,7 +1366,7 @@ func submit_input(fields: Dictionary) -> void:
 func _add_owner_state(peer_id: int) -> OwnerState:
 	_free_owner_state(peer_id)
 	var node := OwnerState.create(peer_id)
-	node.sync.replication_interval = NET_TICK_INTERVAL  # stock would otherwise send every frame
+	node.sync.replication_interval = NET_TICK_INTERVAL
 	add_child(node)
 	_owner_states[peer_id] = node
 	return node
@@ -2180,9 +2130,9 @@ func _sync_pvs_stats(visible: int, total: int) -> void:
 
 # --- Transport ---
 
-## What the live transport can do. Stock until main._install_goldnet swaps in GoldnetTransport,
-## which is the one decision there is — it never swaps again. Assign a stub to exercise a path.
-var transport := StockTransport.new()
+## goldnet, once main._install_goldnet hands it the API; until then, or without libgoldnet, an inert
+## one that can't host or join. Assign a stub to exercise a path.
+var transport := GoldnetTransport.new(null)
 
 
 ## Tell goldnet an entity's replicated state just changed, so the next snapshot reads it. Otherwise
@@ -2192,12 +2142,12 @@ var transport := StockTransport.new()
 ## Only affects the slots that sync declared in its "gn_push" meta; every other slot is polled
 ## every tick regardless. So a missed call costs the read this exists to avoid — it cannot silently
 ## stale a property nobody promised to announce, which is why there's no audit mode to run.
-## No-ops on the stock transport and off-server.
+## No-op without libgoldnet and off-server.
 func mark_entity_dirty(node: Node) -> void:
 	transport.mark_dirty(node)
 
 
-## Deferred to the physics step like the stock time beacon so all unreliable clock samples land in one place.
+## Deferred to the physics step so all unreliable clock samples land in one place.
 func _on_goldnet_server_time(server_time_ms: int) -> void:
 	_update_server_clock(server_time_ms)
 	if view_diag != null:
@@ -2214,93 +2164,6 @@ func _on_entity_relevance_lost(sync: Object) -> void:
 	var entity := (sync as Node).get_parent()
 	if entity and entity.has_method(&"set_present_from_server"):
 		entity.set_present_from_server(false)
-
-
-func _update_peer_relevancy() -> void:
-	if transport.relevance_events:
-		return  # goldnet delivers PVS relevance through its snapshot; this reliable RPC is stock-only
-	# Collect movers once (peer-independent) rather than probing every synced entity per-peer.
-	var movers: Array[int] = []
-	for id in _synced_entities:
-		var node = _synced_entities[id]
-		if node and is_instance_valid(node) and node.get(_MOVER_NET_PROP):
-			movers.append(id)
-	for peer_id in multiplayer.get_peers():
-		if not is_peer_map_ready(peer_id):
-			continue
-		var cur := {}
-		for id in movers:
-			if VisibilitySystem.is_entity_visible_to_peer(id, peer_id):
-				cur[id] = true
-		# First pass seeds prev to the FULL mover set: EntityBase._present defaults true on the client,
-		# so diffing against "all present" makes the first pass emit an explicit leave for everything
-		# out of PVS. (Only computed on the first pass; a .get() default would rebuild it every tick.)
-		var prev: Dictionary = _peer_relevant[peer_id] if _peer_relevant.has(peer_id) else _all_present(movers)
-		# Batch the crossings into one reliable RPC. Enters carry a baseline transform; leaves are id-only.
-		var enter_ids := PackedInt32Array()
-		var enter_pos := PackedVector3Array()
-		var enter_rot := PackedVector3Array()
-		var enter_stamps := PackedInt32Array()
-		var leave_ids := PackedInt32Array()
-		for id in cur:
-			if not prev.has(id):
-				var node = _synced_entities.get(id)
-				var tn: Node3D = _resolve_transform_node(node) if node else null
-				var pub = node.get(_MOVER_NET_PROP) if node else null
-				enter_ids.append(id)
-				if tn:
-					enter_pos.append(tn.global_position)
-					enter_rot.append(tn.global_rotation)
-					enter_stamps.append(pub.mover_net_stamp if pub else Time.get_ticks_msec())
-				else:
-					enter_pos.append(Vector3.ZERO)
-					enter_rot.append(Vector3.ZERO)
-					enter_stamps.append(0)
-		for id in prev:
-			if not cur.has(id):
-				leave_ids.append(id)
-		if enter_ids.size() > 0 or leave_ids.size() > 0:
-			sync_entity_relevance.rpc_id(peer_id, enter_ids, enter_pos, enter_rot, enter_stamps, leave_ids)
-		_peer_relevant[peer_id] = cur
-
-
-## First-pass baseline: every mover present, so the initial diff emits an explicit leave for
-## everything the peer can't see (client defaults to present).
-func _all_present(movers: Array[int]) -> Dictionary:
-	var d := {}
-	for id in movers:
-		d[id] = true
-	return d
-
-
-## Enters carry a baseline transform (pos/rot/stamp) so the client renders at the correct position
-## the instant it becomes relevant. Single render authority (drives EntityBase._present); reliable so
-## it can't drift.
-@rpc("authority", "call_remote", "reliable")
-func sync_entity_relevance(enter_ids: PackedInt32Array, enter_pos: PackedVector3Array,
-		enter_rot: PackedVector3Array, enter_stamps: PackedInt32Array, leave_ids: PackedInt32Array) -> void:
-	_apply_entity_relevance_local(enter_ids, enter_pos, enter_rot, enter_stamps, leave_ids)
-
-
-func _apply_entity_relevance_local(enter_ids: PackedInt32Array, enter_pos: PackedVector3Array,
-		enter_rot: PackedVector3Array, enter_stamps: PackedInt32Array, leave_ids: PackedInt32Array) -> void:
-	for i in enter_ids.size():
-		var node = _synced_entities.get(enter_ids[i])
-		if not node or not is_instance_valid(node):
-			# Safe to drop, unlike entity state: _present defaults true and the create is
-			# itself PVS-gated, so an unknown id has nothing to stale — and the next
-			# transform batch reseeds anything that did miss.
-			continue
-		# Seed the interp buffer with the reliable baseline BEFORE flipping present on, so the first
-		# rendered frame is at the correct position (not one held stale from before it left our PVS).
-		if enter_stamps[i] != 0:
-			push_mover_snapshot(enter_ids[i], enter_stamps[i], enter_pos[i], enter_rot[i], Vector3.ZERO)
-		if node.has_method("set_present_from_server"):
-			node.set_present_from_server(true)
-	for id in leave_ids:
-		var node = _synced_entities.get(id)
-		if node and is_instance_valid(node) and node.has_method("set_present_from_server"):
-			node.set_present_from_server(false)
 
 
 func _apply_entity_state_local(entity_id: int, state: Dictionary) -> void:

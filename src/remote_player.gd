@@ -82,17 +82,14 @@ var net_stamp_ms := 0
 var _applied_element := -1
 var _net_sync: MultiplayerSynchronizer = null
 
-# Client-side PVS presence: local-clock ms of the last player-state packet received for this
-# puppet (0 = never). The host only streams a player's state to peers who can see it, so
-# visibility self-heals from the stream — render while packets arrive, hide once they stop.
-# Host puppets ignore this (they're authoritative; see _process).
+# Local-clock ms of the last player-state packet received for this puppet (0 = never). A gap longer
+# than PRESENCE_TIMEOUT_MS is a re-entry into this client's PVS: push_snapshot drops the stale
+# snapshots so the puppet snaps to where it is rather than sliding across the hole.
 var _last_state_recv_ms: int = 0
-# No packet for this long (ms) ⇒ out of PVS (or dead) ⇒ hide. A few net ticks of slack so
-# normal unreliable packet loss doesn't flicker the puppet. Re-entry shows it on the next packet.
 const PRESENCE_TIMEOUT_MS := 250
 
-# goldnet backstop: local-clock ms of the last state bundle received while PRESENT (0 = none).
-# goldnet presence rides explicit enter/leave events with no timeout, so a missed leave would
+# Backstop: local-clock ms of the last state bundle received while PRESENT (0 = none).
+# Presence rides explicit enter/leave events with no timeout, so a missed leave would
 # strand a puppet visible+frozen until respawn/despawn — this catches that case instead.
 var _last_bundle_ms: int = 0
 const GOLDNET_STALE_HIDE_MS := 750
@@ -348,9 +345,9 @@ func _on_spawn_state_reset() -> void:
 	_snapshots.clear()
 	_render_flags = 0  # the respawn handler cleared the sprites and reset_for_spawn the invisibility
 	LagCompensation.forget(peer_id)
-	# Client relevance-driven puppets: don't force-show on respawn, or a puppet respawning
-	# outside the viewer's PVS would strand visible. Let the PVS stream reveal it instead.
-	if NetworkManager.transport.relevance_events and not is_host_puppet:
+	# A client puppet isn't force-shown on respawn, or one respawning outside the viewer's PVS would
+	# strand visible. The PVS stream reveals it instead.
+	if not is_host_puppet:
 		set_present_from_server(false)
 	else:
 		visible = true
@@ -676,8 +673,8 @@ func set_net_state(seq: int, pos: Vector3, yaw: float, pitch: float, vel: Vector
 	NetworkManager.mark_entity_dirty(self)
 
 
-## Every slot of the BAKED NetSync. The config itself lives in remote_player.tscn (under stock a
-## runtime-added sync never pairs), so this table carries the hints only — but it lists every slot,
+## Every slot of the BAKED NetSync. The config itself lives in remote_player.tscn, so this table
+## carries the hints only — but it lists every slot,
 ## which is what lets apply() catch the two drifting apart. yaw/pitch pack to a byte at GoldSrc
 ## angle precision, pos/vel to half-floats, net_stamp_ms to a delta off the header time. push is
 ## exactly what set_net_state writes; peer_id/element/team are spawn props nothing marks.
@@ -697,8 +694,7 @@ const PLAYER_SPEC := {
 
 
 ## Wire the child MultiplayerSynchronizer that replaces the manual per-tick player broadcast. The
-## synchronizer and its replication config are BAKED into remote_player.tscn (under stock a
-## runtime-added one gets no replication-ID handshake and never pairs); here we only wire what
+## synchronizer and its replication config are BAKED into remote_player.tscn; here we only wire what
 ## can't live in a scene — the per-slot hints, the per-peer PVS filter (a Callable) and the
 ## client receive hook.
 func _setup_net_synchronizer() -> void:
@@ -708,7 +704,7 @@ func _setup_net_synchronizer() -> void:
 	if _net_sync == null:
 		return
 	# Per-peer PVS gating via _net_visible_to; NetworkManager pushes its result into peer_visibility
-	# each net tick — the single gate both stock and goldnet read (see NetworkManager._pvs_syncs).
+	# each net tick — the gate goldnet reads (see NetworkManager._pvs_syncs).
 	NetworkManager.register_pvs_sync(_net_sync, _net_visible_to, _net_pvs_epoch)
 	# apply(), not build(): the scene owns the config, so this stamps the hints and reports drift
 	# from it — a hint naming a slot the config lost is otherwise ignored in silence.
@@ -757,11 +753,10 @@ func _on_net_synchronized() -> void:
 	# A bundle arrived: refresh the goldnet staleness backstop (see _update_pvs_presence). Stamp it
 	# here, not in push_snapshot, so an idle puppet whose seq hasn't advanced still counts as present.
 	_last_bundle_ms = Time.get_ticks_msec()
-	# goldnet: a state bundle arriving IS this puppet's PVS-enter event, so reveal it here (the leave
-	# comes through NetworkManager._on_entity_relevance_lost). A late bundle can't resurrect a hidden
-	# dead puppet — set_present_from_server gates the reveal on is_dead. No-op on stock.
-	if NetworkManager.transport.relevance_events:
-		set_present_from_server(true)
+	# A state bundle arriving IS this puppet's PVS-enter event, so reveal it here (the leave comes
+	# through NetworkManager._on_entity_relevance_lost). A late bundle can't resurrect a hidden dead
+	# puppet — set_present_from_server gates the reveal on is_dead.
+	set_present_from_server(true)
 	# Feed the server-time stamp into the slewed clock; interp brackets need it.
 	NetworkManager._update_server_clock(net_stamp_ms)
 	current_weapon_idx = net_weapon_idx
@@ -932,24 +927,16 @@ func _update_host_local_visibility() -> void:
 		visible = should_render
 
 
-## Client (stock path): show this puppet exactly while player-state packets keep arriving — the host
-## streams a player only to peers who can see them, so packet presence is the visibility signal.
-## Skipped on goldnet, where explicit PVS enter/leave (set_present_from_server) drives presence instead.
+## Client: explicit PVS enter/leave (set_present_from_server) drives presence, not packet timing —
+## but a MISSED leave (dropped, capped, or never generated when a puppet's sync goes silent) would
+## strand this puppet visible and frozen. Backstop: a still-visible puppet that has received no bundle
+## in GOLDNET_STALE_HIDE_MS is a missed leave (a present puppet streams every ~33ms), so hide it. A
+## later bundle re-shows it via _on_net_synchronized. This can't fight a real leave (that clears
+## `visible` first) or a correctly-streamed puppet.
 func _update_pvs_presence() -> void:
-	if NetworkManager.transport.relevance_events:
-		# goldnet drives presence via enter/leave events, not packet timing — but a MISSED leave
-		# (dropped, capped, or never generated when a puppet's sync goes silent) would strand this
-		# puppet visible and frozen with no timeout to recover. Backstop: a still-visible puppet that
-		# has received no bundle in GOLDNET_STALE_HIDE_MS is a missed leave (a present puppet streams
-		# every ~33ms), so hide it. A later bundle re-shows it via _on_net_synchronized. This can't
-		# fight a real leave (that clears `visible` first) or a correctly-streamed puppet.
-		if visible and _last_bundle_ms != 0 \
-				and Time.get_ticks_msec() - _last_bundle_ms > GOLDNET_STALE_HIDE_MS:
-			set_present_from_server(false)
-		return
-	var present := _last_state_recv_ms != 0 \
-		and Time.get_ticks_msec() - _last_state_recv_ms < PRESENCE_TIMEOUT_MS
-	set_present_from_server(present)
+	if visible and _last_bundle_ms != 0 \
+			and Time.get_ticks_msec() - _last_bundle_ms > GOLDNET_STALE_HIDE_MS:
+		set_present_from_server(false)
 
 
 ## Presence contract: the transport tells us when this puppet enters our PVS (state bundle →

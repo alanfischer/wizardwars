@@ -123,7 +123,7 @@ func _cmd_quit(_args: String) -> void:
 # Sim commands only affect THIS endpoint's outgoing packets (goldnet transport, send-side);
 # configure the opposite leg on its own endpoint (e.g. GOLDNET_LATENCY on a headless server).
 func _sim_ready() -> bool:
-	if not NetworkManager.transport.is_goldnet:
+	if not NetworkManager.transport.available():
 		reply_err("network simulation requires the goldnet transport")
 		return false
 	return true
