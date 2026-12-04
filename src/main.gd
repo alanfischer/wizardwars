@@ -957,8 +957,9 @@ func _physics_process(delta: float) -> void:
 			_server_process_frames = 0
 			var _bw: Array = NetworkManager.pop_bandwidth()
 			var _np2: int = maxi(NetworkManager.player_count(), 1)
-			Log.info("[Bandwidth] up=%.0f KB/s down=%.0f KB/s pkts=%.0f/s | per-peer up=%.1f KB/s (%.0f kbit/s)" % [
-				_bw[0]/1024.0/_win, _bw[1]/1024.0/_win, _bw[2]/_win,
+			Log.info("[Bandwidth] up=%.2f KB/s down=%.2f KB/s pkts up=%.0f/s down=%.0f/s B/pkt up=%.1f down=%.1f | per-peer up=%.1f KB/s (%.0f kbit/s)" % [
+				_bw[0]/1024.0/_win, _bw[1]/1024.0/_win, _bw[2]/_win, _bw[3]/_win,
+				_bw[0]/maxf(_bw[2], 1.0), _bw[1]/maxf(_bw[3], 1.0),
 				_bw[0]/1024.0/_win/_np2, _bw[0]*8.0/1000.0/_win/_np2])
 			_server_cal_usec = 0
 			_server_cal_samples = 0
