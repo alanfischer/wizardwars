@@ -68,45 +68,23 @@ func link_stats(peer := 1) -> Dictionary:
 	return _mp.get_peer_stats(peer) if _mp else {}
 
 
-## goldnet's wire version; 0 = no goldnet.
-func protocol_version() -> int:
-	return _mp.get_protocol_version() if _mp else 0
-
-
-## The error from the last create_*_peer call that returned null.
-var peer_error := OK
-
-
-## The peer host() listens with: GoldNetPeer, raw UDP with goldnet's own handshake. Null on failure
-## (peer_error).
-func create_server_peer(port: int, max_clients: int) -> MultiplayerPeer:
-	var peer := _new_peer()
-	if peer == null:
-		return null
-	peer_error = int(peer.call(&"create_server", port, max_clients)) as Error
-	return peer if peer_error == OK else null
-
-
-## The peer join() connects with. Null on failure (peer_error).
-func create_client_peer(address: String, port: int) -> MultiplayerPeer:
-	var peer := _new_peer()
-	if peer == null:
-		return null
-	peer_error = int(peer.call(&"create_client", address, port)) as Error
-	return peer if peer_error == OK else null
-
-
-func _new_peer() -> MultiplayerPeer:
+## A fresh GoldNetPeer (raw UDP with goldnet's own handshake) for host() or join() to open, or null
+## without libgoldnet. Named only through ClassDB, like the API.
+func new_peer() -> MultiplayerPeer:
 	if _mp == null or not ClassDB.class_exists(&"GoldNetPeer"):
-		peer_error = ERR_UNAVAILABLE
 		return null
+	_last_totals = {}
 	return ClassDB.instantiate(&"GoldNetPeer")
 
 
-## Drops a client, with a reason that rides the disconnect itself.
+## Drops a client, with a reason that rides the disconnect itself where the peer can carry one.
 func kick(peer: MultiplayerPeer, peer_id: int, reason: String) -> void:
-	if peer != null and peer.has_method(&"kick"):
+	if peer == null:
+		return
+	if peer.has_method(&"kick"):
 		peer.call(&"kick", peer_id, reason)
+	else:
+		peer.disconnect_peer(peer_id)
 
 
 ## Why a client's connection failed or ended, in words; empty if it didn't say.
@@ -116,7 +94,6 @@ func close_reason(peer: MultiplayerPeer) -> String:
 	return str(peer.call(&"get_close_reason"))
 
 
-var _totals_peer := 0
 var _last_totals := {}
 
 
@@ -126,9 +103,6 @@ func pop_bandwidth(peer: MultiplayerPeer) -> Array:
 	if peer == null or not peer.has_method(&"get_totals"):
 		return [0, 0, 0, 0]
 	var totals: Dictionary = peer.call(&"get_totals")
-	if peer.get_instance_id() != _totals_peer:
-		_totals_peer = peer.get_instance_id()
-		_last_totals = {}
 	var out := []
 	for key: String in ["bytes_sent", "bytes_received", "packets_sent", "packets_received"]:
 		out.append(int(totals[key]) - int(_last_totals.get(key, 0)))

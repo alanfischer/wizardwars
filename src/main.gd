@@ -119,8 +119,6 @@ var _skybox: Skybox
 var _map_world: Node
 ## The player at this keyboard: LocalPlayer, HUD, menus, briefing (src/systems/local_view.gd).
 var _local_view: Node
-## Set when the goldnet extension isn't there — a broken install. Offline play only.
-var _goldnet_missing := false
 var _sv_updaterate := 0.0  # --sv-updaterate <hz>: server broadcast rate; 0 = leave at the default
 
 
@@ -274,7 +272,6 @@ func _parse_cmdline_args() -> void:
 ## global enable and no audit mode.
 func _install_goldnet() -> void:
 	if not ClassDB.class_exists(&"GoldNetMultiplayer"):
-		_goldnet_missing = true
 		push_error("goldnet: extension not loaded (GoldNetMultiplayer missing) — offline play only")
 		Log.warn("goldnet: libgoldnet is missing from the game folder — this game cannot host or join")
 		return
@@ -612,7 +609,7 @@ func _on_lobby_join(ip: String, _map_name: String) -> void:
 	# Opened now, not after map+resources finish — that's too late if the join itself stalls.
 	Log.enable_file_logging("client.log")
 	_renderer_trial.log_active_renderer()
-	if _goldnet_missing:
+	if not NetworkManager.transport.available():
 		# Without libgoldnet there is no transport at all: say why here, not as a failed connect.
 		if _lobby:
 			# show_menu() resets the status label and re-enables the controls, so it goes first.

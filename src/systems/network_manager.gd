@@ -231,9 +231,13 @@ var _corrections_window: Array[float] = []  # timestamps of recent corrections
 
 
 func host() -> Error:
-	_peer = transport.create_server_peer(PORT, MAX_CLIENTS)
-	if _peer == null:
-		return transport.peer_error
+	var peer := transport.new_peer()
+	if peer == null:
+		return ERR_UNAVAILABLE
+	var err := int(peer.call(&"create_server", PORT, MAX_CLIENTS)) as Error
+	if err != OK:
+		return err
+	_peer = peer
 	if _net_profile_applied:
 		_net_profile_applied = not NetProfiles.apply(multiplayer, NetProfiles.OFF)
 	multiplayer.multiplayer_peer = _peer
@@ -249,9 +253,13 @@ func host() -> Error:
 func join(ip: String) -> Error:
 	if _peer != null and _peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED:
 		return ERR_ALREADY_IN_USE
-	_peer = transport.create_client_peer(ip, PORT)
-	if _peer == null:
-		return transport.peer_error
+	var peer := transport.new_peer()
+	if peer == null:
+		return ERR_UNAVAILABLE
+	var err := int(peer.call(&"create_client", ip, PORT)) as Error
+	if err != OK:
+		return err
+	_peer = peer
 	_apply_net_profile()
 	multiplayer.multiplayer_peer = _peer
 	multiplayer.peer_connected.connect(_on_peer_connected)
@@ -449,7 +457,7 @@ func unregister_player(peer_id: int) -> void:
 
 
 ## Host-side teardown of one player slot: the puppet, the entities it owns, and the visibility
-## bookkeeping keyed by its peer id. Bots go through here too — they have no ENet peer, so
+## bookkeeping keyed by its peer id. Bots go through here too — they have no network peer, so
 ## peer_disconnected never fires for them, and the spawner's `despawned` only reaches clients.
 ## Anything that frees a puppet without this leaves the registry holding a freed object, and the
 ## next tick calls into it. False means the peer held no slot and the caller still owns the body.
@@ -766,9 +774,7 @@ func _on_peer_connected(id: int) -> void:
 
 func _on_peer_disconnected(id: int) -> void:
 	Log.info("Peer disconnected: %d" % id)
-	_erase_peer_state(id)
-	if is_host():
-		forget_peer.rpc(id)  # goldnet relays nothing between clients, so they hear it from us
+	drop_peer_state(id)
 	peer_disconnected.emit(id)
 
 
@@ -789,14 +795,14 @@ func _clear_peer_state() -> void:
 		_free_owner_state(id)
 
 
-## "This peer is gone": drop its per-peer state here and on every client. What bot removal needs,
-## since a bot has no ENet peer to close and so never raises peer_disconnected. Deliberately does
+## "This peer is gone": drop its per-peer state here, and from the host on every client, which don't
+## hear of one another's departures (and a bot has no network peer to depart). Deliberately does
 ## NOT touch the player registry — callers still have to despawn the body, and bot_system's teardown
 ## runs this first and needs the body afterwards.
 func drop_peer_state(id: int) -> void:
 	_erase_peer_state(id)
-	if is_online():
-		forget_peer.rpc(id)  # bots have no ENet peer; tell clients to drop it too
+	if is_host():
+		forget_peer.rpc(id)
 
 
 ## A peer is gone: the host broadcasts this for every departure, bots included (they have no network
@@ -913,8 +919,7 @@ func _on_server_disconnected() -> void:
 
 ## A join that never completed (server full, unreachable, or handshake timed out). Without this the
 ## peer stays assigned in a DISCONNECTED state and _process keeps asking it for is_server()/
-## get_unique_id(), erroring every frame forever. ENet gives no way to tell the causes apart; goldnet's
-## handshake does.
+## get_unique_id(), erroring every frame forever. goldnet's handshake says which cause it was.
 func _on_connection_failed() -> void:
 	_disconnect_reason = transport.close_reason(_peer)
 	Log.info("Connection failed: %s" % (_disconnect_reason if not _disconnect_reason.is_empty() else "no reason given"))

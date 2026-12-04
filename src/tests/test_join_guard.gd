@@ -10,10 +10,8 @@ class OpeningTransport:
 	extends GoldnetTransport
 	func _init() -> void:
 		super(null)
-	func create_client_peer(address: String, port: int) -> MultiplayerPeer:
-		var peer := ENetMultiplayerPeer.new()
-		peer_error = peer.create_client(address, port)
-		return peer if peer_error == OK else null
+	func new_peer() -> MultiplayerPeer:
+		return ENetMultiplayerPeer.new()
 
 
 var _saved_transport: GoldnetTransport

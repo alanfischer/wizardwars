@@ -26,8 +26,6 @@ class RecordingAPI:
 		dirtied.append(node)
 	func get_peer_stats(peer: int) -> Dictionary:
 		return {"peer": peer}
-	func get_protocol_version() -> int:
-		return 8
 	func set_manual_send(on: bool) -> void:
 		manual = on
 	func send_snapshots() -> void:
@@ -46,10 +44,7 @@ func test_without_goldnet_every_call_is_inert() -> void:
 	t.set_command_rate(30.0, true)
 	t.send_snapshots()
 	assert_eq(t.link_stats(), {}, "no link measures without goldnet")
-	assert_eq(t.protocol_version(), 0, "and no wire version")
-	assert_true(t.create_server_peer(9999, 4) == null, "it can't host")
-	assert_eq(t.peer_error, ERR_UNAVAILABLE, "and says it's unavailable")
-	assert_true(t.create_client_peer("127.0.0.1", 9999) == null, "or join")
+	assert_true(t.new_peer() == null, "it has no peer to host or join with")
 	assert_eq(t.pop_bandwidth(null), [0, 0, 0, 0], "and has no socket to count")
 
 
@@ -89,6 +84,5 @@ func test_goldnet_forwards_every_member() -> void:
 	assert_eq([api.command_rate, api.auto_command_rate], [0.0, true], "and the same for its command rate")
 	assert_eq(t.link_stats(), {"peer": 1}, "the link's measures, as this client sees them")
 	assert_eq(t.link_stats(7), {"peer": 7}, "or as the server sees a peer's")
-	assert_eq(t.protocol_version(), 8, "the wire version, for the join handshake")
 	t.send_snapshots()
 	assert_eq(api.sends, 1, "a send per call")
