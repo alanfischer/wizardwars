@@ -4,8 +4,8 @@
 
 goldnet-godot stops riding SceneMultiplayer. It talks to its MultiplayerPeer as a plain datagram
 pipe, and a new `GoldNetPeer` is a MultiplayerPeer over raw UDP with GoldSrc's connectionless
-handshake. WW uses `GoldNetPeer` under goldnet and keeps `ENetMultiplayerPeer` + stock
-SceneMultiplayer as its fallback.
+handshake. WW uses `GoldNetPeer`, and goldnet is now its only transport: the stock fallback
+(SceneMultiplayer over ENet) is gone.
 
 ## Why
 
@@ -67,15 +67,18 @@ reason. `WIRE_VERSION` goes to 12: the carriage changes for every peer type.
 
 ### WW
 
-- `host()` / `join()` ask the transport for the peer: `GoldNetPeer` under goldnet,
-  `ENetMultiplayerPeer` under stock.
+- `host()` / `join()` ask the transport for a `GoldNetPeer`. Without libgoldnet the game plays
+  offline and refuses to host or join.
+- Stock is dropped, and with it everything it needed: `StockTransport` and `--stock`, the presence
+  timeout and `sync_entity_relevance` RPC (goldnet sends PVS leaves), the server-time beacon (the
+  snapshot header carries the clock), and the channel-2 kick-reason RPC (the disconnect carries it).
 - `announce_transport` goes: the handshake checks the version, and a stock/goldnet mix can't
   connect at all. A failed connection shows the peer's reason, or a hint that the server may run
   a different version.
 - With no relay, clients no longer hear `peer_disconnected` for other clients, so the server
   broadcasts `forget_peer` for every departure, as it already does for bots.
 - `pop_bandwidth` reads `GoldNetPeer`'s totals under goldnet.
-- Voice and the kick reason ride the netchan unchanged.
+- Voice rides the netchan unchanged.
 
 ## Order
 
