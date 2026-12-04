@@ -98,7 +98,7 @@ after), averaged over 5 s windows after the join.
 | Client → server | 3.0 KB/s, 50 B/packet | 2.2–2.3 KB/s, 38 B/packet | −12 B/packet, about −25% |
 
 The saving is about 12–13 B per packet each way, a little under the ~16 B estimate. With UDP/IP's
-28 B counted, an idle snapshot goes from ~90 B to ~77 B on the wire.
+28 B counted, this scene's average snapshot goes from ~91 B to ~78 B on the wire.
 
 On `modem28` (client-side sim, auto rates) the picture is noisier than two runs can settle. Uplink
 packets were 55 → 45 B, and auto `cl_cmdrate` spent the room on more of them (24 → 35 packets/s).
