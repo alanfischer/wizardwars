@@ -119,10 +119,6 @@ var _skybox: Skybox
 var _map_world: Node
 ## The player at this keyboard: LocalPlayer, HUD, menus, briefing (src/systems/local_view.gd).
 var _local_view: Node
-var _use_goldnet := true  # default transport: GoldNetMultiplayer (GoldSrc ack-delta). --stock opts out.
-## Set when goldnet was wanted but the extension was not there — a broken install, not a choice.
-## Joining on stock against a goldnet server draws the world and no entities at all, so we refuse.
-var _goldnet_missing := false
 var _sv_updaterate := 0.0  # --sv-updaterate <hz>: server broadcast rate; 0 = leave at the default
 
 
@@ -213,8 +209,6 @@ func _flag_handlers() -> Dictionary:
 		# fails to initialise Godot silently falls back, the preference would never match what is
 		# running, and we would relaunch forever.
 		"--renderer-applied": func() -> void: _renderer_applied = true,
-		"--goldnet": func() -> void: _use_goldnet = true,  # the default; kept for explicitness/scripts
-		"--stock": func() -> void: _use_goldnet = false,  # stock SceneMultiplayer, if goldnet regresses
 	}
 
 
@@ -258,17 +252,15 @@ func _parse_cmdline_args() -> void:
 		Log.info("Admin password configured (chat /auth enabled)")
 
 
-## Replaces the SceneTree's default MultiplayerAPI with GoldNetMultiplayer before any map loads.
-## GoldNet delegates handshake/@rpc to an inner SceneMultiplayer and replaces only state replication
-## with GoldSrc-style unreliable ack-delta snapshots. Falls back to stock if the extension is missing.
+## Replaces the SceneTree's default MultiplayerAPI with GoldNetMultiplayer before any map loads:
+## GoldSrc-style unreliable ack-delta snapshots, with every RPC on goldnet's netchan, over
+## GoldNetPeer's raw UDP. goldnet is the only network transport: without the extension the game plays
+## offline and refuses to host or join.
 ##
 ## GoldnetTransport.install below is unguarded: goldnet's GDScript-facing API is fixed, so
-## class_exists is the whole compatibility question and per-method probing only ever simulated a
-## graceful path that does not exist (a mixed session is unserviceable either way — see
-## NetworkManager.announce_transport). It runs BEFORE set_multiplayer, so a binary too old to
-## answer one of its calls errors out with the tree still on stock, which is a self-consistent
-## session that announce_transport can then refuse. NetworkManager.transport is committed last,
-## after the install succeeds, so a failure part-way can never leave the game claiming goldnet.
+## class_exists is the whole compatibility question. goldnet's handshake refuses another wire version
+## with a reason. NetworkManager.transport is committed last, after the install succeeds, so a failure
+## part-way can never leave the game claiming goldnet.
 ##
 ## Spawner capture is NOT armed here any more: goldnet arms it itself on its first poll and when a
 ## peer is set, and wraps on the spot anything that beats both. It used to need a call right here,
@@ -280,9 +272,8 @@ func _parse_cmdline_args() -> void:
 ## global enable and no audit mode.
 func _install_goldnet() -> void:
 	if not ClassDB.class_exists(&"GoldNetMultiplayer"):
-		_goldnet_missing = true
-		push_error("goldnet: extension not loaded (GoldNetMultiplayer missing) — staying on stock SceneMultiplayer")
-		Log.warn("goldnet: libgoldnet is missing from the game folder — this client cannot join")
+		push_error("goldnet: extension not loaded (GoldNetMultiplayer missing) — offline play only")
+		Log.warn("goldnet: libgoldnet is missing from the game folder — this game cannot host or join")
 		return
 	var mp: MultiplayerAPI = ClassDB.instantiate(&"GoldNetMultiplayer")
 	var transport := GoldnetTransport.install(mp)
@@ -355,8 +346,7 @@ func _ready() -> void:
 		if not lr["ok"]:
 			push_error("--%s: %s" % [limit_key, lr["error"]])
 	_apply_bsp_hulls()
-	if _use_goldnet:
-		_install_goldnet()
+	_install_goldnet()
 	# Must run after the transport installs (apply_sv_updaterate pushes into goldnet) but before
 	# hosting, so the first synchronizer registers at the right rate. Always, so goldnet knows the
 	# rate it grants clients under.
@@ -619,10 +609,8 @@ func _on_lobby_join(ip: String, _map_name: String) -> void:
 	# Opened now, not after map+resources finish — that's too late if the join itself stalls.
 	Log.enable_file_logging("client.log")
 	_renderer_trial.log_active_renderer()
-	if _goldnet_missing:
-		# The connection itself would succeed — @rpc rides the inner SceneMultiplayer — and the
-		# world would draw. Nothing else would: goldnet owns every spawn and synchronizer, so a
-		# stock client is handed no entities at all. Say so here rather than in an empty map.
+	if not NetworkManager.transport.available():
+		# Without libgoldnet there is no transport at all: say why here, not as a failed connect.
 		if _lobby:
 			# show_menu() resets the status label and re-enables the controls, so it goes first.
 			_lobby.show_menu()
@@ -956,8 +944,9 @@ func _physics_process(delta: float) -> void:
 			_server_process_frames = 0
 			var _bw: Array = NetworkManager.pop_bandwidth()
 			var _np2: int = maxi(NetworkManager.player_count(), 1)
-			Log.info("[Bandwidth] up=%.0f KB/s down=%.0f KB/s pkts=%.0f/s | per-peer up=%.1f KB/s (%.0f kbit/s)" % [
-				_bw[0]/1024.0/_win, _bw[1]/1024.0/_win, _bw[2]/_win,
+			Log.info("[Bandwidth] up=%.2f KB/s down=%.2f KB/s pkts up=%.0f/s down=%.0f/s B/pkt up=%.1f down=%.1f | per-peer up=%.1f KB/s (%.0f kbit/s)" % [
+				_bw[0]/1024.0/_win, _bw[1]/1024.0/_win, _bw[2]/_win, _bw[3]/_win,
+				_bw[0]/maxf(_bw[2], 1.0), _bw[1]/maxf(_bw[3], 1.0),
 				_bw[0]/1024.0/_win/_np2, _bw[0]*8.0/1000.0/_win/_np2])
 			_server_cal_usec = 0
 			_server_cal_samples = 0

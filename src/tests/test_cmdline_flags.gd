@@ -20,7 +20,7 @@ const EXPECTED_ARITY := {
 	"--bots": 1, "--botskill": 1, "--mapcycle": 1,
 	"--timelimit": 1, "--scorelimit": 1, "--fraglimit": 1, "--time": 1, "--rain": 1, "--lightning": 1, "--temperature": 1, "--wind": 1, "--dynamic-weather": 0, "--holiday": 1,
 	"--http-downloads-dir": 1, "--http-base-url": 1, "--admin-password": 1,
-	"--renderer-applied": 0, "--goldnet": 0, "--stock": 0,
+	"--renderer-applied": 0,
 }
 
 
@@ -113,11 +113,11 @@ func test_real_handlers_write_their_fields() -> void:
 	var handlers: Dictionary = m._flag_handlers()
 	var subset := {}
 	for flag in ["--server", "--host", "--map", "--team", "--class", "--bots", "--bsp-hulls",
-			"--stock", "--auto-fire-slot", "--timelimit"]:
+			"--auto-fire-slot", "--timelimit"]:
 		subset[flag] = handlers[flag]
 	var problems := MainScript.apply_flags(PackedStringArray([
 			"--server", "--host", "--map", "ww_hunt", "--team", "2", "--class", "ice",
-			"--bots", "4", "--bsp-hulls", " ON ", "--stock", "--auto-fire-slot", "3",
+			"--bots", "4", "--bsp-hulls", " ON ", "--auto-fire-slot", "3",
 			"--timelimit", " 15 "]), subset)
 	assert_eq(problems.size(), 0, "clean line")
 	assert_true(m._is_dedicated_server, "--server")
@@ -127,6 +127,5 @@ func test_real_handlers_write_their_fields() -> void:
 	assert_eq(m._client_join._auto_class, GameConsts.element_from_name("ice"), "--class resolves a name")
 	assert_eq(m._auto_bots, 4, "--bots")
 	assert_eq(m._bsp_hulls_arg, "on", "--bsp-hulls trimmed and lowercased")
-	assert_false(m._use_goldnet, "--stock opts out of the default transport")
 	assert_eq(m._auto_fire_slot, 3, "--auto-fire-slot")
 	assert_eq(m._limit_args.get("timelimit"), "15", "--timelimit trimmed into _limit_args")

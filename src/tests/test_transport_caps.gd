@@ -1,8 +1,7 @@
 extends "res://src/tests/test_base.gd"
-## The transport is resolved once at install and never swaps, so what is worth pinning is the two
-## implementations. Stock has to be INERT rather than an error: mark_dirty runs per entity per tick
-## on every session without goldnet. The goldnet side is testable because the facade takes any
-## MultiplayerAPI, so a fake satisfies it.
+## The transport is resolved once at install and never swaps. Without libgoldnet it has to be INERT
+## rather than an error: mark_dirty runs per entity per tick even offline. The installed side is
+## testable because the facade takes any MultiplayerAPI, so a fake satisfies it.
 
 
 ## Stands in for GoldNetMultiplayer: the members install() and the forwarders touch.
@@ -27,34 +26,30 @@ class RecordingAPI:
 		dirtied.append(node)
 	func get_peer_stats(peer: int) -> Dictionary:
 		return {"peer": peer}
-	func get_protocol_version() -> int:
-		return 8
 	func set_manual_send(on: bool) -> void:
 		manual = on
 	func send_snapshots() -> void:
 		sends += 1
 
 
-func test_stock_answers_no_and_no_ops() -> void:
-	var t := StockTransport.new()
-	assert_false(t.is_goldnet, "stock is not goldnet")
-	assert_false(t.relevance_events, "so PVS relevance falls to the game-level RPC")
+func test_without_goldnet_every_call_is_inert() -> void:
+	var t := GoldnetTransport.new(null)
+	assert_false(t.available(), "nothing to network with")
 	var n := _keep(Node.new())
 	_root().add_child(n)
-	t.mark_dirty(n)  # must not error — this runs per entity per tick on every stock session
+	t.mark_dirty(n)  # must not error — this runs per entity per tick
 	t.set_snapshot_rate(30.0)
 	t.set_update_rate(20)
 	t.set_rate(5000, false)
 	t.set_command_rate(30.0, true)
 	t.send_snapshots()
 	assert_eq(t.link_stats(), {}, "no link measures without goldnet")
-	assert_eq(t.protocol_version(), 0, "and no wire version for the join handshake")
+	assert_true(t.new_peer() == null, "it has no peer to host or join with")
+	assert_eq(t.pop_bandwidth(null), [0, 0, 0, 0], "and has no socket to count")
 
 
-func test_goldnet_reports_what_it_is() -> void:
-	var t := GoldnetTransport.new(RecordingAPI.new())
-	assert_true(t.is_goldnet, "for the join handshake and the sim commands")
-	assert_true(t.relevance_events, "relevance rides the snapshot")
+func test_goldnet_is_available() -> void:
+	assert_true(GoldnetTransport.new(RecordingAPI.new()).available(), "for the sim commands")
 
 
 ## One call has to arm relevance AND wire both signals, or the transport installs half-configured.
@@ -62,7 +57,7 @@ func test_install_wires_every_goldnet_specific_member() -> void:
 	var api := RecordingAPI.new()
 	var t := GoldnetTransport.install(api)
 	assert_true(api.relevance_armed, "install armed relevance events")
-	assert_true(t.relevance_events, "and the flag agrees with what was armed")
+	assert_true(t.available(), "and the transport is live")
 	assert_true(api.entity_relevance_lost.is_connected(NetworkManager._on_entity_relevance_lost),
 			"PVS leave markers reach NetworkManager")
 	assert_true(api.server_time_received.is_connected(NetworkManager._on_goldnet_server_time),
@@ -89,17 +84,5 @@ func test_goldnet_forwards_every_member() -> void:
 	assert_eq([api.command_rate, api.auto_command_rate], [0.0, true], "and the same for its command rate")
 	assert_eq(t.link_stats(), {"peer": 1}, "the link's measures, as this client sees them")
 	assert_eq(t.link_stats(7), {"peer": 7}, "or as the server sees a peer's")
-	assert_eq(t.protocol_version(), 8, "the wire version, for the join handshake")
 	t.send_snapshots()
 	assert_eq(api.sends, 1, "a send per call")
-
-
-## relevance_events is a plain field, so a stock transport with it flipped exercises the relevance
-## path with no production hook — and mark_dirty stays the no-op, so the flip cannot crash a caller.
-func test_relevance_path_is_reachable_without_goldnet() -> void:
-	var t := StockTransport.new()
-	t.relevance_events = true
-	assert_false(t.is_goldnet, "without claiming the transport changed")
-	var n := _keep(Node.new())
-	_root().add_child(n)
-	t.mark_dirty(n)

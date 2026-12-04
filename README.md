@@ -70,8 +70,7 @@ The scripts look for Godot at `/Applications/Godot.app` or `~/Applications/Godot
 
 Game flags go after the `--`. The useful ones: `--map`, `--bots <n>`, `--botskill`, `--name`,
 `--team`, `--class`, `--timelimit`, `--scorelimit`, `--fraglimit`, `--mapcycle <file>`,
-`--admin-password`, `--bsp-hulls on|off`, and `--stock` to fall back from goldnet to Godot's
-own `SceneMultiplayer` (both ends must agree). `src/main.gd`'s `_flag_handlers()` is the full
+`--admin-password` and `--bsp-hulls on|off`. `src/main.gd`'s `_flag_handlers()` is the full
 list, and a mistyped flag is reported rather than ignored.
 
 Maps convert from `.bsp` to a cached `.scn` the first time they load; `./convert.sh` does all

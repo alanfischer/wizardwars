@@ -1,20 +1,19 @@
 class_name GoldnetTransport
-extends StockTransport
+extends RefCounted
 
-## goldnet's answers, wrapping the installed GoldNetMultiplayer. Never names it as a type —
-## libgoldnet is optional, and an unresolved type would fail to parse instead of falling back.
+## WW's network transport: the installed GoldNetMultiplayer, and GoldNetPeer under it. Names neither
+## as a type, so a game folder missing libgoldnet still parses and plays offline. Without the
+## library every call here is a no-op and host/join fail with ERR_UNAVAILABLE.
 
 var _mp: MultiplayerAPI
 
 
 func _init(mp: MultiplayerAPI) -> void:
 	_mp = mp
-	is_goldnet = true
-	relevance_events = true
 
 
 ## Every goldnet-specific wire in one place, so none can be left half-done. Call BEFORE
-## set_multiplayer: a binary too old to answer one leaves the tree on stock.
+## set_multiplayer.
 static func install(mp: MultiplayerAPI) -> GoldnetTransport:
 	mp.set_relevance_events(true)
 	mp.set_manual_send(true)  # snapshots go out per server tick (NetworkManager.snapshot_due), not on a timer
@@ -24,35 +23,88 @@ static func install(mp: MultiplayerAPI) -> GoldnetTransport:
 	return GoldnetTransport.new(mp)
 
 
+## False when libgoldnet isn't loaded: the game can play offline, and nothing else.
+func available() -> bool:
+	return _mp != null
+
+
 func mark_dirty(node: Node) -> void:
-	_mp.mark_dirty(node)
+	if _mp:
+		_mp.mark_dirty(node)
 
 
 func set_snapshot_rate(hz: float) -> void:
-	_mp.snapshot_rate = hz
+	if _mp:
+		_mp.snapshot_rate = hz
 
 
 func send_snapshots() -> void:
-	_mp.send_snapshots()
+	if _mp:
+		_mp.send_snapshots()
 
 
+## Client: the most bytes per second the server may send us (GoldSrc rate), or let goldnet pick it.
 func set_rate(bytes_per_sec: int, auto: bool) -> void:
-	_mp.rate = bytes_per_sec
-	_mp.auto_rate = auto
+	if _mp:
+		_mp.rate = bytes_per_sec
+		_mp.auto_rate = auto
 
 
+## Client: the snapshots per second we ask to be served at (GoldSrc cl_updaterate); 0 = all of them.
 func set_update_rate(hz: int) -> void:
-	_mp.update_rate = hz
+	if _mp:
+		_mp.update_rate = hz
 
 
+## Input packets per second (GoldSrc cl_cmdrate); 0 = one per command.
 func set_command_rate(hz: float, auto: bool) -> void:
-	_mp.command_rate = hz
-	_mp.auto_command_rate = auto
+	if _mp:
+		_mp.command_rate = hz
+		_mp.auto_command_rate = auto
 
 
+## The link's measures (goldnet's get_peer_stats; a client passes 1).
 func link_stats(peer := 1) -> Dictionary:
-	return _mp.get_peer_stats(peer)
+	return _mp.get_peer_stats(peer) if _mp else {}
 
 
-func protocol_version() -> int:
-	return _mp.get_protocol_version()
+## A fresh GoldNetPeer (raw UDP with goldnet's own handshake) for host() or join() to open, or null
+## without libgoldnet. Named only through ClassDB, like the API.
+func new_peer() -> MultiplayerPeer:
+	if _mp == null or not ClassDB.class_exists(&"GoldNetPeer"):
+		return null
+	_last_totals = {}
+	return ClassDB.instantiate(&"GoldNetPeer")
+
+
+## Drops a client, with a reason that rides the disconnect itself where the peer can carry one.
+func kick(peer: MultiplayerPeer, peer_id: int, reason: String) -> void:
+	if peer == null:
+		return
+	if peer.has_method(&"kick"):
+		peer.call(&"kick", peer_id, reason)
+	else:
+		peer.disconnect_peer(peer_id)
+
+
+## Why a client's connection failed or ended, in words; empty if it didn't say.
+func close_reason(peer: MultiplayerPeer) -> String:
+	if peer == null or not peer.has_method(&"get_close_reason"):
+		return ""
+	return str(peer.call(&"get_close_reason"))
+
+
+var _last_totals := {}
+
+
+## [sent bytes, received bytes, sent packets, received packets] on the socket since the last call,
+## UDP/IP headers not counted.
+func pop_bandwidth(peer: MultiplayerPeer) -> Array:
+	if peer == null or not peer.has_method(&"get_totals"):
+		return [0, 0, 0, 0]
+	var totals: Dictionary = peer.call(&"get_totals")
+	var out := []
+	for key: String in ["bytes_sent", "bytes_received", "packets_sent", "packets_received"]:
+		out.append(int(totals[key]) - int(_last_totals.get(key, 0)))
+	_last_totals = totals
+	return out

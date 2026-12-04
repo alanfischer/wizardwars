@@ -175,7 +175,7 @@ func _setup_mover_sync() -> void:
 	# Deferred so it runs after _seed_game_visible reads `visible` further down in the caller's
 	# _ready — hiding for PVS first made every client entity seed _game_visible = false and stay
 	# dark for the whole map (160 of ww_2fort's env_sprites were affected).
-	if _is_network_client() and NetworkManager.transport.relevance_events:
+	if _is_network_client():
 		_set_present.call_deferred(false)
 
 

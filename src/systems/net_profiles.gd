@@ -53,7 +53,7 @@ static func display_name(id: String) -> String:
 	return PROFILES.get(id, PROFILES[OFF])["name"]
 
 
-## Sets both legs on a goldnet MultiplayerAPI. False on stock, or a goldnet without the receive sim.
+## Sets both legs on a goldnet MultiplayerAPI. False without goldnet, or a goldnet without the receive sim.
 static func apply(mp: MultiplayerAPI, id: String) -> bool:
 	if not "recv_sim_config" in mp:
 		return false

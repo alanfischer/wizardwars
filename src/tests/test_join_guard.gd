@@ -4,8 +4,28 @@ extends "res://src/tests/test_base.gd"
 ## slow link). Once disconnected, joining works again.
 
 
+## Opens a real connection attempt without libgoldnet: ENet, which stays CONNECTING with nothing at
+## the other end, the state the guard is about.
+class OpeningTransport:
+	extends GoldnetTransport
+	func _init() -> void:
+		super(null)
+	func new_peer() -> MultiplayerPeer:
+		return ENetMultiplayerPeer.new()
+
+
+var _saved_transport: GoldnetTransport
+
+
+func _setup_test(test_name: String) -> void:
+	super(test_name)
+	_saved_transport = NetworkManager.transport
+	NetworkManager.transport = OpeningTransport.new()
+
+
 func _teardown_test() -> void:
 	NetworkManager.disconnect_from_game()
+	NetworkManager.transport = _saved_transport
 	super()
 
 
