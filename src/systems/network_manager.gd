@@ -27,7 +27,7 @@ const PORT := 9050
 const MAX_CLIENTS := 8
 const SETTINGS_PATH := "user://settings.cfg"  # shared with lobby_ui; we own the [net] section
 
-var _peer: ENetMultiplayerPeer
+var _peer: MultiplayerPeer
 var _disconnect_reason := ""  # set by server before kicking, or on unexpected drop
 var last_join_address := ""  # last address join() accepted; where /connect with no argument goes back to
 
@@ -243,10 +243,9 @@ var _corrections_window: Array[float] = []  # timestamps of recent corrections
 
 
 func host() -> Error:
-	_peer = ENetMultiplayerPeer.new()
-	var err := _peer.create_server(PORT, MAX_CLIENTS)
-	if err != OK:
-		return err
+	_peer = transport.create_server_peer(PORT, MAX_CLIENTS)
+	if _peer == null:
+		return transport.peer_error
 	if _net_profile_applied:
 		_net_profile_applied = not NetProfiles.apply(multiplayer, NetProfiles.OFF)
 	multiplayer.multiplayer_peer = _peer
@@ -262,10 +261,9 @@ func host() -> Error:
 func join(ip: String) -> Error:
 	if _peer != null and _peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED:
 		return ERR_ALREADY_IN_USE
-	_peer = ENetMultiplayerPeer.new()
-	var err := _peer.create_client(ip, PORT)
-	if err != OK:
-		return err
+	_peer = transport.create_client_peer(ip, PORT)
+	if _peer == null:
+		return transport.peer_error
 	_apply_net_profile()
 	multiplayer.multiplayer_peer = _peer
 	multiplayer.peer_connected.connect(_on_peer_connected)
@@ -283,6 +281,8 @@ func kick_peer(peer_id: int, reason: String) -> void:
 		return
 	if peer_id == multiplayer.get_unique_id():
 		return  # can't kick yourself — rpc-to-self is invalid and the host owns the session
+	if transport.kick(_peer, peer_id, reason):
+		return
 	if is_peer_connected(peer_id):
 		receive_kick_reason.rpc_id(peer_id, reason)
 	# Give the RPC a moment to arrive before the server closes the connection
@@ -291,45 +291,13 @@ func kick_peer(peer_id: int, reason: String) -> void:
 		_peer.disconnect_peer(peer_id)
 
 
-## Channel 2 keeps it off goldnet's netchan: it has 0.1 s to land before the disconnect and can't
-## wait for a snapshot.
+## Stock only: goldnet's disconnect carries the reason itself (transport.kick).
 @rpc("authority", "call_remote", "reliable", 2)
 func receive_kick_reason(reason: String) -> void:
 	# Logged as well as shown: a player reporting "it just disconnected" leaves the reason in
 	# client.log, where the popup they clicked through is not.
 	Log.info("Kicked by server: %s" % reason)
 	_disconnect_reason = reason
-
-
-## A client reports its transport as its first message after connecting. A mixed session is not a
-## degraded session: goldnet claims every MultiplayerSpawner spawn and every synchronizer and never
-## forwards them to the inner SceneMultiplayer, so whichever side is on stock receives no entities
-## at all — it connects, chats, downloads the map, draws the world, and stands alone in it. The
-## @rpc path survives (goldnet delegates that to the inner), which is the only reason this call
-## gets through to say so. Two goldnet wire versions drop each other's packets, so this rides channel
-## 2, off goldnet's netchan, to get through either way. Refuse the join instead of letting it look
-## like it worked. The argument is goldnet's wire version, 0 = none.
-@rpc("any_peer", "call_remote", "reliable", 2)
-func announce_transport(client_version: int) -> void:
-	if not is_host():
-		return
-	var id := multiplayer.get_remote_sender_id()
-	var host_version := transport.protocol_version()
-	if client_version == host_version:
-		return
-	var reason := ""
-	if client_version == 0:
-		reason = ("This server uses the goldnet network transport, which your client is missing.\n\n"
-				+ "Re-download the client — the game folder is incomplete.")
-	elif host_version == 0:
-		reason = ("This server is running without the goldnet network transport, so it cannot send "
-				+ "players or objects to your client.")
-	else:
-		reason = ("This server runs a different version of the game's network code than your client "
-				+ "(server %d, yours %d).\n\nUpdate the game to join." % [host_version, client_version])
-	Log.warn("Kicking peer %d: transport mismatch (client goldnet v%d, host goldnet v%d)"
-			% [id, client_version, host_version])
-	kick_peer(id, reason)
 
 
 func disconnect_from_game() -> void:
@@ -778,22 +746,12 @@ func push_pvs_visibility() -> void:
 		_pvs_row_seen.erase(sync)
 
 
-## [sent bytes, received bytes, sent packets, received packets] on the ENet host since the last
-## call — pop_statistic resets each counter, so this is a per-window rate source for the ServerPerf
-## report. Measured: a 6-player ww_2fort server runs ~36 KB/s
-## up / ~70 KB/s down; down > up because client input redundancy costs each player more upstream
-## than the server spends on them.
+## [sent bytes, received bytes, sent packets, received packets] on the socket since the last call, a
+## per-window rate source for the ServerPerf report.
 func pop_bandwidth() -> Array:
 	if _peer == null:
 		return [0, 0, 0, 0]
-	var h = _peer.get_host()
-	if h == null:
-		return [0, 0, 0, 0]
-	var bw := [h.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA),
-		h.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA),
-		h.pop_statistic(ENetConnection.HOST_TOTAL_SENT_PACKETS),
-		h.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_PACKETS)]
-	return bw
+	return transport.pop_bandwidth(_peer)
 
 
 ## Column epoch for one peer: its BSP observer plus every peer-dependent gate a predicate consults.
@@ -838,6 +796,8 @@ func _on_peer_connected(id: int) -> void:
 func _on_peer_disconnected(id: int) -> void:
 	Log.info("Peer disconnected: %d" % id)
 	_erase_peer_state(id)
+	if is_host():
+		forget_peer.rpc(id)  # goldnet relays nothing between clients, so they hear it from us
 	peer_disconnected.emit(id)
 
 
@@ -870,8 +830,9 @@ func drop_peer_state(id: int) -> void:
 		forget_peer.rpc(id)  # bots have no ENet peer; tell clients to drop it too
 
 
-## Bots have no ENet peer, so peer_disconnected never fires for them; the host broadcasts this
-## instead when a bot is removed, or it lingers on the scoreboard (which reads the roster, not PVS bodies).
+## A peer is gone: the host broadcasts this for every departure, bots included (they have no network
+## peer), since clients don't hear of one another's. Without it a player lingers on the scoreboard,
+## which reads the roster, not PVS bodies.
 @rpc("authority", "call_remote", "reliable")
 func forget_peer(id: int) -> void:
 	_erase_peer_state(id)
@@ -967,7 +928,6 @@ func clear_mover_buffer(id: int) -> void:
 
 func _on_connected_to_server() -> void:
 	Log.info("Connected to server, my ID: %d" % multiplayer.get_unique_id())
-	announce_transport.rpc_id(1, transport.protocol_version())
 	var own := _add_owner_state(multiplayer.get_unique_id())
 	own.sync.synchronized.connect(_on_owner_state_synced.bind(own))
 	_apply_rates()
@@ -976,17 +936,22 @@ func _on_connected_to_server() -> void:
 func _on_server_disconnected() -> void:
 	Log.info("Server disconnected")
 	if _disconnect_reason.is_empty():
+		_disconnect_reason = transport.close_reason(_peer)
+	if _disconnect_reason.is_empty():
 		_disconnect_reason = "Lost connection to server."
 	disconnect_from_game()
 
 
 ## A join that never completed (server full, unreachable, or handshake timed out). Without this the
 ## peer stays assigned in a DISCONNECTED state and _process keeps asking it for is_server()/
-## get_unique_id(), erroring every frame forever. ENet gives no way to tell the causes apart.
+## get_unique_id(), erroring every frame forever. ENet gives no way to tell the causes apart; goldnet's
+## handshake does.
 func _on_connection_failed() -> void:
-	Log.info("Connection failed (server full, unreachable, or timed out)")
+	_disconnect_reason = transport.close_reason(_peer)
+	Log.info("Connection failed: %s" % (_disconnect_reason if not _disconnect_reason.is_empty() else "no reason given"))
 	if _disconnect_reason.is_empty():
-		_disconnect_reason = "Could not connect — the server is full or unreachable."
+		_disconnect_reason = ("Could not connect — the server is full, unreachable, or running a different "
+				+ "version of the game.")
 	disconnect_from_game()
 
 

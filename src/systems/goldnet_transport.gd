@@ -56,3 +56,49 @@ func link_stats(peer := 1) -> Dictionary:
 
 func protocol_version() -> int:
 	return _mp.get_protocol_version()
+
+
+## GoldNetPeer: raw UDP with goldnet's own handshake, which checks the wire version and says why it
+## refused. Named only through ClassDB, like the API.
+func create_server_peer(port: int, max_clients: int) -> MultiplayerPeer:
+	var peer: MultiplayerPeer = ClassDB.instantiate(&"GoldNetPeer")
+	peer_error = int(peer.call(&"create_server", port, max_clients))
+	return peer if peer_error == OK else null
+
+
+func create_client_peer(address: String, port: int) -> MultiplayerPeer:
+	var peer: MultiplayerPeer = ClassDB.instantiate(&"GoldNetPeer")
+	peer_error = int(peer.call(&"create_client", address, port))
+	return peer if peer_error == OK else null
+
+
+## The reason rides the disconnect itself.
+func kick(peer: MultiplayerPeer, peer_id: int, reason: String) -> bool:
+	if peer == null or not peer.has_method(&"kick"):
+		return false
+	peer.call(&"kick", peer_id, reason)
+	return true
+
+
+func close_reason(peer: MultiplayerPeer) -> String:
+	if peer == null or not peer.has_method(&"get_close_reason"):
+		return ""
+	return str(peer.call(&"get_close_reason"))
+
+
+var _totals_peer := 0
+var _last_totals := {}
+
+
+func pop_bandwidth(peer: MultiplayerPeer) -> Array:
+	if peer == null or not peer.has_method(&"get_totals"):
+		return super(peer)
+	var totals: Dictionary = peer.call(&"get_totals")
+	if peer.get_instance_id() != _totals_peer:
+		_totals_peer = peer.get_instance_id()
+		_last_totals = {}
+	var out := []
+	for key: String in ["bytes_sent", "bytes_received", "packets_sent", "packets_received"]:
+		out.append(int(totals[key]) - int(_last_totals.get(key, 0)))
+	_last_totals = totals
+	return out

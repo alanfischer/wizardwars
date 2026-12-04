@@ -258,17 +258,18 @@ func _parse_cmdline_args() -> void:
 		Log.info("Admin password configured (chat /auth enabled)")
 
 
-## Replaces the SceneTree's default MultiplayerAPI with GoldNetMultiplayer before any map loads.
-## GoldNet delegates handshake/@rpc to an inner SceneMultiplayer and replaces only state replication
-## with GoldSrc-style unreliable ack-delta snapshots. Falls back to stock if the extension is missing.
+## Replaces the SceneTree's default MultiplayerAPI with GoldNetMultiplayer before any map loads:
+## GoldSrc-style unreliable ack-delta snapshots, with every RPC on goldnet's netchan, over
+## GoldNetPeer's raw UDP. Falls back to stock (SceneMultiplayer over ENet) if the extension is missing.
 ##
 ## GoldnetTransport.install below is unguarded: goldnet's GDScript-facing API is fixed, so
 ## class_exists is the whole compatibility question and per-method probing only ever simulated a
-## graceful path that does not exist (a mixed session is unserviceable either way — see
-## NetworkManager.announce_transport). It runs BEFORE set_multiplayer, so a binary too old to
-## answer one of its calls errors out with the tree still on stock, which is a self-consistent
-## session that announce_transport can then refuse. NetworkManager.transport is committed last,
-## after the install succeeds, so a failure part-way can never leave the game claiming goldnet.
+## graceful path that does not exist. A mixed session can't happen: a stock client's ENet and a
+## goldnet server's UDP handshake don't understand each other, so the join fails, and goldnet's
+## handshake refuses another wire version with a reason. It runs BEFORE set_multiplayer, so a binary
+## too old to answer one of its calls errors out with the tree still on stock.
+## NetworkManager.transport is committed last, after the install succeeds, so a failure part-way can
+## never leave the game claiming goldnet.
 ##
 ## Spawner capture is NOT armed here any more: goldnet arms it itself on its first poll and when a
 ## peer is set, and wraps on the spot anything that beats both. It used to need a call right here,

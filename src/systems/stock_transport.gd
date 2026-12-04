@@ -45,3 +45,45 @@ func link_stats(_peer := 1) -> Dictionary:
 ## goldnet's wire version; 0 = no goldnet.
 func protocol_version() -> int:
 	return 0
+
+
+## The error from the last create_*_peer call that returned null.
+var peer_error := OK
+
+
+## The peer host() listens with: ENet, under stock SceneMultiplayer. Null on failure (peer_error).
+func create_server_peer(port: int, max_clients: int) -> MultiplayerPeer:
+	var peer := ENetMultiplayerPeer.new()
+	peer_error = peer.create_server(port, max_clients)
+	return peer if peer_error == OK else null
+
+
+## The peer join() connects with. Null on failure (peer_error).
+func create_client_peer(address: String, port: int) -> MultiplayerPeer:
+	var peer := ENetMultiplayerPeer.new()
+	peer_error = peer.create_client(address, port)
+	return peer if peer_error == OK else null
+
+
+## Drops a client with a reason it gets to show. False where the disconnect can't carry one, and
+## the caller sends the reason itself.
+func kick(_peer: MultiplayerPeer, _peer_id: int, _reason: String) -> bool:
+	return false
+
+
+## Why a client's connection failed or ended, in words; empty where the transport doesn't say.
+func close_reason(_peer: MultiplayerPeer) -> String:
+	return ""
+
+
+## [sent bytes, received bytes, sent packets, received packets] on the socket since the last call,
+## UDP/IP headers not counted.
+func pop_bandwidth(peer: MultiplayerPeer) -> Array:
+	var enet := peer as ENetMultiplayerPeer
+	var host: ENetConnection = enet.get_host() if enet != null else null
+	if host == null:
+		return [0, 0, 0, 0]
+	return [host.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA),
+		host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA),
+		host.pop_statistic(ENetConnection.HOST_TOTAL_SENT_PACKETS),
+		host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_PACKETS)]
