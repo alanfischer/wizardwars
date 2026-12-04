@@ -1,6 +1,6 @@
 # goldnet owns its socket
 
-**Status: in progress.**
+**Status: in progress.** Works end to end; measured below.
 
 goldnet-godot stops riding SceneMultiplayer. It talks to its MultiplayerPeer as a plain datagram
 pipe, and a new `GoldNetPeer` is a MultiplayerPeer over raw UDP with GoldSrc's connectionless
@@ -85,6 +85,25 @@ reason. `WIRE_VERSION` goes to 12: the carriage changes for every peer type.
 4. Measure: idle snapshot and uplink sizes on the wire on `modem28`, before and after.
 
 Library PRs (goldnet, goldnet-godot) wait for review before merging.
+
+## Measured (2026-12-03)
+
+ww_2fort, dedicated server with 4 bots, one headless auto-walking client, 75 s, two runs each.
+Bytes on the socket, UDP/IP headers not counted (ENet's host statistics before, GoldNetPeer's totals
+after), averaged over 5 s windows after the join.
+
+| Loopback, per client | Before (ENet + RPC) | After (GoldNetPeer) | Change |
+|---|---|---|---|
+| Server → client | 3.6–4.0 KB/s, 60–66 B/packet | 2.7–3.1 KB/s, 47–53 B/packet | −13 B/packet, about −23% |
+| Client → server | 3.0 KB/s, 50 B/packet | 2.2–2.3 KB/s, 38 B/packet | −12 B/packet, about −25% |
+
+The saving is about 12–13 B per packet each way, a little under the ~16 B estimate. With UDP/IP's
+28 B counted, an idle snapshot goes from ~90 B to ~77 B on the wire.
+
+On `modem28` (client-side sim, auto rates) the picture is noisier than two runs can settle. Uplink
+packets were 55 → 45 B, and auto `cl_cmdrate` spent the room on more of them (24 → 35 packets/s).
+Snapshot rate held at the same cap in one run and fell in the other, where auto rate cut lower;
+judging the downlink grant needs paired runs, n ≥ 3.
 
 ## Not in this change
 
