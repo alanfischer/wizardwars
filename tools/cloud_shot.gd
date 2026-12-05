@@ -8,7 +8,7 @@ extends Node3D
 ## from the sun's, from rise metres over the spawn. SUN=1 lights it with MapSun's real-time sun
 ## rather than the baked one; CONVERT=1 reconverts the map first; CLEAR=1 clears the sky of cloud. DAY=n shoots the views n times across a day,
 ## midnight to midnight, as day_0000.png on. MOON=0.25 sets the moon's phase, and LOOK=moon shoots
-## it close.
+## it close. TOWERING=0.8 raises thunderheads round the horizon.
 
 func _ready() -> void:
 	ServerVars.set_from_string("dynamic_weather", "1")
@@ -40,6 +40,8 @@ func _ready() -> void:
 		if OS.get_environment("CLEAR") == "1":
 			sky.overcast.cloud_amount = 0.0
 			sky.overcast.cirrus_amount = 0.0
+		if OS.get_environment("TOWERING") != "":
+			sky.overcast.cloud_towering = float(OS.get_environment("TOWERING"))
 		if OS.get_environment("TIME") != "":
 			ServerVars.set_from_string("time", OS.get_environment("TIME"))
 		if OS.get_environment("MOON") != "":
@@ -156,6 +158,8 @@ func _ready() -> void:
 ## The view as drawn once it has had `frames` to settle, saved to `path`.
 func _shoot(path: String, frames := 6) -> void:
 	for i in frames:
+		await get_tree().process_frame
+	while Game.skybox.overcast and not Game.skybox.overcast.settled():
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
