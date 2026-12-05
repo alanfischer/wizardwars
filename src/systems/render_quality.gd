@@ -10,19 +10,19 @@ extends Object
 const SETTINGS_PATH := "user://settings.cfg"  # shared with LobbyUI and RendererTrial
 const DEFAULT_LEVEL := "medium"
 
-## setting value -> [label, msaa, glow, water depth, volumetric clouds, sun shadows]. Ordered
+## setting value -> [label, msaa, glow, water depth, sun shadows]. Ordered
 ## cheapest first; the lobby lists them in this order. 2x is the default because multisampling is resolved in
 ## tile memory on the mobile GPUs (Quest) and is close to free on any desktop part, while BSP
 ## maps are nothing but hard geometric edges. Glow changes how the game LOOKS rather than how
 ## cleanly it draws, so it stays off until asked for. The procedural sky is not a
-## quality setting: it comes with dynamic weather (Skybox.procedural); High only ray-marches its
-## clouds (OvercastClouds.set_volumetric). The real-time sun (MapSun) is off everywhere until the
+## quality setting: it comes with dynamic weather (Skybox.procedural), its clouds ray-marched at
+## every level, as Overcast marches them ahead of time for about what the flat layer cost (it
+## draws them into a panorama a strip a frame). The real-time sun (MapSun) is off everywhere until the
 ## maps are ready for hard shadows: players and props cast them in places hlrad never would.
 const LEVELS := {
-	"low": ["Low — no antialiasing", Viewport.MSAA_DISABLED, false, false, false, false],
-	"medium": ["Medium — 2x antialiasing", Viewport.MSAA_2X, false, false, false, false],
-	"high": ["High — 4x antialiasing, glow, water, volumetric clouds",
-		Viewport.MSAA_4X, true, true, true, false],
+	"low": ["Low — no antialiasing", Viewport.MSAA_DISABLED, false, false, false],
+	"medium": ["Medium — 2x antialiasing", Viewport.MSAA_2X, false, false, false],
+	"high": ["High — 4x antialiasing, glow, water", Viewport.MSAA_4X, true, true, false],
 }
 
 ## Nothing in the scene renders above 1.0: the world shader clamps albedo x lightmap to it
@@ -75,9 +75,9 @@ static func apply(level: String, viewport: Viewport, env: Environment = null) ->
 		return
 	var preset: Array = LEVELS.get(level, LEVELS[DEFAULT_LEVEL])
 	viewport.msaa_3d = preset[1]
-	OvercastClouds.set_volumetric(preset[4])
-	if MapSun.enabled() != preset[5]:
-		MapSun.set_enabled(preset[5])
+	OvercastClouds.set_volumetric(true)
+	if MapSun.enabled() != preset[4]:
+		MapSun.set_enabled(preset[4])
 	if env:
 		env.glow_enabled = preset[2]
 		env.glow_hdr_threshold = GLOW_HDR_THRESHOLD
