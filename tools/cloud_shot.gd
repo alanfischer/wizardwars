@@ -10,8 +10,6 @@ extends Node3D
 ## midnight to midnight, as day_0000.png on. MOON=0.25 sets the moon's phase, and LOOK=moon shoots
 ## it close. TOWERING=0.8 raises thunderheads round the horizon.
 
-const _Towers = preload("res://addons/overcast/overcast_towers.gd")
-
 func _ready() -> void:
 	ServerVars.set_from_string("dynamic_weather", "1")
 	var out := OS.get_environment("OUT")
@@ -159,9 +157,9 @@ func _ready() -> void:
 
 ## The view as drawn once it has had `frames` to settle, saved to `path`.
 func _shoot(path: String, frames := 6) -> void:
-	if OS.get_environment("TOWERING") != "":
-		frames = maxi(frames, _Towers.STRIPS + 4)  # their atlas drawn whole
 	for i in frames:
+		await get_tree().process_frame
+	while Game.skybox.overcast and not Game.skybox.overcast.settled():
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
