@@ -116,6 +116,9 @@ func _teardown() -> void:
 
 func _ready() -> void:
 	set_process(false)  # on only while a map's light grid lights the ambient
+	# Overcast marches them ahead of time, for about what its flat layer costs.
+	if DisplayServer.get_name() != "headless":
+		OvercastClouds.set_volumetric(true)
 
 
 ## Once the map is in the tree, its light grid loaded (MapWorld).
