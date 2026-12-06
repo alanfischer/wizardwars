@@ -1,6 +1,6 @@
 extends Node3D
-## Renders the procedural sky's clouds from a map's spawn. OUT=dir, MAPS=a,b, STORM=0, VOL=1 for
-## the volumetric (High quality) clouds, RAIN=0.8 for rain, SNOW=1 for it to fall as snow, WIND=8
+## Renders the procedural sky's clouds from a map's spawn. OUT=dir, MAPS=a,b, STORM=0, VOL=0 for
+## the flat cloud layer in place of the volumetric clouds the game draws, RAIN=0.8 for rain, SNOW=1 for it to fall as snow, WIND=8
 ## for a wind to drift it (m/s, toward WIND_DIR degrees), MELT=1 to melt holes in it every 6 m as
 ## fireballs would (ICE=1 glazes the wet ground over first, so they thaw holes in it), FIRE=1 to light a fire satchel's spiral where the snow lies deepest under the
 ## "ground" view and shoot it before and after. PERF=1 instead prints the GPU frame time looking
@@ -29,7 +29,7 @@ func _ready() -> void:
 		var sky := Skybox.new()
 		add_child(sky)
 		Game.skybox = sky
-		OvercastClouds.set_volumetric(OS.get_environment("VOL") == "1")
+		OvercastClouds.set_volumetric(OS.get_environment("VOL") != "0")
 		var ws := map.get_node_or_null("worldspawn")
 		var sky_name: String = ws.get_meta("entity").get("skyname", "") if ws else ""
 		MapSun.set_enabled(OS.get_environment("SUN") == "1")

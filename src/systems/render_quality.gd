@@ -15,9 +15,8 @@ const DEFAULT_LEVEL := "medium"
 ## tile memory on the mobile GPUs (Quest) and is close to free on any desktop part, while BSP
 ## maps are nothing but hard geometric edges. Glow changes how the game LOOKS rather than how
 ## cleanly it draws, so it stays off until asked for. The procedural sky is not a
-## quality setting: it comes with dynamic weather (Skybox.procedural), its clouds ray-marched at
-## every level, as Overcast marches them ahead of time for about what the flat layer cost (it
-## draws them into a panorama a strip a frame). The real-time sun (MapSun) is off everywhere until the
+## quality setting: it comes with dynamic weather (Skybox.procedural), its clouds volumetric at
+## every level (Skybox). The real-time sun (MapSun) is off everywhere until the
 ## maps are ready for hard shadows: players and props cast them in places hlrad never would.
 const LEVELS := {
 	"low": ["Low — no antialiasing", Viewport.MSAA_DISABLED, false, false, false],
@@ -75,7 +74,6 @@ static func apply(level: String, viewport: Viewport, env: Environment = null) ->
 		return
 	var preset: Array = LEVELS.get(level, LEVELS[DEFAULT_LEVEL])
 	viewport.msaa_3d = preset[1]
-	OvercastClouds.set_volumetric(true)
 	if MapSun.enabled() != preset[4]:
 		MapSun.set_enabled(preset[4])
 	if env:
