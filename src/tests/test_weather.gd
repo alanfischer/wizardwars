@@ -19,6 +19,7 @@ func _roofed_weather() -> WeatherSystem:
 
 
 func test_the_rain_var_reaches_overcast_unchanged() -> void:
+	ServerVars.set_from_string("dynamic_weather", "off")
 	var weather := WeatherSystem.new()
 	for rain in ["0.3", "1", "6"]:
 		ServerVars.set_from_string("rain", rain)
@@ -31,6 +32,7 @@ func test_the_rain_var_reaches_overcast_unchanged() -> void:
 	weather._current_intensity = 1
 	assert_gt(weather.rain_amount(), 0.0, "and its lightest still rains")
 	weather.free()
+	ServerVars.set_from_string("dynamic_weather", "on")
 
 
 func test_drifts_lie_on_neither_the_maps_liquids_nor_its_sky() -> void:

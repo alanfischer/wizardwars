@@ -310,7 +310,7 @@ func _build_match_rows(vbox: VBoxContainer) -> void:
 		NetworkManager.send_request_command("lightning %s" % ("on" if on else "off")))
 	_lightning_check.tooltip_text = "Lightning strikes while it rains. (/lightning)"
 	weather.add_child(_lightning_check)
-	_dynamic_weather_check = _make_check("Dynamic", false, func(on: bool) -> void:
+	_dynamic_weather_check = _make_check("Dynamic", true, func(on: bool) -> void:
 		NetworkManager.send_request_command("dynamicweather %s" % ("on" if on else "off")))
 	_dynamic_weather_check.tooltip_text = "Showers come and go on their own, in a shifting wind. Moving Rain turns it off. (/dynamicweather)"
 	weather.add_child(_dynamic_weather_check)
@@ -486,7 +486,7 @@ func _build_game_rows(vbox: VBoxContainer) -> void:
 	_populate_maps()
 	map_row.add_child(_map_dropdown)
 
-	_host_weather_check = _make_check("Dynamic Weather", _load_setting("host", "dynamic_weather", "off") == "on",
+	_host_weather_check = _make_check("Dynamic Weather", _load_setting("host", "dynamic_weather", "on") == "on",
 		func(on: bool) -> void: _save_setting("host", "dynamic_weather", "on" if on else "off"))
 	_host_weather_check.tooltip_text = "Showers come and go on their own, light to heavy."
 	map_row.add_child(_host_weather_check)

@@ -64,7 +64,7 @@ func _register_defaults() -> void:
 	register("lightning", true, Type.BOOL)
 	# Showers that come and go on their own, by writing `rain` and the wind (WeatherCycle); the map's
 	# own weather is ignored while on. Replicated so the pause panel shows it on clients too.
-	register("dynamic_weather", false, Type.BOOL)
+	register("dynamic_weather", true, Type.BOOL)
 	# Degrees C at the ground (Overcast's `temperature`): what falls is snow below -1, rain above 3,
 	# sleet between, and snow lies while it is freezing. How much falls is still `rain` (or the
 	# map's, or dynamic weather's), so dynamic weather's showers come as snow too.
