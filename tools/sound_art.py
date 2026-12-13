@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Make replacements for the stock Half-Life sounds in sounds/, one recipe per sound.
+"""Make replacements for the stock Half-Life sounds in sounds/, one recipe per sound, and the few
+sounds the maps name that no release shipped (NEW).
 
   sound_art.py [NAME ...]            make the named sounds (all of them when none are given)
   sound_art.py --sheet OUT [NAME]    original and replacement spectrograms side by side, as a PNG
@@ -113,6 +114,34 @@ def original(name):
     return parse_wav(data)
 
 
+# Sounds the maps name that no release ever shipped: (sound whose loudness to match, seconds,
+# loops, sample rate, bits). With no original to copy, the format is picked here.
+NEW = {
+    "doors/doorstop5": ("doors/doorstop6", 1.1, False, 11025, 8),
+    "weapons/mortarhit": ("ambience/explode3", 2.2, False, 22050, 16),
+    "ambience/sandfall2": ("ambience/waterfall2", 4.5, False, 22050, 16),
+    "ambience/chimandolin": ("ambience/wind1", 9.6, True, 22050, 16),
+    "ambience/flute": ("ambience/wind1", 12.0, True, 22050, 16),
+    "ambience/lava": ("ambience/waterfall2", 6.0, True, 22050, 16),
+    "tentacle/te_flies1": ("ambience/flies", 3.0, False, 11025, 8),
+    "hgrunt/c2a2_hg_chat1a": ("misc/rav2", 3.2, False, 22050, 16),
+    "hgrunt/c2a2_hg_chat2a": ("misc/rav2", 2.8, False, 22050, 16),
+    "hgrunt/c2a2_hg_chat3a": ("misc/rav2", 5.7, False, 22050, 16),
+    "hgrunt/c2a2_hg_chat4a": ("misc/rav2", 5.2, False, 22050, 16),
+    "hgrunt/c2a2_hg_chat5a": ("misc/rav2", 3.0, False, 22050, 16),
+}
+
+
+def reference(name):
+    """What a sound is made to match: its original, or for a NEW sound a silent stand-in."""
+    if name not in NEW:
+        return original(name)
+    like, dur, loop, sr, bits = NEW[name]
+    ref = Wav(sr, bits, 1, np.zeros(int(round(dur * sr))), loop)
+    ref.level = loudness(original(like).x)
+    return ref
+
+
 def resample(y, a, b):
     if a == b:
         return y
@@ -148,7 +177,7 @@ def finish(c, y):
         fi, fo = min(len(out), int(0.002 * c.ref.sr)), min(len(out), int(0.01 * c.ref.sr))
         out[:fi] *= np.linspace(0, 1, fi)
         out[len(out) - fo:] *= np.linspace(1, 0, fo)
-    return to_level(out, loudness(c.ref.x), c.ref.sr)
+    return to_level(out, getattr(c.ref, "level", None) or loudness(c.ref.x), c.ref.sr)
 
 
 def limit(x, sr, ceiling=0.98):
@@ -849,6 +878,107 @@ def r_doorstop8(c):
     return clang(c, [(240, 0.45, 1), (517, 0.35, 0.7), (1210, 0.25, 0.45), (2650, 0.15, 0.25)])
 
 
+@recipe("doors/doorstop5")
+def r_doorstop5(c):
+    n = c.n
+    y = thud(c, 52, 0.18, 0.25)
+    y = y + 0.6 * modal(n, [(176, 0.25, 1), (402, 0.18, 0.6), (915, 0.12, 0.35)], click=0.5, c=c)
+    return add(y, modal(secs(0.15), [(2300, 0.03, 1), (3900, 0.02, 0.6)]), 0.09, 0.5)
+
+
+@recipe("weapons/mortarhit")
+def r_mortarhit(c):
+    n = c.n
+    y = boom(c, n, low=45, bright=7000, tail=0.6, sub=0.9)
+    for _ in range(30):
+        at = c.rng.uniform(0.25, 1.6)
+        add(y, bp(white(c, secs(0.03)), 800, 4000) * decay(secs(0.03), 0.006), at, c.rng.uniform(0.05, 0.25))
+    return reverb(c, y, 1.4, 0.3, 3000)
+
+
+@recipe("ambience/sandfall2")
+def r_sandfall2(c):
+    n = c.n
+    hiss = banded(c, n, lambda t: 3000 - 1500 * np.minimum(t / c.dur, 1), 1.3)
+    grains = bp((c.rng.random(n) < 0.02) * c.rng.uniform(-1, 1, n), 1200, 7000) * 6
+    rumble = lp(coloured(c, n, 1), 200)
+    shape = env(n, [(0, 0), (0.2, 1), (1.5, 0.8), (c.dur * 0.75, 0.3), (c.dur, 0)])
+    return (0.5 * hiss + grains + 0.6 * rumble) * shape
+
+
+def pluck(c, f, dur, bright=0.6):
+    """A plucked string (Karplus-Strong): a noise burst round a damped delay loop of one period."""
+    n, p = secs(dur), max(2, int(round(W / f)))
+    burst = lp(c.rng.uniform(-1, 1, p), 1500 + 8000 * bright, 2)
+    a = np.zeros(p + 2)
+    a[0], a[p], a[p + 1] = 1, -0.4985, -0.4985
+    return signal.lfilter([1], a, np.pad(burst, (0, n - p)))
+
+
+def midi(m):
+    return 440.0 * 2 ** ((m - 69) / 12)
+
+
+@recipe("ambience/chimandolin")
+def r_chimandolin(c):
+    # A mandolin tremolo-picking a phrase in the in scale, with wind chimes over it.
+    n = c.n
+    y = np.zeros(n)
+    phrase = [(62, 1.2), (63, 0.6), (67, 1.2), (69, 0.6), (70, 1.8), (69, 0.6), (67, 0.6), (63, 1.2), (62, 1.8)]
+    t = 0.0
+    for m, held in phrase:
+        k = 0
+        while k / 11 < held - 0.04:
+            g = (0.8 if k % 2 else 1.0) * c.rng.uniform(0.85, 1.0)
+            for detune in (1.0, 1.003):
+                add(y, pluck(c, midi(m) * detune, 0.5, 0.5 + 0.3 * (k == 0)), t + k / 11, g * 0.5)
+            k += 1
+        t += held
+    chimes = np.zeros(n)
+    for at in np.arange(0.4, c.dur, 0.9) + c.rng.uniform(-0.2, 0.2, len(np.arange(0.4, c.dur, 0.9))):
+        f = midi(c.rng.choice([86, 87, 91, 93, 94]))
+        add(chimes, modal(secs(2.5), [(f, 1.2, 1), (f * 2.76, 0.5, 0.35), (f * 5.4, 0.2, 0.15)]), at,
+            c.rng.uniform(0.1, 0.3))
+    return reverb(c, y + chimes, 1.8, 0.3)
+
+
+@recipe("ambience/flute")
+def r_flute(c):
+    # A bamboo flute: breathy, a slow vibrato, each note bent up into from below.
+    n = c.n
+    t = times(n)
+    notes = [(0.3, 2.4, 74), (2.9, 1.0, 72), (4.0, 2.6, 69), (7.0, 0.8, 67), (7.9, 0.8, 69), (8.8, 2.4, 62)]
+    f = np.full(n, midi(62))
+    amp = np.zeros(n)
+    for start, dur, m in notes:
+        on = (t >= start) & (t < start + dur)
+        bend = 1 - 0.06 * np.exp(-(t[on] - start) / 0.12)
+        f[on] = midi(m) * bend * (1 + 0.008 * np.sin(TAU * 5 * (t[on] - start)) * np.minimum((t[on] - start), 1))
+        amp += env(n, [(0, 0), (start, 0), (start + 0.15, 1), (start + dur - 0.3, 0.8), (start + dur, 0),
+                       (c.dur + c.xf, 0)])
+    f = lp(f, 30, 2)
+    tone = osc(f, n) + 0.3 * osc(2 * f, n) + 0.08 * osc(3 * f, n)
+    breath = banded(c, n, lambda s: np.interp(s, t, 2 * f), 0.6)
+    y = amp * (tone + 0.35 * breath) + 0.05 * amp ** 2 * hp(white(c, n), 3000)
+    return reverb(c, y, 2.5, 0.35)
+
+
+def bubble(f0, dur=0.12):
+    n = secs(dur)
+    t = times(n)
+    return np.sin(TAU * np.cumsum(f0 * (1 + 0.6 * t / dur)) / W) * np.exp(-t / (dur * 0.3)) * np.minimum(t / 0.004, 1)
+
+
+@recipe("ambience/lava")
+def r_lava(c):
+    n = c.n
+    y = 0.8 * lp(coloured(c, n, 1), 140)
+    for at in np.sort(c.rng.uniform(0, c.dur + c.xf, int(5 * c.dur))):
+        add(y, bubble(c.rng.uniform(70, 260), c.rng.uniform(0.08, 0.25)), at, c.rng.uniform(0.3, 1.0))
+    crackle = bp((c.rng.random(n) < 0.0015) * c.rng.uniform(-1, 1, n), 1500, 6000) * 4
+    return lp(y, 1200) + 0.25 * crackle
+
+
 # Map ambience made here.
 
 @recipe("ambience/alien_beacon")
@@ -1085,6 +1215,31 @@ def r_rav2(c):
     return trim(speak("dˈɜɹɾi pˈul, ˈOld mˈæn. ˈI lˈIk ɪt.", voice="bm_george", speed=0.95))
 
 
+def radio(c, phonemes, voice):
+    """A soldier on a field radio: narrow band, driven, a squelch either side, hiss under it."""
+    y = lp(hp(trim(speak(phonemes, voice, 1.0)), 400), 3000)
+    y = np.tanh(2.5 * y / (np.abs(y).max() + 1e-12))
+    y = np.pad(y, (secs(0.12), secs(0.15)))
+    n = len(y)
+    y += 0.03 * bp(white(c, n), 1000, 5000)
+    for at in (0.0, n / W - 0.1):
+        add(y, bp(white(c, secs(0.08)), 800, 4000) * decay(secs(0.08), 0.03), at, 0.4)
+    return y
+
+
+# Two grunts on the radio, ww_wstland4's spawn-room easter egg; lines of our own.
+CHAT = [
+    ("am_michael", "bɹˈɑːvoʊ tˈiːm, tʃˈɛk ˈɪn. ˌɛni sˈaɪn ʌvðə wˈɪzɚdz?"),
+    ("am_eric", "nˈɛɡətˌɪv. dʒˈʌst ʃˈiːp. ɐ lˈɑːt ʌv ʃˈiːp."),
+    ("am_michael", "ˈɪntɛl sˈɛz ðə wˈɪzɚdz tˈɜːn pˈiːpəl ˌɪntʊ ʃˈiːp. sˌoʊ stˈeɪ ʃˈɑːɹp."),
+    ("am_eric", "kˈɑːpi ðˈæt. ˈʌ, sˈɑːɹdʒ? wiː hæd sˈɪks mˈɛn. aɪ kˈaʊnt fˈɔːɹ mˈɛn, ænd tˈuː ʃˈiːp."),
+    ("am_michael", "bɹˈɑːvoʊ tˈiːm, fˈɔːl bˈæk. ˈoʊvɚ."),
+]
+for _k, (_voice, _ph) in enumerate(CHAT):
+    RECIPES["hgrunt/c2a2_hg_chat%da" % (_k + 1)] = ((lambda v, ph: lambda c: radio(c, ph, v))(_voice, _ph),
+                                                    "spoken", None)
+
+
 # Recordings.
 
 def recorded(name, sid, start=None, band=None, shape=None):
@@ -1124,6 +1279,14 @@ def r_flies(c):
 RECIPES["ambience/flies"] = (r_flies, "recorded", "46938")
 
 
+def r_te_flies1(c):
+    y = rec(c, "46938", 1.0) + rec(c, "46938", 3.5)
+    return y * env(c.n, [(0, 0), (0.4, 1), (c.dur - 0.8, 1), (c.dur, 0)])
+
+
+RECIPES["tentacle/te_flies1"] = (r_te_flies1, "recorded", "46938")
+
+
 def r_thunder(c):
     x = freesound("194364")
     s = max(0.0, onsets(x, 0.5)[0] - 0.3)
@@ -1150,11 +1313,12 @@ RECIPES["misc/splash2"] = (splash("50623", 2), "recorded", "50623")
 # ---- driver ----
 
 def make(name):
-    ref = original(name)
+    ref = reference(name)
     c = Ctx(name, ref)
     out = finish(c, RECIPES[name][0](c))
     data = wav_bytes(ref, out)
     for target in [name] + TWINS.get(name, []):
+        os.makedirs(os.path.dirname(os.path.join(SOUNDS, target)), exist_ok=True)
         with open(os.path.join(SOUNDS, target + ".wav"), "wb") as f:
             f.write(data)
     return out
@@ -1167,7 +1331,8 @@ def write_credits():
     with open(os.path.join(SOUNDS, "CREDITS.md"), "w") as f:
         f.write("# Sound sources\n\n")
         f.write("Made by tools/sound_art.py, replacing stock Half-Life sounds of the same name, sample rate\n"
-                "and format. Sounds not listed here are Wizard Wars' own.\n\n")
+                "and format, or making ones the maps name that no release shipped. Sounds not listed here are\n"
+                "Wizard Wars' own.\n\n")
         f.write("## Synthesized\n\nGenerated by the script.\n\n")
         for name in kinds["synthesized"]:
             f.write("- `%s.wav`%s\n" % (name, twins_note(name)))
@@ -1176,6 +1341,8 @@ def write_credits():
         for name in kinds["spoken"]:
             voice = {"nihilanth/nil_thieves": " (am_onyx)", "misc/rav1": " (bm_george)",
                      "misc/rav2": " (bm_george)"}.get(name, "")
+            if name.startswith("hgrunt/"):
+                voice = " (%s)" % CHAT[int(name[-2]) - 1][0]
             f.write("- `%s.wav`%s\n" % (name, voice))
         f.write("\n## Recorded\n\nCC0 recordings from freesound.org, cut and shaped by the script.\n\n")
         f.write("| sound | recording |\n|---|---|\n")
@@ -1204,7 +1371,7 @@ def sheet(path, names):
     from PIL import Image, ImageDraw
     rows = []
     for name in names:
-        ref = original(name)
+        ref = reference(name)
         new = parse_wav(open(os.path.join(SOUNDS, name + ".wav"), "rb").read())
         rows.append((name, spectrogram(ref.x, ref.sr), spectrogram(new.x, new.sr)))
     width = 180 + 2 * max(max(a.width, b.width) for _, a, b in rows) + 20
