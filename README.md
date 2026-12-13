@@ -26,11 +26,11 @@ layout is fixed; the keys stay rebindable from the Controls menu.
 | Controller | | Controller | |
 |---|---|---|---|
 | Left stick | Move | Right stick | Look |
-| RT | Cast | LT | Second mode |
+| RT (ZR) | Cast | LT (ZL) | Last spell |
 | A | Jump | B | Duck |
 | X | Use | Y | Satchel (hold, let go to throw) |
-| LB / RB | Previous / next spell | L3 | Walk slowly |
-| D-pad up | Last spell | D-pad down | Call for help |
+| LB / RB (L / R) | Previous / next spell | L3 | Walk slowly |
+| D-pad up | Second mode | D-pad down | Call for help |
 | D-pad left | Team menu | D-pad right | Class menu |
 | Back | Scoreboard | Start | Pause menu |
 

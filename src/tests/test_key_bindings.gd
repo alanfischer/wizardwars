@@ -139,4 +139,10 @@ func test_a_rebound_or_unbound_control_keeps_its_controller_button() -> void:
 	trigger.axis = JOY_AXIS_TRIGGER_RIGHT
 	trigger.axis_value = 1.0
 	assert_true(trigger.is_action_pressed("attack"), "the right trigger does not cast")
+	trigger.axis = JOY_AXIS_TRIGGER_LEFT
+	assert_true(trigger.is_action_pressed("lastweapon"), "the left trigger does not swap spells")
+	var up := InputEventJoypadButton.new()
+	up.button_index = JOY_BUTTON_DPAD_UP
+	up.pressed = true
+	assert_true(up.is_action_pressed("attack2"), "d-pad up is not the second mode")
 	assert_false(KeyBindings.is_overridden("jump"), "reset left an override behind")
