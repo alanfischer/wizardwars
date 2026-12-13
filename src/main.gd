@@ -497,7 +497,9 @@ func _fetch_web_map(map_name: String) -> bool:
 		return true
 	_set_status("Downloading %s..." % map_name)
 	var ok: bool = await WebMaps.fetch(self, map_name, func(done: int, total: int) -> void:
-		if total > 0:
+		# A gzipped response's size is the compressed one, while the count is of what the browser
+		# has unzipped, so the total is shown only while it is still ahead.
+		if total > 0 and done <= total:
 			_set_status("Downloading %s... %d of %d MB" % [map_name, done >> 20, total >> 20])
 		else:
 			_set_status("Downloading %s... %d MB" % [map_name, done >> 20]))

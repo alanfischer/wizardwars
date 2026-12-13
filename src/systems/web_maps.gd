@@ -65,6 +65,9 @@ static func _mount(parent: Node, file_name: String, progress: Callable) -> bool:
 		# before it is mounted: the request still holds its download file open when it reports.
 		var http := HTTPRequest.new()
 		http.use_threads = false
+		# GitHub Pages sends the packs gzipped, and the browser unzips them on the way in; asked to
+		# unzip what it is handed, the request fails on the second pass (RESULT_BODY_DECOMPRESS_FAILED).
+		http.accept_gzip = false
 		http.body_size_limit = 256 << 20
 		parent.add_child(http)
 		var ticker: Timer = null
