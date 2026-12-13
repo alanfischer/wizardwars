@@ -16,6 +16,8 @@ const WIZARD_LINGER := 60.0
 const WIZARD_FADE := 2.0
 const MONSTER_LINGER := 30.0
 const MONSTER_FADE := 2.0
+## ELA Edition keeps this many dead wizards; the next one takes the oldest one's place.
+const ELA_MAX_BODIES := 5
 ## Shadow half-width when the payload names no `body_radius`.
 const SHADOW_RADIUS := {Kind.PROP: 0.25, Kind.WIZARD: 0.4}
 const WIZARD_TOPPLE_SPEED := 2.5  # rad/s a body pitches over at, across the direction it was hit
@@ -129,6 +131,8 @@ var _impact_at := -1.0
 var _was_touching := false
 var _bone_velocity: PackedVector3Array
 var _entry := LiquidEntry.new()
+## When this peer made it: which body is oldest, for ELA_MAX_BODIES.
+var _born_ms := Time.get_ticks_msec()
 ## Seeded off the payload so every peer rolls the same death (plans/one_corpse_ragdoll.md).
 var _rng := RandomNumberGenerator.new()
 
@@ -754,6 +758,9 @@ static func spawn_wizard_remains(scene_root: Node, pos: Vector3, yaw: float, ele
 			WIZARD_GIB_COUNT, GibEffect.FLESH_BURST_SOUND, scene_root)
 		return
 	var payload := wizard_payload(pos, yaw, elem, vel, pose)
+	if not NetworkManager.is_online() or NetworkManager.is_authority():
+		if bool(ServerVars.get_value("ela_edition", false)):
+			_make_room_for_body(ELA_MAX_BODIES)
 	if not NetworkManager.is_online():
 		if scene_root == null:
 			return
@@ -764,6 +771,20 @@ static func spawn_wizard_remains(scene_root: Node, pos: Vector3, yaw: float, ele
 	if not NetworkManager.is_authority():
 		return
 	NetworkManager.spawn_dynamic_entity(payload)
+
+
+## Takes away the oldest dead wizards until one more leaves at most `keep`.
+static func _make_room_for_body(keep: int) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var bodies: Array[TumblingCorpse] = []
+	for node in tree.get_nodes_in_group("corpses"):
+		if node is TumblingCorpse and not node.is_queued_for_deletion():
+			bodies.append(node)
+	bodies.sort_custom(func(a: TumblingCorpse, b: TumblingCorpse) -> bool:
+		return a._born_ms < b._born_ms)
+	for i in maxi(0, bodies.size() - (keep - 1)):
+		bodies[i].remove_from_group("corpses")
+		bodies[i]._entity.destroy()
 
 
 func net_sync_properties() -> PackedStringArray:

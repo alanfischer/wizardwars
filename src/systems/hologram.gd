@@ -3,10 +3,10 @@ extends CanvasLayer
 ## the HUD, the menus and their text, and the popups too: this layer sits over the embedded
 ## windows (Viewport's SUBWINDOW_CANVAS_LAYER, 1024) and redraws the finished screen flipped.
 ##
-## Pointer input is flipped back as the window hands it over, before any control, popup or touch
-## control reads it, so a click lands on the button drawn under it. Relative mouse motion is
-## flipped too, so the view turns the way the hand moves; the keys and sticks that strafe and look
-## are swapped where they are read (LocalPlayer, Gamepad, TouchControls' stick) by on().
+## Pointer positions are flipped back as the window hands them over, before any control, popup or
+## touch control reads them, so a click or a tap lands on the button drawn under it. Play is left
+## mirrored on purpose: the mouse, keys and sticks steer as they always do, so pushing right goes
+## left on the screen. TouchControls un-flips its stick and its look drag to match.
 ##
 ## No class_name: autoloaded as Hologram (README, "class_name and preload").
 
@@ -54,12 +54,6 @@ func _mirror_input(event: InputEvent) -> void:
 		var mouse := event as InputEventMouse
 		mouse.position.x = width - mouse.position.x
 		mouse.global_position.x = width - mouse.global_position.x
-		if event is InputEventMouseMotion:
-			var motion := event as InputEventMouseMotion
-			motion.relative.x = -motion.relative.x
-			motion.screen_relative.x = -motion.screen_relative.x
-			motion.velocity.x = -motion.velocity.x
-			motion.screen_velocity.x = -motion.screen_velocity.x
 	elif event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		touch.position.x = width - touch.position.x
@@ -68,5 +62,3 @@ func _mirror_input(event: InputEvent) -> void:
 		drag.position.x = width - drag.position.x
 		drag.relative.x = -drag.relative.x
 		drag.screen_relative.x = -drag.screen_relative.x
-		drag.velocity.x = -drag.velocity.x
-		drag.screen_velocity.x = -drag.screen_velocity.x
