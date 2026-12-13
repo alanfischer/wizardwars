@@ -182,6 +182,8 @@ func _send(action: StringName, pressed: bool) -> void:
 func _update_stick() -> void:
 	var lean := (_stick_at - _stick_base) / _px(STICK_RADIUS)
 	lean = lean.limit_length(1.0)
+	if Hologram.on():
+		lean.x = -lean.x  # the touch came in flipped back; LocalPlayer swaps the strafe again
 	_press(&"move_right", lean.x)
 	_press(&"move_left", -lean.x)
 	_press(&"move_back", lean.y)
