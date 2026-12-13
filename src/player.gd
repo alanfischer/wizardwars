@@ -49,6 +49,10 @@ var _death_push := Vector3.ZERO
 ## TFC invulnerability powerup (goal invincible_finished) — server-side timestamp
 ## (Time.get_ticks_msec()/1000.0) until which all damage is ignored.
 var invincible_until := 0.0
+## Host-side: damage can't take health below this. The collapse trigger (player_collapse) sets 1
+## so nothing kills the player but the collapse itself; every respawn puts it back to 0. Clamped
+## before the hit is sent to the owner, so their own copy stops at the same number.
+var health_floor := 0.0
 var is_invisible := false
 var _invis_alpha := 1.0
 
@@ -482,6 +486,10 @@ func take_damage(amount: float, type: int = GameConsts.DamageType.PHYSICAL, atta
 		# Authority path (host or offline)
 		if Time.get_ticks_msec() / 1000.0 < invincible_until:
 			return
+		if health_floor > 0.0:
+			amount = minf(amount, health - health_floor)
+			if amount <= 0.0:
+				return
 		StatusSystem.on_damage_dealt(self, type, attacker)
 		_on_damage_taken_authority(amount, type, attacker)
 		if amount >= health:
@@ -606,6 +614,7 @@ func _drop_all_items() -> void:
 func reset_for_spawn(new_element: int = -1, reload_loadout: bool = true, dismount: bool = true) -> void:
 	## Reset class/resource state common to normal respawn, forced respawn, and
 	## class changes. Spawn placement and collision timing stay with callers.
+	health_floor = 0.0
 	if dismount:
 		dismount_dragon()
 	else:
@@ -620,7 +629,9 @@ func reset_for_spawn(new_element: int = -1, reload_loadout: bool = true, dismoun
 	var wizard := Wizard.create(element)
 	max_health = wizard.max_health
 	health = max_health
+	max_mana = wizard.max_mana
 	mana = max_mana
+	satchel_pack.max_count = wizard.satchels
 	satchel_pack.refill()
 	speed_multiplier = wizard.speed_multiplier
 	current_weapon_idx = 0
@@ -650,6 +661,10 @@ func spawn_at(sp: Node, new_element: int = -1, dismount: bool = true, apply_effe
 		_activate_spawn_items(sp)
 		if apply_effects:
 			_apply_spawn_point_effects(sp)
+		# ELA Edition: the hunters go back to the big room each time the human they hunt comes
+		# back — not when they die, so the killers are still there to see until the view moves.
+		if peer_id > 0 and bool(ServerVars.get_value("ela_edition", false)):
+			BotSystem.return_hunters()
 	_schedule_respawn_clear()
 
 

@@ -406,7 +406,8 @@ func _ready() -> void:
 	if not _vr_rig.host_lobby(_lobby):
 		_add_system(_lobby)
 
-	_lobby.host_pressed.connect(_on_lobby_host)
+	_lobby.host_pressed.connect(_on_lobby_host_pressed)
+	_lobby.quick_host_pressed.connect(_on_lobby_quick_host)
 	_lobby.join_pressed.connect(_on_lobby_join)
 	_lobby.renderer_restart_requested.connect(_on_lobby_renderer_restart)
 	_lobby.passthrough_changed.connect(_skybox.apply_vr_passthrough)
@@ -583,6 +584,30 @@ func _unload_map() -> void:
 ## Listen server: bring up ENet + load the map in this same process, with full client setup. The
 ## host is peer 1 and also a player — no separate dedicated process, no loopback UDP round-trip for
 ## the host's own input. GoldSrc-style.
+## ELA Edition: host and go straight in as a team 1 necromancer, the class menu skipped — the
+## same scripted role --team/--class give a command-line launch. The lobby has already turned
+## the ela_edition server var on, which gives the necromancer the aeromancer's speed.
+## ELA Edition: the player is a necromancer on team 1, and ELA_HUNTERS bots on team 2 come for
+## them from the map's team-2 spawns (on ww_swanky_duup, the big room).
+const ELA_HUNTERS := 10
+var _ela_hunters := 0  # bots still to add once the ELA game is up
+
+
+func _on_lobby_quick_host(map_name: String) -> void:
+	_client_join.set_auto_team(1)
+	_client_join.set_auto_class(GameConsts.Element.DEATH)
+	_ela_hunters = ELA_HUNTERS
+	_on_lobby_host(map_name)
+
+
+## The lobby's own Host Game: the class menu again, whatever an ELA Edition game left set.
+func _on_lobby_host_pressed(map_name: String) -> void:
+	_ela_hunters = 0
+	_client_join.set_auto_team(0)
+	_client_join.set_auto_class(0)
+	_on_lobby_host(map_name)
+
+
 func _on_lobby_host(map_name: String) -> void:
 	_current_map_name = map_name
 
@@ -700,6 +725,10 @@ func _set_game_active(active: bool) -> void:
 			for _b in _auto_bots:
 				BotSystem.add_bot()
 			_auto_bots = 0  # once per session, not per map change
+		if _ela_hunters > 0 and NetworkManager.is_host():
+			for _b in _ela_hunters:
+				BotSystem.add_bot(-1, 2)
+			_ela_hunters = 0
 		if not menu_up:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:

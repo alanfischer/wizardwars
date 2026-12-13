@@ -497,6 +497,15 @@ func _load_staff_model(staff_path: String) -> void:
 		return
 	if staff_path.is_empty():
 		return
+	if (not weapons.is_empty() and Wizard.empty_handed(weapons[0])) or _ela_hunter():
+		if _bone_merge:
+			_bone_merge.queue_free()
+			_bone_merge = null
+		if _staff_model:
+			_staff_model.queue_free()
+			_staff_model = null
+		_staff_path = ""
+		return
 	if staff_path == _staff_path and is_instance_valid(_staff_model):
 		return
 	# Callers no longer always come through a model rebuild (which cleared these), so the
@@ -1070,6 +1079,7 @@ func _update_visuals(delta: float) -> void:
 	_apply_gait_rotation()
 	_update_animation(is_moving)
 	_apply_spine_pose()
+	_apply_arm_swing(delta)
 	_apply_arm_ik()
 	_update_invis_alpha(delta)
 	_update_combo_glow()
@@ -1238,6 +1248,11 @@ func _interpolate_from_buffer() -> void:
 	SnapshotInterp.prune(_snapshots, s0_idx)
 
 
+## An ELA Edition bot: drawn with no staff, running with its arms at its sides.
+func _ela_hunter() -> bool:
+	return peer_id < 0 and bool(ServerVars.get_value("ela_edition", false))
+
+
 func _update_animation(is_moving: bool) -> void:
 	if not _anim_player:
 		return
@@ -1256,7 +1271,8 @@ func _update_animation(is_moving: bool) -> void:
 	elif sync_crouched:
 		anim = &"crawl" if is_moving else &"crouch_idle"
 	else:
-		anim = &"run2" if is_moving else &"idle"
+		# run2 carries the staff up in front; an ELA hunter has none, so it runs arms down.
+		anim = (&"run" if _ela_hunter() else &"run2") if is_moving else &"idle"
 	if anim != _current_anim:
 		_current_anim = anim
 		_anim_player.play(anim)
@@ -1393,6 +1409,51 @@ func _apply_spine_pose() -> void:
 		var twist := Basis(Vector3.UP, twist_per_bone) if _gait_bone_indices.has(idx) else Basis()
 		var pitch := Basis(Vector3.BACK, pitch_per_bone) if _spine_bone_indices.has(idx) else Basis()
 		pose.basis = twist * pitch * pose.basis
+		_skeleton.set_bone_global_pose_override(idx, pose, 1.0, true)
+
+
+## An ELA hunter swings its arms as it runs, each against the leg on its own side — the model's
+## arms-down run keeps them nearly still. Driven by the feet rather than a clock: how far the
+## right foot is ahead of the left (along the model's +X facing) sets the swing, so it follows
+## the cycle at any speed and stays opposite the legs when it runs backwards. Each upper arm
+## turns about the model's sideways axis (+Z, as _apply_spine_pose's pitch) at the shoulder.
+const ARM_SWING_MAX := deg_to_rad(38.0)
+const ARM_SWING_STRIDE := 0.8   # metres of foot split, in skeleton space, that is a full swing
+const ARM_SWING_EASE := 8.0     # per second: how fast the swing fades in and out
+var _arm_swing_bones := PackedInt32Array()  # [L Arm1, R Arm1, L Foot, R Foot], or empty
+var _arm_swing_skeleton: Skeleton3D = null
+var _arm_swing_amount := 0.0
+
+
+func _apply_arm_swing(delta: float) -> void:
+	if not _skeleton:
+		return
+	if _arm_swing_skeleton != _skeleton:
+		_arm_swing_skeleton = _skeleton
+		_arm_swing_bones = PackedInt32Array()
+		var found := PackedInt32Array()
+		for n in ["Bip01 L Arm1", "Bip01 R Arm1", "Bip01 L Foot", "Bip01 R Foot"]:
+			found.append(_skeleton.find_bone(n))
+		if not found.has(-1):
+			_arm_swing_bones = found
+	if _arm_swing_bones.is_empty():
+		return
+	var on := _ela_hunter() and not is_dead and _current_anim == &"run"
+	_arm_swing_amount = move_toward(_arm_swing_amount, 1.0 if on else 0.0, ARM_SWING_EASE * delta)
+	for i in 2:
+		_skeleton.set_bone_global_pose_override(_arm_swing_bones[i], Transform3D.IDENTITY, 0.0, false)
+	if _arm_swing_amount <= 0.0:
+		return
+	var split := _skeleton.get_bone_global_pose(_arm_swing_bones[3]).origin.x \
+			- _skeleton.get_bone_global_pose(_arm_swing_bones[2]).origin.x
+	var swing := clampf(split / ARM_SWING_STRIDE, -1.0, 1.0) * ARM_SWING_MAX * _arm_swing_amount
+	# Right foot ahead → left arm forward, right arm back. +angle about +Z carries a hanging
+	# hand toward +X, forward.
+	for i in 2:
+		var idx := _arm_swing_bones[i]
+		var pose := _skeleton.get_bone_global_pose(idx)
+		var turn := Basis(Vector3.BACK, swing if i == 0 else -swing)
+		pose = Transform3D(turn * pose.basis, pose.origin)
 		_skeleton.set_bone_global_pose_override(idx, pose, 1.0, true)
 
 

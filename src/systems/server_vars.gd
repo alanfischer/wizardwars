@@ -45,6 +45,11 @@ func _register_defaults() -> void:
 	# — SiegeSystem derives the arena from what the map already has. Replicated so a client knows
 	# which mode it is in; everything about the arena itself stays server-side.
 	register("siege", false, Type.BOOL)
+	# ELA Edition (the title screen's button): staves only, no mana or satchels, and the
+	# necromancer runs at the aeromancer's speed.
+	# Replicated: movement prediction runs on the speed, so host and client must agree. Read by
+	# Wizard.create.
+	register("ela_edition", false, Type.BOOL)
 	# Match limits, both 0 = off. MatchSystem owns what happens when one is reached; they replicate
 	# so a client can show how long is left without asking.
 	register("timelimit", 20, Type.INT)  # minutes

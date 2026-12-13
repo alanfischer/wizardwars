@@ -5,6 +5,8 @@ var element: int
 var player_model_path: String
 var speed_multiplier := 1.0
 var max_health := 100.0
+var max_mana := 100.0
+var satchels := 3
 var weapons: Array[Weapon] = []
 
 
@@ -65,7 +67,21 @@ func dress_pickup(w: Weapon) -> void:
 	w.player_attack_prefix = "combo"
 
 
+## True when this game draws a staff's wielder empty-handed: ELA Edition, for a staff whose
+## hand model can show the hand without it.
+static func empty_handed(staff: Weapon) -> bool:
+	return staff is Staff and not (staff as Staff).bare_hand_surfaces.is_empty() \
+			and bool(ServerVars.get_value("ela_edition", false))
+
+
 static func create(elem: int) -> Wizard:
+	var w := _create_class(elem)
+	if ServerVars.get_value("ela_edition", false):
+		_apply_ela_edition(w)
+	return w
+
+
+static func _create_class(elem: int) -> Wizard:
 	match elem:
 		GameConsts.Element.ARCHMAGE: return ArchmageWizard.new()
 		GameConsts.Element.LIFE: return LifeWizard.new()
@@ -77,3 +93,18 @@ static func create(elem: int) -> Wizard:
 		GameConsts.Element.EARTH: return EarthWizard.new()
 		GameConsts.Element.WIND: return WindWizard.new()
 		_: return FireWizard.new()
+
+
+## ELA Edition (the ela_edition server var): every class keeps only its staff — no spells — with
+## no mana and no satchels, and the necromancer runs at the aeromancer's speed. The necromancer's
+## staff is also taken out of its hand (empty_handed): see Staff.bare_hand_surfaces.
+static func _apply_ela_edition(w: Wizard) -> void:
+	var staves: Array[Weapon] = []
+	for weapon in w.weapons:
+		if weapon is Staff:
+			staves.append(weapon)
+	w.weapons = staves
+	w.max_mana = 0.0
+	w.satchels = 0
+	if w is DeathWizard:
+		w.speed_multiplier = WindWizard.new().speed_multiplier

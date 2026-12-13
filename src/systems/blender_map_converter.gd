@@ -4,7 +4,7 @@ extends Node
 # so Blender and BSP maps share the same transfer/cache/load path. Bump ADAPTER_VERSION when
 # BlenderMapAdapter's behavior changes, to force stale cached `.scn`/`.hash` to reconvert.
 
-const ADAPTER_VERSION := 1
+const ADAPTER_VERSION := 6
 const CACHE_DIR := "user://resources/maps"
 const BlenderMapAdapterScript = preload("res://src/systems/blender_map_adapter.gd")
 
@@ -35,6 +35,10 @@ func convert(map_name: String) -> bool:
 	Log.info("[BlenderMap] Converting %s.glb → %s.scn" % [map_name, map_name])
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
+	# The default extracts embedded images to files beside the .glb (res://maps/<name>_0.jpg):
+	# litter in the source tree, and a write into res:// that an exported build can't make.
+	# Kept inside the scene instead, which is what the .scn cache wants anyway.
+	state.handle_binary_image = GLTFState.HANDLE_BINARY_EMBED_AS_UNCOMPRESSED
 	var err := doc.append_from_file(abs_glb, state)
 	if err != OK:
 		push_error("GLTF parse failed: %s (%s)" % [glb_path, error_string(err)])

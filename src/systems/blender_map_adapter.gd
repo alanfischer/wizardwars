@@ -12,6 +12,7 @@ static func adapt(root: Node3D) -> void:
 	for node in entities:
 		var ent := _build_entity_dict(node)
 		node.set_meta("entity", ent)
+		_add_trigger_volume(node, ent)
 		# apply_scripts only walks direct children of root; reparent nested entities up.
 		if node.get_parent() != root:
 			var gxform: Transform3D = node.global_transform
@@ -23,6 +24,27 @@ static func adapt(root: Node3D) -> void:
 	if entities.size() > 0 or collided > 0:
 		Log.info("[BlenderMap] %d entities, %d mesh colliders%s" % [
 			entities.size(), collided, ", default WorldEnvironment" if added_env else ""])
+
+
+# A brush entity in a BSP map (trigger_once, trigger_hurt...) arrives with its "Volume" Area3D
+# already built. A Blender empty has no brush, so a `size` property ("x y z", metres, centred on
+# the empty, in Godot axes) stands in for one.
+static func _add_trigger_volume(node: Node3D, ent: Dictionary) -> void:
+	if not ent.has("size") or node.get_node_or_null("Volume") != null:
+		return
+	var parts: PackedStringArray = str(ent["size"]).split(" ", false)
+	if parts.size() != 3:
+		push_warning("[BlenderMap] %s: size wants \"x y z\", got \"%s\"" % [node.name, ent["size"]])
+		return
+	var box := BoxShape3D.new()
+	box.size = Vector3(float(parts[0]), float(parts[1]), float(parts[2]))
+	var shape := CollisionShape3D.new()
+	shape.name = "Shape"
+	shape.shape = box
+	var volume := Area3D.new()
+	volume.name = "Volume"
+	volume.add_child(shape)
+	node.add_child(volume)
 
 
 # Blender maps have no BSP lightmaps; without ambient light, surfaces facing away
@@ -56,7 +78,8 @@ static func _find_world_environment(node: Node) -> WorldEnvironment:
 
 
 # Every mesh gets a static trimesh collider unless `collide` is false or it's
-# already under a manually-authored CollisionObject3D.
+# already under a manually-authored CollisionObject3D. A mesh with `visible` false is hidden
+# after its collider is made: a low-poly collision stand-in for a detailed render mesh.
 static func _add_world_collision(node: Node) -> int:
 	var count := 0
 	for child in node.get_children():
@@ -70,7 +93,24 @@ static func _add_world_collision(node: Node) -> int:
 				body.collision_layer = GameConsts.MASK_WORLD
 				body.collision_mask = 0
 				count += 1
+	if node is MeshInstance3D and _meta_or_extra(node, "vertex_lit") != null and bool(_meta_or_extra(node, "vertex_lit")):
+		_use_vertex_light(node as MeshInstance3D)
+	if node is MeshInstance3D and _meta_or_extra(node, "visible") != null and not bool(_meta_or_extra(node, "visible")):
+		(node as MeshInstance3D).visible = false
 	return count
+
+
+# Light baked into vertex colours (tools/stl_map.py) multiplies the texture, the way a BSP
+# lightmap does; Godot's GLTF import leaves vertex colours out of the albedo. Like BSP world
+# geometry it sits on VISUAL_LAYER_BSP, which the map's light entities leave alone.
+static func _use_vertex_light(mi: MeshInstance3D) -> void:
+	mi.layers = GameConsts.VISUAL_LAYER_BSP
+	if mi.mesh == null:
+		return
+	for i in mi.mesh.get_surface_count():
+		var mat := mi.mesh.surface_get_material(i) as BaseMaterial3D
+		if mat != null:
+			mat.vertex_color_use_as_albedo = true
 
 
 static func _is_under_collision_object(n: Node) -> bool:

@@ -144,6 +144,11 @@ func _on_sync_screen_fade(color: Color, duration: float, holdtime: float, revers
 		Game.local_player._hud.show_fade(color, duration, holdtime, reverse)
 
 
+func _on_sync_player_collapse() -> void:
+	if Game.local_player:
+		Game.local_player.start_collapse()
+
+
 func _on_sync_screen_shake(amplitude: float, duration: float, frequency: float) -> void:
 	if Game.local_player:
 		Game.local_player.shake_view(amplitude, duration, frequency)

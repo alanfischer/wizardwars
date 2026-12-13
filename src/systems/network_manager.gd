@@ -1614,6 +1614,22 @@ func send_view_punch(target: Node, roll_degrees: float) -> void:
 	send_to_owner(peer_id, &"sync_view_punch", [roll_degrees])
 
 
+## The player_collapse entity's stop, turn and fall, played by the one player who walked into it
+## (LocalPlayer.start_collapse). The host kills the body afterwards; the view only needs the cue.
+@rpc("authority", "call_remote", "reliable")
+func sync_player_collapse() -> void:
+	_dispatch_to_scene(&"_on_sync_player_collapse")
+
+
+func send_player_collapse(target: Node) -> void:
+	if not target or not ("peer_id" in target):
+		return
+	var peer_id: int = int(target.get("peer_id"))
+	if peer_id < 0:
+		return  # bots (negative synthetic ids) have no view to play it on
+	send_to_owner(peer_id, &"sync_player_collapse")
+
+
 ## Mirrors HUD.show_fade() — reverse=true is an instant flash that fades out.
 @rpc("authority", "call_remote", "reliable")
 func sync_screen_fade(color: Color, duration: float, holdtime: float, reverse: bool) -> void:

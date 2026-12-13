@@ -75,6 +75,9 @@ enabled=PackedStringArray("res://addons/godotopenxrvendors/plugin.cfg", "res://a
 goldsrc.bsp={
 "fallback_wads": "res://ww_base.wad"
 }
+scene={
+"gltf/embedded_image_handling": 3
+}
 
 [input]
 

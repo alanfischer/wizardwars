@@ -404,6 +404,14 @@ func update_health(hp: float, max_hp: float) -> void:
 			_health.label.add_theme_color_override("font_color", Color.WHITE)
 
 
+## ELA Edition (the ela_edition server var) gives a wizard only a staff, no mana and no satchels,
+## so the spell list, the mana bar and the satchel row go; health stays, re-centred on its own.
+func set_ela_edition(on: bool) -> void:
+	$ResourceBars/ManaColumn.visible = not on
+	$ResourceBars/SatchelColumn.visible = not on
+	_weapon_row.visible = not on
+
+
 func update_mana(mp: float, max_mp: float) -> void:
 	if _flame_mode:
 		return

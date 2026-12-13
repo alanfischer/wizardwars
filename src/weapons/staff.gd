@@ -2,6 +2,10 @@ class_name Staff
 extends Weapon
 
 @export var staff_model_path := ""
+## The hand model's surfaces that are the bare hand and arm, not the staff it holds. Set, the
+## staff can be taken out of the hand (ELA Edition): every other surface is hidden, and no staff
+## model goes on the third-person body. Empty: the staff can't be separated from this hand.
+@export var bare_hand_surfaces: Array[int] = []
 @export var melee_damage := 30.0
 @export var melee_range := 64.0 * GameConsts.SCALE_FACTOR  # 1.6m — GoldSrc units * scale
 

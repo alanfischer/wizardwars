@@ -252,6 +252,10 @@ var _cap_zone_pos: PackedVector3Array = PackedVector3Array()
 var _zone_pos := Vector3.INF     # last chosen zone centre (INF = nothing takeable right now)
 var _zone_t := 0.0               # countdown to the next zone re-evaluation
 var _roaming := false            # current objective is a roam spot, not a real goal
+## ELA Edition's bots: no roaming and no objectives. The bot always knows where the nearest enemy
+## is and heads for them, and with only a staff it swings once they are in its reach.
+var hunter := false
+const HUNTER_REACH_SLACK := 0.4  # metres past the staff's melee range a swing is still worth it
 var _roam_pos := Vector3.INF     # the spot (a graph waypoint), held until reached or timed out
 var _roam_t := 0.0               # time spent heading for it (see ROAM_GIVEUP)
 var _obj_held := Vector3.INF     # objective the bot has committed to (see OBJ_HOLD)
@@ -1138,7 +1142,9 @@ func tick(delta: float) -> void:
 	# beam the same as a player holding the button. Discrete weapons show per-shot via sync_attack.
 	var beaming := false
 	var held: Weapon = null  # the weapon we're engaging with this tick, null when not engaging
-	if enemy != null and not shot_blocked and _reaction <= 0.0:
+	var out_of_reach := hunter and wpn is Staff \
+			and dist > (wpn as Staff).melee_range + HUNTER_REACH_SLACK
+	if enemy != null and not shot_blocked and _reaction <= 0.0 and not out_of_reach:
 		beaming = wpn != null and wpn.sustained
 		held = wpn
 		if _fire_cooldown <= 0.0:
@@ -2027,6 +2033,15 @@ func _commit_objective(want: Vector3, delta: float) -> Vector3:
 func _choose_objective(delta: float) -> Vector3:
 	_obj_is_control = false
 	_roaming = false
+	if hunter:
+		var prey := _nearest_enemy()
+		if prey == null:
+			return Vector3.INF
+		_known = prey
+		_known_pos = prey.global_position
+		_known_t = VIS_MEMORY
+		_otally("hunter")
+		return prey.global_position
 	if not _cp_positions.is_empty():
 		# Sequential control-point map (ww_chasm): push the team's live capture point.
 		var cp := _sequential_cap_target()

@@ -30,6 +30,7 @@ var _mouse_sensitivity := MOUSE_SENSITIVITY
 var _hand_anim_player: AnimationPlayer
 var _hand_skeleton: Skeleton3D
 var _hand_model: Node3D
+var _left_hand: Node3D = null  # ELA Edition's second, mirrored empty hand (see _make_left_hand)
 var _vr_right_hand_model: Node3D = null
 var _vr_left_hand_model: Node3D = null
 ## [glowing, hand model id, VR right id, VR left id] last pushed at the materials.
@@ -263,6 +264,8 @@ func _refresh_view_target() -> void:
 			_chase_camera.current = chase
 	if is_instance_valid(_hand_model):
 		_hand_model.visible = not chase
+	if is_instance_valid(_left_hand):
+		_left_hand.visible = not chase
 
 
 ## Sweep back from the eye and stop short of whatever is behind us. Shortening the arm is the
@@ -442,6 +445,9 @@ func set_weapon(new_weapon: Weapon) -> void:
 
 	if _hand_model and is_instance_valid(_hand_model):
 		_hand_model.queue_free()
+	if is_instance_valid(_left_hand):
+		_left_hand.queue_free()
+	_left_hand = null
 	_hand_anim_player = null
 	_hand_skeleton = null
 	_hand_model = null
@@ -460,7 +466,10 @@ func set_weapon(new_weapon: Weapon) -> void:
 		hand_model.visible = not third_person  # the chase view's body is the avatar, not these
 		_active_camera().add_child(hand_model)
 		AssetLoader.set_model_skin(hand_model, team)
+		if Wizard.empty_handed(weapon):
+			_hide_staff_surfaces(hand_model, (weapon as Staff).bare_hand_surfaces)
 		_hand_model = hand_model
+		_hand_rest = hand_model.transform
 		_hand_anim_player = hand_model.find_child("AnimationPlayer")
 		_hand_skeleton = hand_model.find_child("Skeleton3D")
 		if _invis_alpha < 1.0:
@@ -468,12 +477,92 @@ func set_weapon(new_weapon: Weapon) -> void:
 		if _hand_anim_player:
 			_play_hand_idle()
 			_hand_anim_player.animation_finished.connect(_on_hand_anim_finished)
+		if Wizard.empty_handed(weapon):
+			_left_hand = _make_left_hand(weapon as Staff)
 	_refresh_avatar_appearance()  # the staff and element the copy wears come from the loadout
 
 
 ## Return the 1P hands to their idle pose. Guards has_animation like
 ## Weapon.play_attack_anim: hand models vary per element, and a name none of them
 ## carries would otherwise error on every call.
+## Empty-handed (Wizard.empty_handed): every surface of the hand model but the bare hand's is
+## drawn with a material that draws nothing.
+func _hide_staff_surfaces(hand_model: Node, keep: Array[int]) -> void:
+	var nothing := StandardMaterial3D.new()
+	nothing.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	nothing.albedo_color = Color(0, 0, 0, 0)
+	nothing.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for mi in hand_model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := (mi as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		for i in mesh.get_surface_count():
+			if not keep.has(i):
+				(mi as MeshInstance3D).set_surface_override_material(i, nothing)
+
+
+## ELA Edition's empty hand runs with the player: it bobs a dip per footfall and swings side to
+## side once per stride, as far as the player is running, and settles back when they stop or
+## leave the ground. Distance drives it rather than time, so a faster run swings faster.
+const HAND_BOB_STRIDE := 6.4       # metres per full left-right swing (two footfalls)
+const HAND_BOB_DIP := 0.045        # metres the hand drops at each footfall, at full speed
+const HAND_BOB_SWAY := 0.035       # metres side to side, at full speed
+const HAND_BOB_ROLL := deg_to_rad(5.0)
+const HAND_BOB_FULL_SPEED := 8.0   # movement_config max_speed: the speed the amplitudes are for
+const HAND_BOB_EASE := 10.0        # how fast the swing grows and settles, per second
+var _hand_rest := Transform3D.IDENTITY
+var _hand_bob_phase := 0.0
+var _hand_bob_amount := 0.0
+
+
+## The left hand: the right one's model mirrored across the view, idling, never attacking. Its
+## bob runs against the right's — it rises as the right dips — in _update_hand_bob.
+const HAND_MIRROR := Transform3D(Vector3(-1.0, 0.0, 0.0), Vector3(0.0, 1.0, 0.0), Vector3(0.0, 0.0, 1.0), Vector3.ZERO)
+
+
+func _make_left_hand(staff: Staff) -> Node3D:
+	var hand = AssetLoader.load_model(staff.hand_model_path)
+	if hand == null:
+		return null
+	hand.name = "LeftHand"
+	AssetLoader.strip_hitboxes(hand)
+	hand.visible = not third_person
+	_active_camera().add_child(hand)
+	AssetLoader.set_model_skin(hand, team)
+	_hide_staff_surfaces(hand, staff.bare_hand_surfaces)
+	if _invis_alpha < 1.0:
+		AssetLoader.set_model_alpha(hand, _invis_alpha)
+	hand.transform = HAND_MIRROR * _hand_rest
+	var anim := hand.find_child("AnimationPlayer") as AnimationPlayer
+	if anim and anim.has_animation(staff.hand_idle_anim):
+		var idle := StringName(staff.hand_idle_anim)
+		anim.play(idle)
+		# The clip is the right hand's too, so it is replayed rather than set looping on the shared resource.
+		anim.animation_finished.connect(func(_name: StringName) -> void: anim.play(idle))
+	return hand
+
+
+func _update_hand_bob(delta: float) -> void:
+	if not is_instance_valid(_hand_model) or not bool(ServerVars.get_value("ela_edition", false)):
+		return
+	var speed := Vector2(velocity.x, velocity.z).length()
+	var running := _movement.state.on_floor and not is_collapsing()
+	var target := clampf(speed / HAND_BOB_FULL_SPEED, 0.0, 1.0) if running else 0.0
+	_hand_bob_amount = lerpf(_hand_bob_amount, target, 1.0 - exp(-HAND_BOB_EASE * delta))
+	if running:
+		_hand_bob_phase = fmod(_hand_bob_phase + speed * delta * TAU / HAND_BOB_STRIDE, TAU)
+	var k := _hand_bob_amount
+	var sway := sin(_hand_bob_phase) * HAND_BOB_SWAY * k
+	var dip := absf(cos(_hand_bob_phase))   # 1 at a footfall, 0 between
+	var roll := sin(_hand_bob_phase) * HAND_BOB_ROLL * k
+	_hand_model.transform = Transform3D(Basis(Vector3.FORWARD, roll),
+			Vector3(sway, -dip * HAND_BOB_DIP * k, 0.0)) * _hand_rest
+	if is_instance_valid(_left_hand):
+		# The inverse: up as the right comes down, and the mirror image of its swing.
+		_left_hand.transform = HAND_MIRROR * Transform3D(Basis(Vector3.FORWARD, roll),
+				Vector3(sway, -(1.0 - dip) * HAND_BOB_DIP * k, 0.0)) * _hand_rest
+
+
 func _play_hand_idle() -> void:
 	if not _hand_anim_player or not weapon:
 		return
@@ -691,10 +780,13 @@ func _on_spawn_state_reset() -> void:
 		dragon_loop.queue_free()
 	if _hand_model:
 		AssetLoader.set_model_alpha(_hand_model, 1.0)
+	if is_instance_valid(_left_hand):
+		AssetLoader.set_model_alpha(_left_hand, 1.0)
 	if _hud:
 		# reset_for_spawn always dismounts, so the bar goes back to mana even if
 		# the server's dismount confirmation hasn't landed yet.
 		_hud.set_flame_mode(false)
+		_hud.set_ela_edition(bool(ServerVars.get_value("ela_edition", false)))
 		_hud.update_health(health, max_health)
 		_hud.update_mana(mana, max_mana)
 		_hud.update_satchels(satchel_pack.count, element)
@@ -702,6 +794,7 @@ func _on_spawn_state_reset() -> void:
 
 
 func _on_spawn_transform_applied() -> void:
+	_end_collapse()
 	if camera and not XRManager.is_vr:
 		camera.rotation = Vector3.ZERO
 		_view_punch = 0.0  # or the decay writes the old roll straight back onto the fresh camera
@@ -720,7 +813,7 @@ func stop_invisibility() -> void:
 
 func _update_invis_alpha(delta: float) -> void:
 	_update_invis_alpha_common(delta, Vector2(velocity.x, velocity.z).length(),
-		[_hand_model, _vr_right_hand_model, _vr_left_hand_model])
+		[_hand_model, _left_hand, _vr_right_hand_model, _vr_left_hand_model])
 
 
 ## The carrier's half of the combo-spell glow: everyone else sees it on the wizard and the staff
@@ -732,6 +825,7 @@ func _update_combo_glow() -> void:
 	var sig: Array[int] = [
 		1 if has_combo_weapon() and not is_invisible else 0,
 		_hand_model.get_instance_id() if _hand_model else 0,
+		_left_hand.get_instance_id() if is_instance_valid(_left_hand) else 0,
 		_vr_right_hand_model.get_instance_id() if _vr_right_hand_model else 0,
 		_vr_left_hand_model.get_instance_id() if _vr_left_hand_model else 0,
 	]
@@ -739,8 +833,8 @@ func _update_combo_glow() -> void:
 		return
 	_glow_signature = sig
 	var strength := COMBO_GLOW_STRENGTH if sig[0] == 1 else 0.0
-	for model in [_hand_model, _vr_right_hand_model, _vr_left_hand_model]:
-		if model:
+	for model in [_hand_model, _left_hand, _vr_right_hand_model, _vr_left_hand_model]:
+		if is_instance_valid(model):
 			AssetLoader.set_model_glow(model, COMBO_GLOW_COLOR, strength)
 
 
@@ -958,6 +1052,73 @@ const PUNCH_DECAY := 6.0    # e-folds per second
 const PUNCH_MIN := 0.001    # radians below which it is over
 
 var _view_punch := 0.0
+
+## Scripted collapse (the player_collapse entity): the controls go dead, the view turns round,
+## then drops to the floor and rolls onto its side as the screen goes black. The host kills the
+## body once it is over (PlayerCollapse.TOTAL), so the respawn is the ordinary one and is what
+## lifts the black. In VR there is no turn or fall, only the stop and the fade: an involuntary
+## view rotation is nausea there.
+const COLLAPSE_TURN_TIME := 1.6
+const COLLAPSE_FALL_TIME := 1.0
+const COLLAPSE_FADE_TIME := 1.4
+const COLLAPSE_EYE_LEFT := 0.15   # of the standing eye height, once down
+const COLLAPSE_ROLL := deg_to_rad(80.0)
+var _collapse_t := -1.0           # seconds into the collapse; < 0 when not collapsing
+var _collapse_yaw0 := 0.0
+var _collapse_pitch0 := 0.0
+
+
+func start_collapse() -> void:
+	if _collapse_t >= 0.0 or is_dead or spectating:
+		return
+	_collapse_t = 0.0
+	_collapse_yaw0 = rotation.y
+	_collapse_pitch0 = camera.rotation.x if camera else 0.0
+	_view_punch = 0.0
+	_stop_all_attacks()
+	if XRManager.is_vr and _hud:
+		_hud.show_fade(Color.BLACK, COLLAPSE_FADE_TIME, 3600.0, false)
+
+
+func is_collapsing() -> bool:
+	return _collapse_t >= 0.0
+
+
+## Steer the command and the view through the collapse. Returns how far the eye has sunk (0-1).
+func _step_collapse(cmd: RefCounted, delta: float) -> float:
+	_collapse_t += delta
+	cmd.move_input = Vector2.ZERO
+	cmd.jump = false
+	cmd.crouch = false
+	cmd.walk = false
+	if XRManager.is_vr:
+		return 0.0
+	var turn := clampf(_collapse_t / COLLAPSE_TURN_TIME, 0.0, 1.0)
+	turn = turn * turn * (3.0 - 2.0 * turn)
+	rotation.y = _collapse_yaw0 + PI * turn
+	var fall := clampf((_collapse_t - COLLAPSE_TURN_TIME) / COLLAPSE_FALL_TIME, 0.0, 1.0)
+	if fall > 0.0 and _collapse_t - delta < COLLAPSE_TURN_TIME:
+		if _hud:
+			_hud.show_fade(Color.BLACK, COLLAPSE_FADE_TIME, 3600.0, false)
+		if is_instance_valid(_hand_model):
+			_hand_model.visible = false   # rides the camera, so it would roll with it; respawn restores it
+		if is_instance_valid(_left_hand):
+			_left_hand.visible = false
+	var drop := fall * fall   # gravity: slow off the mark, fast at the floor
+	if camera:
+		camera.rotation.x = lerpf(_collapse_pitch0, 0.0, turn) + deg_to_rad(25.0) * drop
+		camera.rotation.z = COLLAPSE_ROLL * drop
+	cmd.yaw = rotation.y
+	cmd.pitch = camera.rotation.x if camera else 0.0
+	return drop
+
+
+func _end_collapse() -> void:
+	if _collapse_t < 0.0:
+		return
+	_collapse_t = -1.0
+	if _hud:
+		_hud.show_fade(Color.BLACK, 1.0, 0.0, true)   # from black back to the world
 
 
 func punch_view(roll_degrees: float) -> void:
@@ -1346,7 +1507,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	# has no mouse to hold, and its controls stand in for it, as a controller does.
 	var aiming := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or TouchControls.playing() \
 			or Gamepad.playing()
-	if event.is_action_pressed("attack") and aiming and not spectating and not is_dead:
+	if event.is_action_pressed("attack") and aiming and not spectating and not is_dead \
+			and not is_collapsing():
 		_set_attack(FireControl.ATTACK, true)
 	elif event.is_action_released("attack"):
 		_set_attack(FireControl.ATTACK, false)
@@ -1410,6 +1572,8 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Turns the view by `turn` radians: x turns the body, y tilts the camera. The mouse,
 ## TouchControls' drag and Gamepad's right stick all look through here.
 func look(turn: Vector2) -> void:
+	if is_collapsing():
+		return  # the collapse turns the view itself; mouse, stick and touch all wait it out
 	rotate_y(-turn.x)
 	# Yaw is never inverted — "invert mouse" has meant the vertical axis alone since flight
 	# sticks, and a game that flipped both would just be reading the mouse backwards.
@@ -1773,6 +1937,7 @@ func _process(delta: float) -> void:
 		return  # XRCamera3D position is managed by the XR subsystem
 	var alpha := Engine.get_physics_interpolation_fraction()
 	camera.global_position = _prev_camera_world_pos.lerp(_camera_world_pos, alpha)
+	_update_hand_bob(delta)
 	if NetworkManager.view_diag != null and not is_dead:
 		NetworkManager.view_diag.note_frame(delta, camera.global_position,
 				_camera_world_pos.distance_to(_prev_camera_world_pos))
@@ -1833,6 +1998,10 @@ func _physics_process(delta: float) -> void:
 				var l_pos := xr_left.global_position if is_instance_valid(xr_left) else Vector3.INF
 				if r_pos.is_finite() or l_pos.is_finite():
 					NetworkManager.report_vr_hands.rpc_id(1, r_pos, l_pos, 1 if XRManager.left_handed else 0)
+	var collapse_drop := 0.0
+	if is_collapsing():
+		collapse_drop = _step_collapse(cmd, delta)
+		_stop_all_attacks()
 	_step_fire(cmd)
 	if weapon:
 		weapon.contribute_input_flags(cmd)  # after the trigger, so a levitate it starts lifts this command
@@ -1871,7 +2040,8 @@ func _physics_process(delta: float) -> void:
 	_last_input_cmd = cmd
 
 	_prev_camera_world_pos = _camera_world_pos
-	var desired_world_pos := global_position + Vector3(0.0, _movement.state.eye_y, 0.0)
+	var eye_y: float = _movement.state.eye_y * lerpf(1.0, COLLAPSE_EYE_LEFT, collapse_drop)
+	var desired_world_pos := global_position + Vector3(0.0, eye_y, 0.0)
 	if _camera_snap_pending or _camera_world_pos.distance_squared_to(desired_world_pos) > CAMERA_SMOOTH_SNAP * CAMERA_SMOOTH_SNAP:
 		_camera_world_pos = desired_world_pos
 		_prev_camera_world_pos = desired_world_pos

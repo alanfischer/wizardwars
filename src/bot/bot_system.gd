@@ -122,6 +122,7 @@ func add_bot(element: int = -1, team: int = -1, skill: float = -1.0) -> int:
 	bot.add_child(brain)
 	brain.setup(bot, main, _waypoints if (_waypoints != null and _waypoints.loaded) else null,
 			_control_points, skill)
+	brain.hunter = bool(ServerVars.get_value("ela_edition", false))
 	_brains.append(brain)
 
 	Log.info("[Bot] Added bot id=%d team=%d element=%d at %s" % [id, team, element, pos])
@@ -172,6 +173,41 @@ func free_wedged(bot) -> bool:
 	bot.sync_spawn_to_network(sp)
 	bot._apply_spawn_point_effects(sp)
 	return true
+
+
+## ELA Edition: a human respawned, so every hunter goes back to its team's spawns (the big room
+## on ww_swanky_duup), each on a spawn of its own while there are enough, alive and with a fresh
+## brain, and sets off after them again. Host-only. A listen host can report one respawn from
+## both of its copies of the player, hence the once-per-frame guard.
+var _hunters_returned_frame := -1
+
+
+func return_hunters() -> void:
+	if NetworkManager.is_online() and not NetworkManager.is_host():
+		return
+	var frame := Engine.get_physics_frames()
+	if frame == _hunters_returned_frame:
+		return
+	_hunters_returned_frame = frame
+	var by_team := {}
+	for i in _bots.size():
+		var bot = _bots[i]
+		if not is_instance_valid(bot) or bot.team == GameConsts.Team.NONE:
+			continue
+		if not by_team.has(bot.team):
+			var free: Array = SpawnSystem._spawns.filter(
+					func(s): return s.team_no == bot.team and SpawnSystem.is_active(s))
+			free.shuffle()
+			by_team[bot.team] = free
+		var spots: Array = by_team[bot.team]
+		var sp: Node = spots.pop_back() if not spots.is_empty() else SpawnSystem.get_spawn_for_team(bot.team)
+		if sp == null:
+			continue
+		bot.spawn_at(sp, bot.element, true, false)
+		bot.sync_spawn_to_network(sp)
+		bot._apply_spawn_point_effects(sp)
+		if i < _brains.size() and is_instance_valid(_brains[i]):
+			_brains[i]._was_dead = true   # drop the old route and target, as after a real respawn
 
 
 ## Everything a bot leaving takes with it. The caller owns _bots/_brains/_roster, which
@@ -311,6 +347,9 @@ func _auto_balance_team() -> int:
 ## same way the human class menu does). Falls back to fire if nothing is available.
 func _random_class(team: int) -> int:
 	var valid := GoalSystem.valid_classes_for_team(team)
+	# ELA Edition: the necromancer is the player's class alone; no bot plays one.
+	if bool(ServerVars.get_value("ela_edition", false)) and valid.size() > 1:
+		valid.assign(valid.filter(func(e: int) -> bool: return e != GameConsts.Element.DEATH))
 	if valid.is_empty():
 		return GameConsts.Element.FIRE
 	return valid[randi() % valid.size()]

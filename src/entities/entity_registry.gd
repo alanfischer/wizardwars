@@ -17,6 +17,9 @@
 ## answers for it rather than being restated here.
 static var _scripts: Dictionary = _build_table()
 
+## No class_name on it (see README "class_name and preload").
+const PlayerCollapse = preload("res://src/entities/player_collapse.gd")
+
 
 static func _build_table() -> Dictionary:
 	var t := {
@@ -69,6 +72,7 @@ static func _build_table() -> Dictionary:
 		"info_tfgoal_timer": InfoTFGoalTimer,
 		"i_t_t": InfoTFGoalTimer,
 		"env_fade": EnvFade,
+		"player_collapse": PlayerCollapse,
 		"env_model": EnvModel,
 		"env_render": EnvRender,
 		"env_sprite": EnvSprite,

@@ -2,6 +2,8 @@ class_name LobbyUI
 extends CanvasLayer
 
 signal host_pressed(map_name: String)
+## The ELA Edition button: host ELA_MAP and go straight in as a necromancer, no class menu.
+signal quick_host_pressed(map_name: String)
 signal join_pressed(ip: String, map_name: String)
 signal renderer_restart_requested(renderer: String)
 ## Emitted with the new level whenever the quality dropdown changes. Unlike the renderer, this
@@ -73,6 +75,9 @@ var _ip_edit: LineEdit
 var _name_edit: LineEdit
 var _status_label: Label
 var _host_btn: Button
+var _ela_btn: Button
+
+const ELA_MAP := "ww_swanky_duup"
 var _join_btn: Button
 var _netsim_btn: MenuButton
 var _servers: Array[Dictionary] = []  # [{ip: String, map: String}]
@@ -146,6 +151,18 @@ func _ready() -> void:
 		title.add_theme_color_override("font_color", ACCENT)
 		vbox.add_child(title)
 		_lobby_only.append(title)
+
+	# ELA Edition: one press hosts the Swanky Duup level and drops the player in. Only offered
+	# when this build can load that map.
+	if MapConverter.list_maps().has(ELA_MAP):
+		var ela_row := HBoxContainer.new()
+		ela_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		_ela_btn = _make_button("ELA Edition", _on_ela_pressed)
+		_ela_btn.custom_minimum_size = Vector2(220, 44)
+		_ela_btn.add_theme_font_size_override("font_size", 20)
+		ela_row.add_child(_ela_btn)
+		vbox.add_child(ela_row)
+		_lobby_only.append(ela_row)
 
 	# Player name
 	var name_row := _add_row(vbox, "Name")
@@ -817,6 +834,8 @@ func _row_label(text: String) -> Label:
 func _set_controls_disabled(disabled: bool) -> void:
 	_controls_disabled = disabled
 	_host_btn.disabled = disabled
+	if _ela_btn:
+		_ela_btn.disabled = disabled
 	_host_weather_check.disabled = disabled
 	_join_btn.disabled = disabled
 	_map_dropdown.disabled = disabled
@@ -872,7 +891,18 @@ func _on_host_pressed() -> void:
 	_set_controls_disabled(true)
 	set_status("Converting %s..." % map_name)
 	ServerVars.set_from_string("dynamic_weather", "on" if _host_weather_check.button_pressed else "off")
+	ServerVars.set_from_string("ela_edition", "off")
 	host_pressed.emit(map_name)
+
+
+func _on_ela_pressed() -> void:
+	if _controls_disabled:
+		return
+	_set_controls_disabled(true)
+	set_status("Converting %s..." % ELA_MAP)
+	ServerVars.set_from_string("dynamic_weather", "on" if _host_weather_check.button_pressed else "off")
+	ServerVars.set_from_string("ela_edition", "on")
+	quick_host_pressed.emit(ELA_MAP)
 
 
 func _on_join_pressed() -> void:
