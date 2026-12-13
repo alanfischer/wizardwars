@@ -1330,24 +1330,26 @@ func _unhandled_input(event: InputEvent) -> void:
 	if LobbyUI.pause_open:
 		return
 
+	# A touch also arrives as a mouse click and drag, which on a touch screen would cast at every
+	# touch and turn the view twice: TouchControls sends the touch screen's own casting and looking.
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION and TouchControls.active:
+		return
+
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * _mouse_sensitivity)
-		# Yaw is never inverted — "invert mouse" has meant the vertical axis alone since flight
-		# sticks, and a game that flipped both would just be reading the mouse backwards.
-		var pitch: float = event.relative.y * _mouse_sensitivity
-		if _invert_mouse:
-			pitch = -pitch
-		camera.rotation.x = clampf(camera.rotation.x - pitch, -PI / 2.0, PI / 2.0)
+		look(event.relative * _mouse_sensitivity)
 
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
-	# The buttons go into the next command, where FireControl turns them into shots.
-	if event.is_action_pressed("attack") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not spectating and not is_dead:
+	# The buttons go into the next command, where FireControl turns them into shots. Casting wants
+	# the mouse held by the game, so a click that takes it back does not also fire; a touch screen
+	# has no mouse to hold, and its controls stand in for it.
+	var aiming := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or TouchControls.playing()
+	if event.is_action_pressed("attack") and aiming and not spectating and not is_dead:
 		_set_attack(FireControl.ATTACK, true)
 	elif event.is_action_released("attack"):
 		_set_attack(FireControl.ATTACK, false)
-	elif event.is_action_pressed("attack2") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
+	elif event.is_action_pressed("attack2") and aiming \
 			and not spectating and not is_dead and weapon:
 		_set_attack(FireControl.ATTACK2, true)
 	elif event.is_action_released("attack2"):
@@ -1402,6 +1404,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_pressed("console"):
 			_hud.open_chat_input(false, "/")
 			get_viewport().set_input_as_handled()
+
+
+## Turns the view by `turn` radians: x turns the body, y tilts the camera. The mouse and
+## TouchControls' drag both look through here.
+func look(turn: Vector2) -> void:
+	rotate_y(-turn.x)
+	# Yaw is never inverted — "invert mouse" has meant the vertical axis alone since flight
+	# sticks, and a game that flipped both would just be reading the mouse backwards.
+	var pitch := turn.y
+	if _invert_mouse:
+		pitch = -pitch
+	camera.rotation.x = clampf(camera.rotation.x - pitch, -PI / 2.0, PI / 2.0)
 
 
 const USE_RANGE := 64.0 * SCALE  # 1.6 — HL +use reach

@@ -100,6 +100,7 @@ var _mouse_before := Input.MOUSE_MODE_VISIBLE
 
 func _ready() -> void:
 	layer = 100
+	add_to_group(TouchControls.MENU_GROUP)  # while it is up, a touch is a click on its buttons
 
 	_bg = ColorRect.new()
 	_bg.color = BG_COLOR

@@ -165,6 +165,7 @@ static func create() -> HUD:
 ## hud.tscn carries the layout; this wires up what a scene can't hold.
 func _ready() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	_chat_input_container.add_to_group(TouchControls.MENU_GROUP)  # typing, not playing
 
 	_tweens.resize(NUM_CHANNELS)
 	_center_message_y = _center_label.anchor_top

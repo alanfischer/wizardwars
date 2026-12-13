@@ -110,6 +110,12 @@ downloads its pack (`src/systems/web_maps.gd`) and converts it in the browser, a
 That takes about a minute the first time, during which the page does not respond. The browser
 keeps the pack and the converted map, so the next visit starts it at once.
 
+On a phone or tablet the game draws touch controls over the view (`src/systems/touch_controls.gd`,
+taken from Wanderyn's): a stick at the bottom left walks, dragging anywhere else turns, and buttons
+cast, alt-cast, jump, throw a satchel and use; Prev and Next along the top switch spells, beside
+Class and Menu. They show while playing and hide when a menu that joins the `touch_menu` group is
+open. On a computer they come up the first time the screen is touched.
+
 To export it yourself, with Emscripten 4.0.20's `emcmake` on the path, the Godot 4.7 web export
 templates installed and the project imported once: `web/build.sh`, then serve `build/web` over
 http (`python3 -m http.server -d build/web`).

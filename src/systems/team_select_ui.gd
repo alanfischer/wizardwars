@@ -17,6 +17,7 @@ var _step := 0  # 0=hidden, 1=team, 2=class
 func _ready() -> void:
 	layer = 90
 	visible = false
+	add_to_group(TouchControls.MENU_GROUP)  # while it is up, a touch is a click on its buttons
 
 	_bg = ColorRect.new()
 	_bg.color = BG_COLOR

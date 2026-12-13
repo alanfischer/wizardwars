@@ -56,6 +56,7 @@ BotSystem="*res://src/bot/bot_system.gd"
 SiegeSystem="*res://src/systems/siege_system.gd"
 VoiceChat="*res://src/systems/voice_chat.gd"
 XRManager="*res://src/xr_manager.gd"
+TouchControls="*res://src/systems/touch_controls.gd"
 
 [display]
 
