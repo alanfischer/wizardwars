@@ -33,12 +33,24 @@ const WAKE := 0.5
 ## A mouse nudged by less than this many pixels has not been picked up.
 const MOUSE_WAKE := 4.0
 
+## Pads Godot has no layout for, measured button by button. The PowerA Switch pad over Bluetooth
+## (on the Mac, with Apple's controller framework off; see export_presets.cfg) is a bare joystick
+## whose raw numbers put L on Back and ZL on Start.
+const MAPPINGS: PackedStringArray = [
+	"0300b0124c6963332050726f20436f00,Lic3 Pro Controller,a:b0,b:b1,x:b2,y:b3,"
+	+ "leftshoulder:b4,rightshoulder:b5,lefttrigger:b6,righttrigger:b7,back:b8,start:b9,"
+	+ "leftstick:b10,rightstick:b11,guide:b12,misc1:b13,"
+	+ "dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,leftx:a0,lefty:a1,rightx:a2,righty:a3,",
+]
+
 ## Whether a controller was used last, rather than the keyboard, mouse or a touch.
 var active := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	for mapping in MAPPINGS:
+		Input.add_joy_mapping(mapping, true)
 	# Godot's own menu actions move with the d-pad and the left stick but press and back out with
 	# keys alone. A presses a button, and B backs out of a menu, as on any console; Start opens
 	# the pause menu as Escape does. In a match B ducks, and LobbyUI and LocalPlayer keep it from
