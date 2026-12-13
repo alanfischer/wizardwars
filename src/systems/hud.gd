@@ -811,6 +811,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			hide_map_info()
 		return
+	if event is InputEventJoypadButton and event.pressed:
+		hide_map_info()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_UP or event.keycode == KEY_PAGEUP:
 			_motd_scroll_by(-80)

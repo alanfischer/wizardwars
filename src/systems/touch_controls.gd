@@ -78,7 +78,7 @@ func _ready() -> void:
 ## True while the controls stand in for the keyboard and mouse: on a touch screen, in a match, with
 ## no menu up. The player casts on this where it would otherwise need the mouse captured.
 func playing() -> bool:
-	if not active or XRManager.is_vr or Game.local_player == null:
+	if not active or Gamepad.active or XRManager.is_vr or Game.local_player == null:
 		return false
 	for node in get_tree().get_nodes_in_group(MENU_GROUP):
 		if node is CanvasItem and (node as CanvasItem).is_visible_in_tree():

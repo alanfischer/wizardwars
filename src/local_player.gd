@@ -1338,13 +1338,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		look(event.relative * _mouse_sensitivity)
 
-	if event.is_action_pressed("ui_cancel"):
+	if event.is_action_pressed("ui_cancel") and not event is InputEventJoypadButton:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 	# The buttons go into the next command, where FireControl turns them into shots. Casting wants
 	# the mouse held by the game, so a click that takes it back does not also fire; a touch screen
-	# has no mouse to hold, and its controls stand in for it.
-	var aiming := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or TouchControls.playing()
+	# has no mouse to hold, and its controls stand in for it, as a controller does.
+	var aiming := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or TouchControls.playing() \
+			or Gamepad.playing()
 	if event.is_action_pressed("attack") and aiming and not spectating and not is_dead:
 		_set_attack(FireControl.ATTACK, true)
 	elif event.is_action_released("attack"):
@@ -1406,8 +1407,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
-## Turns the view by `turn` radians: x turns the body, y tilts the camera. The mouse and
-## TouchControls' drag both look through here.
+## Turns the view by `turn` radians: x turns the body, y tilts the camera. The mouse,
+## TouchControls' drag and Gamepad's right stick all look through here.
 func look(turn: Vector2) -> void:
 	rotate_y(-turn.x)
 	# Yaw is never inverted — "invert mouse" has meant the vertical axis alone since flight

@@ -119,3 +119,24 @@ func test_escape_cannot_be_bound() -> void:
 	assert_true(KeyBindings.is_bindable(space), "an ordinary key should be bindable")
 	var motion := InputEventMouseMotion.new()
 	assert_false(KeyBindings.is_bindable(motion), "mouse motion is not a key")
+
+
+## The controller's layout is fixed (see Gamepad): moving or clearing a control's key leaves its
+## button where it was, and the button never shows up as a key in the menu.
+func test_a_rebound_or_unbound_control_keeps_its_controller_button() -> void:
+	var a := InputEventJoypadButton.new()
+	a.button_index = JOY_BUTTON_A
+	a.pressed = true
+	assert_true(a.is_action_pressed("jump"), "A does not jump out of the box")
+	assert_eq(KeyBindings.names_for("jump"), PackedStringArray(["Space"]),
+		"the controller button should not be listed as a key")
+	KeyBindings.set_binding("jump", KeyBindings.name_to_event("Kp 1"))
+	assert_true(a.is_action_pressed("jump"), "rebinding the key took A off Jump")
+	KeyBindings.clear_binding("jump")
+	assert_true(a.is_action_pressed("jump"), "unbinding the key took A off Jump")
+	KeyBindings.reset("jump")
+	var trigger := InputEventJoypadMotion.new()
+	trigger.axis = JOY_AXIS_TRIGGER_RIGHT
+	trigger.axis_value = 1.0
+	assert_true(trigger.is_action_pressed("attack"), "the right trigger does not cast")
+	assert_false(KeyBindings.is_overridden("jump"), "reset left an override behind")

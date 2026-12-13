@@ -140,7 +140,13 @@ func _style_button(btn: Button, color: Color) -> void:
 	btn.add_theme_stylebox_override("normal", sb_normal)
 	btn.add_theme_stylebox_override("hover", sb_hover)
 	btn.add_theme_stylebox_override("pressed", sb_pressed)
-	btn.add_theme_stylebox_override("focus", sb_normal)
+	# Drawn over the others: an outline, so a controller can see which button A will press.
+	var sb_focus := StyleBoxFlat.new()
+	sb_focus.draw_center = false
+	sb_focus.border_color = TEXT_COLOR
+	sb_focus.set_border_width_all(2)
+	sb_focus.set_corner_radius_all(4)
+	btn.add_theme_stylebox_override("focus", sb_focus)
 
 	btn.add_theme_color_override("font_color", font_color)
 	btn.add_theme_color_override("font_hover_color", font_color)

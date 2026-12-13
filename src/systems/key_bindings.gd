@@ -308,6 +308,11 @@ static func _apply(action: String) -> void:
 		var event := name_to_event(name)
 		if event:
 			InputMap.action_add_event(action, event)
+	# The controller's buttons are not rebindable (see Gamepad), and stay put whatever key the
+	# control is moved to: these are the defaults that have no stored name.
+	for event in _defaults.get(action, []):
+		if event_to_name(event).is_empty():
+			InputMap.action_add_event(action, event)
 
 
 ## The stored override, or null for a control nobody has rebound. An empty string is a real

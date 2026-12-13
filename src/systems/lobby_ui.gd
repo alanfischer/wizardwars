@@ -97,6 +97,7 @@ var _lightning_check: CheckBox
 var _dynamic_weather_check: CheckBox
 var _host_weather_check: CheckBox
 var _mouse_before := Input.MOUSE_MODE_VISIBLE
+var _modals: Array[Control] = []  # open popups, newest last: where a controller's focus belongs
 
 func _ready() -> void:
 	layer = 100
@@ -643,6 +644,27 @@ func _idle_status() -> String:
 	return "Pick a map and play it against the bots, in your browser."
 
 
+## Where Gamepad puts the focus when a controller arrives at this menu: the newest popup's first
+## button, Resume over a match, and otherwise the button that starts a game.
+func pad_focus() -> Control:
+	_modals = _modals.filter(func(m: Control) -> bool:
+		return is_instance_valid(m) and not m.is_queued_for_deletion())
+	if not _modals.is_empty():
+		return Gamepad.first_focusable(_modals.back())
+	if pause_open:
+		return _pause_row.get_child(0) as Control
+	return _host_btn
+
+
+## A popup opened with the controller takes its focus, or the d-pad would go on moving through the
+## menu behind it.
+func _focus_modal(overlay: Control) -> void:
+	if Gamepad.active and is_instance_valid(overlay):
+		var first := Gamepad.first_focusable(overlay)
+		if first:
+			first.grab_focus()
+
+
 func _text_field_has_focus() -> bool:
 	var focus := get_viewport().gui_get_focus_owner()
 	return focus is LineEdit or focus is TextEdit
@@ -669,6 +691,8 @@ func _build_modal(title_text: String, title_color: Color, message: String,
 	overlay.color = Color(0, 0, 0, 0.7)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(overlay)
+	_modals.append(overlay)
+	_focus_modal.call_deferred(overlay)  # once the caller has added its buttons
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1012,7 +1036,9 @@ func _show_controls_popup() -> void:
 	_close_controls_popup()  # never two at once; the second would leave the first's rows stale
 	var modal := _build_modal("Controls", ACCENT,
 			"Click a control, then press the key or button you want on it.\n"
-			+ "Escape cancels, Delete leaves it unbound.", 560)
+			+ "Escape cancels, Delete leaves it unbound.\n\n"
+			+ "A controller: sticks move and look, RT casts, LT second mode, A jumps, B ducks, "
+			+ "X uses, Y satchel, LB and RB change spell, Back scoreboard, Start this menu.", 560)
 	_controls_overlay = modal[0]
 	var vbox: VBoxContainer = modal[1]
 
@@ -1168,13 +1194,25 @@ func _begin_capture(action: String) -> void:
 ## before the focused button treats Space or Enter as a click on itself.
 func _input(event: InputEvent) -> void:
 	if _capture_action.is_empty():
+		# A controller's B is ui_cancel too (Gamepad adds it, and Start), but in a match it ducks:
+		# it closes this menu, and Start is what opens it.
+		var duck := event is InputEventJoypadButton \
+				and (event as InputEventJoypadButton).button_index == JOY_BUTTON_B
 		if _in_game and not XRManager.is_vr and event.is_action_pressed("ui_cancel") \
-				and not _text_field_has_focus():
+				and not _text_field_has_focus() and not (duck and not pause_open):
 			get_viewport().set_input_as_handled()
 			_toggle_pause()
 		return
 	var key := event as InputEventKey
 	var button := event as InputEventMouseButton
+	if event is InputEventJoypadButton and event.pressed:
+		# The controller's layout is fixed (see Gamepad), so its buttons cancel, as Escape does.
+		get_viewport().set_input_as_handled()
+		var action := _capture_action
+		_capture_action = ""
+		_refresh_bind_button(action)
+		_set_bind_note("The controller's buttons are fixed; this takes a key or mouse button.")
+		return
 	if key == null and button == null:
 		return  # mouse motion still moves the cursor; only presses are ours
 	get_viewport().set_input_as_handled()

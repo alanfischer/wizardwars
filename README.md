@@ -20,6 +20,22 @@ the teams. It runs on macOS, Windows, Linux, Meta Quest (VR) and, against bots, 
 - [Combo Spells](docs/combo_spells.md): the eight two-element spells, and how to earn one by
   clashing staves with a teammate.
 
+A game controller works too, on the desktop and in the browser (`src/systems/gamepad.gd`). The
+layout is fixed; the keys stay rebindable from the Controls menu.
+
+| Controller | | Controller | |
+|---|---|---|---|
+| Left stick | Move | Right stick | Look |
+| RT | Cast | LT | Second mode |
+| A | Jump | B | Duck |
+| X | Use | Y | Satchel (hold, let go to throw) |
+| LB / RB | Previous / next spell | L3 | Walk slowly |
+| D-pad up | Last spell | D-pad down | Call for help |
+| D-pad left | Team menu | D-pad right | Class menu |
+| Back | Scoreboard | Start | Pause menu |
+
+In the menus the d-pad or left stick moves, A presses and B backs out.
+
 ## Libraries
 
 The engine-side work lives in five libraries, each its own MIT-licensed repo, pulled in as
