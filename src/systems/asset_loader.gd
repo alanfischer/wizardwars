@@ -507,10 +507,23 @@ func load_decal_texture(tex_name: String) -> ImageTexture:
 	return null
 
 
-## Load a skybox face image from pre-converted PNGs.
+## Load a skybox face image from pre-converted PNGs, or else from the imported .tga the PNG is made
+## from (ResourceConverter._convert_skybox). A host the converter skipped has no PNGs: the browser,
+## whose pack holds the imported textures but no sky/ folder for the converter to find.
 func load_sky_image(sky_name: String, suffix: String) -> Image:
 	var png_path := "%s/sky/%s/%s.png" % [RESOURCE_DIR, sky_name, suffix]
-	return Image.load_from_file(png_path)
+	if FileAccess.file_exists(png_path):
+		return Image.load_from_file(png_path)
+	var tga_path := "res://sky/%s%s.tga" % [sky_name, suffix]
+	if not ResourceLoader.exists(tga_path):
+		return null
+	var tex := load(tga_path) as Texture2D
+	if tex == null:
+		return null
+	var img := tex.get_image()
+	if img and img.is_compressed():
+		img.decompress()
+	return img
 
 
 ## PackedScenes held so ResourceLoader keeps them cached. Without a live reference the

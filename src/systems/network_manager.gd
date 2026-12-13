@@ -4,6 +4,7 @@ const GameVersion = preload("res://src/systems/game_version.gd")
 const ServerRequests = preload("res://src/systems/server_requests.gd")
 const RewindGhosts = preload("res://src/systems/rewind_ghosts.gd")
 const NetProfiles = preload("res://src/systems/net_profiles.gd")
+const LocalOnlyPeer = preload("res://src/systems/local_only_peer.gd")
 # InterpolationBuffer is a goldnet global class_name (referenced directly; a local const would shadow it).
 # Network-condition simulation (latency/loss/spikes) lives in the goldnet transport, driven via /sim_latency, /sim_loss, /sim_spike.
 
@@ -26,6 +27,11 @@ signal map_change_requested(map_name: String)
 const PORT := 9050
 const MAX_CLIENTS := 8
 const SETTINGS_PATH := "user://settings.cfg"  # shared with lobby_ui; we own the [net] section
+
+## False in the browser, which can open no UDP socket and listen on nothing: hosting there is a
+## listen server nobody can join (LocalOnlyPeer), with no LAN beacon and no HTTP resource server,
+## and joining is refused.
+var has_sockets := not OS.has_feature("web")
 
 var _peer: MultiplayerPeer
 var _disconnect_reason := ""  # set by server before kicking, or on unexpected drop
@@ -231,18 +237,25 @@ var _corrections_window: Array[float] = []  # timestamps of recent corrections
 
 
 func host() -> Error:
-	var peer := transport.new_peer()
-	if peer == null:
-		return ERR_UNAVAILABLE
-	var err := int(peer.call(&"create_server", PORT, MAX_CLIENTS)) as Error
-	if err != OK:
-		return err
+	var peer: MultiplayerPeer
+	if has_sockets:
+		peer = transport.new_peer()
+		if peer == null:
+			return ERR_UNAVAILABLE
+		var err := int(peer.call(&"create_server", PORT, MAX_CLIENTS)) as Error
+		if err != OK:
+			return err
+	else:
+		peer = LocalOnlyPeer.new()
 	_peer = peer
 	if _net_profile_applied:
 		_net_profile_applied = not NetProfiles.apply(multiplayer, NetProfiles.OFF)
 	multiplayer.multiplayer_peer = _peer
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	if not has_sockets:
+		Log.info("Hosting locally: no sockets here, so nobody can join")
+		return OK
 	Log.info("Hosting on port %d" % PORT)
 	MapTransfer.start_http_server()
 	return OK
@@ -253,6 +266,8 @@ func host() -> Error:
 func join(ip: String) -> Error:
 	if _peer != null and _peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED:
 		return ERR_ALREADY_IN_USE
+	if not has_sockets:
+		return ERR_UNAVAILABLE
 	var peer := transport.new_peer()
 	if peer == null:
 		return ERR_UNAVAILABLE

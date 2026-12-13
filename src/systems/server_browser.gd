@@ -29,6 +29,8 @@ var _is_listening := false
 
 func start_beacon(map_name: String, map_hash: String = "") -> void:
 	stop_beacon()
+	if not NetworkManager.has_sockets:
+		return  # the browser: no broadcast, and nobody could join what it announced
 	_beacon_udp = PacketPeerUDP.new()
 	_beacon_udp.set_broadcast_enabled(true)
 	# Bind to any available port so the OS assigns a source address — required on macOS for broadcast
@@ -58,6 +60,8 @@ func stop_beacon() -> void:
 
 func start_listening() -> void:
 	stop_listening()
+	if not NetworkManager.has_sockets:
+		return
 	_listen_udp = PacketPeerUDP.new()
 	var err := _listen_udp.bind(BEACON_PORT)
 	if err != OK:

@@ -67,6 +67,8 @@ const RENDERER_CHOICES := [
 	["forward_plus", "Forward+ — Vulkan/Metal, full features"],
 ]
 var _server_list: ItemList
+## Rows about finding and joining another machine's game: hidden where there are no sockets.
+var _socket_rows: Array[Control] = []
 var _ip_edit: LineEdit
 var _name_edit: LineEdit
 var _status_label: Label
@@ -163,12 +165,13 @@ func _ready() -> void:
 
 	_build_game_rows(vbox)
 
-	_status_label = _make_note("Scanning for LAN games...")
+	_status_label = _make_note(_idle_status())
 	vbox.add_child(_status_label)
 	_lobby_only.append(_status_label)
 	var ip_note := _make_note("Your IP: %s" % _get_local_ip())
 	vbox.add_child(ip_note)
 	_lobby_only.append(ip_note)
+	_socket_rows.append(ip_note)
 	# Last line on the menu, and the only screen that always shows it: a bug report is worth
 	# little without the build it came from, and the launcher updates in place with nothing on
 	# screen to say what it landed on.
@@ -187,6 +190,9 @@ func _build_display_rows(vbox: VBoxContainer) -> void:
 	var gfx_row := HBoxContainer.new()
 	gfx_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(gfx_row)
+	# The browser draws with WebGL 2 alone and cannot relaunch the game on another renderer, so the
+	# row is there (the controls below are reached by name) but not shown.
+	gfx_row.visible = not OS.has_feature("web")
 
 	var gfx_col := VBoxContainer.new()
 	gfx_col.add_theme_constant_override("separation", 0)
@@ -491,7 +497,9 @@ func _build_game_rows(vbox: VBoxContainer) -> void:
 	_host_weather_check.tooltip_text = "Showers come and go on their own, light to heavy."
 	map_row.add_child(_host_weather_check)
 
-	_host_btn = _make_button("Host Game", _on_host_pressed)
+	# In the browser a hosted game is one nobody else can join (NetworkManager.has_sockets): it is
+	# a game against the bots, so it says so.
+	_host_btn = _make_button("Host Game" if NetworkManager.has_sockets else "Play vs Bots", _on_host_pressed)
 	map_row.add_child(_host_btn)
 
 	# No rule between the map and the server list: hosting one and joining one are the same
@@ -500,6 +508,7 @@ func _build_game_rows(vbox: VBoxContainer) -> void:
 	# it: the heading cost a whole line and sat outside the column the other labels line up in.
 	var servers_row := _add_row(vbox, "LAN Servers")
 	_lobby_only.append(servers_row)
+	_socket_rows.append(servers_row)
 	servers_row.size_flags_vertical = Control.SIZE_EXPAND_FILL  # the list is what grows on this row
 
 	_server_list = ItemList.new()
@@ -519,6 +528,7 @@ func _build_game_rows(vbox: VBoxContainer) -> void:
 	# find, so it belongs to the block above rather than standing apart from it.
 	var join_row := _add_row(vbox, "Address")
 	_lobby_only.append(join_row)
+	_socket_rows.append(join_row)
 	_ip_edit = LineEdit.new()
 	_ip_edit.text = GameVersion.default_server()
 	_ip_edit.placeholder_text = "host or IP"
@@ -566,7 +576,7 @@ func show_menu() -> void:
 	ServerBrowser.start_listening()
 	_server_list.clear()
 	_servers.clear()
-	_status_label.text = "Scanning for LAN games..."
+	_status_label.text = _idle_status()
 	_set_controls_disabled(false)
 
 
@@ -614,12 +624,22 @@ func _reset_pause() -> void:
 func _set_pause_layout(paused: bool) -> void:
 	for node in _lobby_only:
 		node.visible = not paused
+	for node in _socket_rows:
+		node.visible = not paused and NetworkManager.has_sockets
 	for node in _pause_only:
 		node.visible = paused
 	if paused:
 		_sync_match_rows()
 	_pause_row.visible = paused
 	_bg.color = PAUSE_TINT if paused else BG_COLOR
+
+
+## What the status line says while nothing is happening: the LAN scan, or in the browser, which
+## cannot scan or join, what the one button does.
+func _idle_status() -> String:
+	if NetworkManager.has_sockets:
+		return "Scanning for LAN games..."
+	return "Pick a map and play it against the bots, in your browser."
 
 
 func _text_field_has_focus() -> bool:
@@ -893,7 +913,7 @@ func _on_server_lost(ip: String) -> void:
 
 	if not _controls_disabled:
 		if _servers.is_empty():
-			_status_label.text = "Scanning for LAN games..."
+			_status_label.text = _idle_status()
 		else:
 			_status_label.text = "%d server(s) found" % _servers.size()
 

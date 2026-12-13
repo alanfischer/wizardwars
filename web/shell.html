@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#000000">
+<title>Wizard Wars</title>
+<script>
+// Godot runs only in a secure context: a page reached over http goes on over https (a local
+// server on localhost is secure already).
+if (location.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+	location.replace('https:' + location.href.slice(5));
+}
+</script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#eee;font:16px/1.4 Georgia,'Times New Roman',serif;
+	overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#canvas:focus{outline:none}
+.cover{position:fixed;inset:0;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;
+	background:#000;text-align:center;padding:24px}
+.cover h1{font-style:italic;font-weight:normal;font-size:40px;margin:0}
+.cover p{margin:0;color:#aaa;max-width:32em}
+#status progress{width:min(60vw,360px);accent-color:#c9b27c}
+#turn{display:none;z-index:2}
+/* A touch screen alone: the game has no touch controls yet. */
+@media (pointer:coarse) and (not (any-pointer:fine)){#turn{display:flex}}
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas" tabindex="0">Your browser does not support the canvas tag.</canvas>
+<div id="status" class="cover">
+	<h1>Wizard Wars</h1>
+	<p id="status-text">Loading…</p>
+	<progress id="status-progress"></progress>
+</div>
+<div id="turn" class="cover">
+	<h1>Wizard Wars</h1>
+	<p>Wizard Wars needs a keyboard and mouse.</p>
+</div>
+<script src="$GODOT_URL"></script>
+<script>
+{
+const GODOT_CONFIG = $GODOT_CONFIG;
+const $ = (id) => document.getElementById(id);
+const touch = matchMedia('(pointer:coarse)').matches;
+
+// On a phone, the first touch takes the whole screen (where the browser allows it: not iPhone
+// Safari, where adding the page to the home screen does the same) and holds landscape.
+if (touch) {
+	const full = () => {
+		const el = document.documentElement;
+		const go = el.requestFullscreen || el.webkitRequestFullscreen;
+		if (go && !document.fullscreenElement && !document.webkitFullscreenElement) {
+			Promise.resolve(go.call(el, { navigationUI: 'hide' }))
+				.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'))
+				.catch(() => {});
+		}
+	};
+	document.addEventListener('touchend', full, { passive: true });
+}
+// Sound. iOS mutes Web Audio while the phone is set to silent unless the page says it plays media,
+// and lets an audio context start only from a tap: each tap resumes any the engine has made.
+if (navigator.audioSession) {
+	try { navigator.audioSession.type = 'playback'; } catch (e) {}
+}
+{
+	const contexts = [];
+	for (const name of ['AudioContext', 'webkitAudioContext']) {
+		const Base = window[name];
+		if (!Base) continue;
+		const Wrapped = function (...args) {
+			const ctx = new Base(...args);
+			contexts.push(ctx);
+			return ctx;
+		};
+		Wrapped.prototype = Base.prototype;
+		window[name] = Wrapped;
+	}
+	const resume = () => contexts.forEach((ctx) => ctx.state !== 'running' && ctx.state !== 'closed' && ctx.resume().catch(() => {}));
+	for (const type of ['touchend', 'pointerup', 'keydown', 'click']) {
+		document.addEventListener(type, resume, { capture: true, passive: true });
+	}
+}
+// No page scrolling, zooming or long-press menu under the game.
+document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+function fail(text) {
+	$('status-text').textContent = text;
+	$('status-progress').remove();
+}
+
+const engine = new Engine(GODOT_CONFIG);
+const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
+if (missing.length) {
+	fail('This browser cannot run Wizard Wars: it lacks ' + missing.join(', ') + '.');
+} else {
+	engine.startGame({
+		onProgress: (cur, total) => {
+			if (cur > 0 && total > 0) {
+				$('status-progress').value = cur;
+				$('status-progress').max = total;
+				$('status-text').textContent = `Loading… ${(cur / 1048576).toFixed(0)} of ${(total / 1048576).toFixed(0)} MB`;
+			}
+		},
+	}).then(() => $('status').remove(), (err) => fail(String((err && err.message) || err)));
+}
+}
+</script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 Team-based wizard combat, ported from the Half-Life mod of the same name to Godot 4. Nine
 wizard classes (fire, ice, lightning, earth, wind, nature, life, death and the archmage) fight
 over flags, control points and siege objectives on the original mod's maps, with bots to fill
-the teams. It runs on macOS, Windows, Linux and Meta Quest (VR).
+the teams. It runs on macOS, Windows, Linux, Meta Quest (VR) and, against bots, in the browser.
 
 ![Wizards fighting across the rope bridge on ww_2fort](docs/screenshots/bridge_battle.jpg)
 
@@ -91,6 +91,29 @@ can be played (`--map`, `/map`), but releases ship only the rotation unless buil
 `./deploy_quest.sh` builds an APK and installs it on a Quest over ADB (developer mode on, USB
 connected). It needs the Android export templates and SDK set up in the editor.
 
+### In the browser
+
+`web/build.sh` exports the game for the web into `build/web`, and `.github/workflows/pages.yml`
+does the same on each push to `main` and serves it from GitHub Pages (Settings, Pages, Source:
+GitHub Actions). goldsrc, hop and goldnet are compiled to WebAssembly side modules with
+Emscripten 4.0.20 (the version Godot 4.7's web templates are built with) and the export uses the
+web template for extensions, without threads, so the page needs no special headers.
+
+The browser plays against bots only, for now. A page can open no UDP socket and listen on nothing,
+so it cannot join a server or be one that others join: "Play vs Bots" hosts a listen server nobody
+can reach (`src/systems/local_only_peer.gd`), with five bots, or as many as `?bots=<n>` on the
+page's address asks for. The LAN list, the address box and the renderer choice are hidden.
+
+The page's pack leaves out the maps. `web/pack_maps.gd` writes each map's `.bsp` and sidecars to
+`maps/<name>.pck` beside the page, and the WADs to `maps/wads.pck`; when a map is picked the game
+downloads its pack (`src/systems/web_maps.gd`) and converts it in the browser, as any host does.
+That takes about a minute the first time, during which the page does not respond. The browser
+keeps the pack and the converted map, so the next visit starts it at once.
+
+To export it yourself, with Emscripten 4.0.20's `emcmake` on the path, the Godot 4.7 web export
+templates installed and the project imported once: `web/build.sh`, then serve `build/web` over
+http (`python3 -m http.server -d build/web`).
+
 ## Repository layout
 
 | Path | Contents |
@@ -100,6 +123,7 @@ connected). It needs the Android export templates and SDK set up in the editor.
 | `addons/` | Godot plugins: symlinks into `extern/`, plus TwoVoIP and OpenXR |
 | `maps/`, `models/`, `sounds/`, `sprites/`, `sky/`, `*.wad` | Game assets in their GoldSrc formats |
 | `tools/` | Asset tools (`mdl.py`, `spr.py`, `wad.py`, `bsp.py`), the `*_art.py` generators that made the replacement art, one-off map patches (`ww_*.py`), `probe_*.gd` debug scenes, the terminal renderer (`ascii_view`), and the screenshot scenes behind the README (`readme_shots`) and the player docs (`doc_shots`) |
+| `web/` | The browser build: `build.sh`, the page (`shell.html`) and the map packer (`pack_maps.gd`) |
 | `plans/`, `TODO.md` | Design notes and open work |
 
 The Python tools need a venv with `numpy`, `scipy` and `pillow`; the sound generator also uses
@@ -118,6 +142,7 @@ The Python tools need a venv with `numpy`, `scipy` and `pillow`; the sound gener
 | `test_network.sh` | A dedicated server plus several clients, with optional simulated latency and loss |
 | `deploy_quest.sh` | Build the Quest APK and install it over ADB |
 | `build.sh` | Export client and/or server binaries |
+| `web/build.sh` | Export the browser build into `build/web` (see [In the browser](#in-the-browser)) |
 | `package.sh` | Bundle converted assets into the Linux server package |
 | `release.sh` | Full pipeline: convert → build → package → upload to the release server |
 | `launcher.sh` | Player-facing (macOS/Linux): auto-updates and launches the game |

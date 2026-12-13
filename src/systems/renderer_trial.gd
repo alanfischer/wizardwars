@@ -61,6 +61,8 @@ func log_active_renderer() -> void:
 func apply_preference(renderer_applied: bool, is_dedicated_server: bool) -> bool:
 	if renderer_applied or is_dedicated_server or DisplayServer.get_name() == "headless":
 		return false
+	if OS.has_feature("web"):
+		return false  # one renderer (WebGL 2), and a page cannot relaunch itself
 	var cfg := ConfigFile.new()
 	if cfg.load(_SETTINGS_PATH) != OK:
 		return false

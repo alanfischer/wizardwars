@@ -3,6 +3,8 @@ extends Node
 ## Converts a raw .bsp file to a Godot .scn using the GoldSrcBSP C++ plugin,
 ## then caches the result in user://resources/maps/.
 
+const WebMaps = preload("res://src/systems/web_maps.gd")
+
 signal conversion_complete(map_name: String, success: bool)
 
 const OVERBRIGHT := 2.0
@@ -155,6 +157,12 @@ func convert(bsp_name: String) -> bool:
 	return true
 
 
+## True when a converted .scn is on disk for the map. Says nothing about whether it is current:
+## convert() decides that, and may still rebuild it.
+static func has_cached_scene(map_name: String) -> bool:
+	return FileAccess.file_exists("%s/%s.scn" % [CACHE_DIR, map_name])
+
+
 func get_map_hash(map_name: String) -> String:
 	var hash_path := "%s/%s.hash" % [CACHE_DIR, map_name]
 	if not FileAccess.file_exists(hash_path):
@@ -292,6 +300,10 @@ static func list_maps() -> Array[String]:
 				if basename not in names:
 					names.append(basename)
 			file_name = dir.get_next()
+	# The browser has no .bsp until it downloads one: it offers what the page can fetch.
+	for map_name in WebMaps.available():
+		if map_name not in names:
+			names.append(map_name)
 	var cache_dir := DirAccess.open(CACHE_DIR)
 	if cache_dir:
 		cache_dir.list_dir_begin()
@@ -313,6 +325,8 @@ static func map_exists(map_name: String) -> bool:
 	if map_name.is_empty():
 		return false
 	if FileAccess.file_exists("%s/%s.scn" % [CACHE_DIR, map_name]):
+		return true
+	if map_name in WebMaps.available():
 		return true
 	if FileAccess.file_exists(_resolve_res_file("maps/%s.bsp" % map_name)):
 		return true

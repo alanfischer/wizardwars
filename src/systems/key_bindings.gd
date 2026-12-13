@@ -264,8 +264,9 @@ static func display_name(name: String) -> String:
 	if code == KEY_NONE:
 		return name
 	# Unsupported on the headless server the test suites and the dedicated server run on, where
-	# there is no keyboard to ask and the physical name is the only one there is.
-	if DisplayServer.get_name() == "headless":
+	# there is no keyboard to ask and the physical name is the only one there is, and in the
+	# browser, which does not say what layout it has.
+	if DisplayServer.get_name() == "headless" or OS.has_feature("web"):
 		return name
 	var local := DisplayServer.keyboard_get_keycode_from_physical(code)
 	return OS.get_keycode_string(local) if local != KEY_NONE else name

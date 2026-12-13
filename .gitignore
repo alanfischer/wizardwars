@@ -23,6 +23,8 @@ __pycache__/
 
 # Stamped into the .pck by build.sh; regenerated on every build.
 /build_id.txt
+# The maps the browser build offers, written by web/build.sh.
+/web_maps.txt
 
 # Editor leftovers. A b0VIM swap for TODO.txt rode into e8c6ddae because nothing
 # here stopped it.

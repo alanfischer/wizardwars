@@ -10,6 +10,7 @@ const ClientSyncScript = preload("res://src/systems/client_sync.gd")
 const ClientPerfScript = preload("res://src/systems/client_perf.gd")
 const ClientJoinScript = preload("res://src/systems/client_join.gd")
 const MapWorldScript = preload("res://src/systems/map_world.gd")
+const WebMaps = preload("res://src/systems/web_maps.gd")
 const LocalViewScript = preload("res://src/systems/local_view.gd")
 
 
@@ -245,11 +246,22 @@ static func apply_flags(args: PackedStringArray, handlers: Dictionary) -> Packed
 func _parse_cmdline_args() -> void:
 	for problem in apply_flags(OS.get_cmdline_user_args(), _flag_handlers()):
 		push_error(problem)
+	if OS.has_feature("web"):
+		_auto_bots = _web_bot_count()
 	if _admin_password.is_empty():
 		_admin_password = OS.get_environment("WW_ADMIN_PASSWORD")
 	CommandSystem.set_admin_password(_admin_password)
 	if not _admin_password.is_empty():
 		Log.info("Admin password configured (chat /auth enabled)")
+
+
+## The browser plays alone, against bots: as many as the page's ?bots= asks for, else five, which
+## with the player makes two teams of three. A page has no command line for --bots.
+func _web_bot_count() -> int:
+	var arg = JavaScriptBridge.eval("new URLSearchParams(location.search).get('bots')", true)
+	if arg is String and (arg as String).is_valid_int():
+		return clampi(int(arg), 0, NetworkManager.MAX_CLIENTS * 2)
+	return 5
 
 
 ## Replaces the SceneTree's default MultiplayerAPI with GoldNetMultiplayer before any map loads:
@@ -478,6 +490,27 @@ func _draw_warmup_frames() -> void:
 		await RenderingServer.frame_post_draw
 
 
+## In the browser, downloads the map's sources from beside the page (src/systems/web_maps.gd) so
+## prepare_host_map can convert it; true at once anywhere else.
+func _fetch_web_map(map_name: String) -> bool:
+	if not WebMaps.enabled():
+		return true
+	_set_status("Downloading %s..." % map_name)
+	var ok: bool = await WebMaps.fetch(self, map_name, func(done: int, total: int) -> void:
+		if total > 0:
+			_set_status("Downloading %s... %d of %d MB" % [map_name, done >> 20, total >> 20])
+		else:
+			_set_status("Downloading %s... %d MB" % [map_name, done >> 20]))
+	if ok and not MapConverter.has_cached_scene(map_name):
+		# The conversion that follows holds the page's only thread for a minute or so (its sun
+		# bake most of all), so the status says so and is drawn before it starts. The converted
+		# map is kept in the browser's storage: the next visit loads it at once.
+		_set_status("Building %s — about a minute the first time, the page will not respond..." % map_name)
+		for i in 2:
+			await RenderingServer.frame_post_draw
+	return ok
+
+
 ## Both BSP and Blender produce .scn output, but via different converters.
 func _is_blender_map(map_name: String) -> bool:
 	return FileAccess.file_exists(ProjectSettings.globalize_path("res://maps/%s.glb" % map_name))
@@ -551,12 +584,16 @@ func _unload_map() -> void:
 func _on_lobby_host(map_name: String) -> void:
 	_current_map_name = map_name
 
+	if not await _fetch_web_map(map_name):
+		_set_status("Could not download %s!" % map_name)
+		_lobby._set_controls_disabled(false)
+		return
 	if not prepare_host_map(map_name):
 		_set_status("Conversion failed!")
 		_lobby._set_controls_disabled(false)
 		return
 
-	if _is_port_in_use(NetworkManager.PORT):  # orphan from a prior session
+	if NetworkManager.has_sockets and _is_port_in_use(NetworkManager.PORT):  # orphan from a prior session
 		Log.info("Port %d in use — killing old server" % NetworkManager.PORT)
 		_set_status("Killing old server...")
 		_kill_process_on_port(NetworkManager.PORT)
@@ -767,7 +804,7 @@ func change_map(new_map_name: String) -> void:
 	_set_game_active(false)
 	CommandSystem.clear_noclip()
 
-	if not prepare_host_map(new_map_name):
+	if not await _fetch_web_map(new_map_name) or not prepare_host_map(new_map_name):
 		push_error("[Server] Failed to prepare map for change: %s" % new_map_name)
 		_set_game_active(true)
 		# A rotation change gets here with its intermission already expired, so without this the
