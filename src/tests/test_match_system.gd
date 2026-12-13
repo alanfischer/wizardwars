@@ -105,6 +105,15 @@ func test_no_time_limit_means_no_clock() -> void:
 	assert_false(MatchSystem.is_intermission(), "a match without limits runs forever")
 
 
+func test_ela_edition_has_no_clock() -> void:
+	_limits(20, 0)
+	ServerVars.set_from_string("ela_edition", "on")
+	MatchSystem.begin_map(_installed(1)[0])
+	var left := MatchSystem.time_left()
+	ServerVars.set_from_string("ela_edition", "off")
+	assert_eq(left, -1.0, "ELA Edition showed a clock")
+
+
 ## Changing the limit mid-match restarts the clock rather than ending a match retroactively.
 func test_raising_the_limit_mid_match_restarts_the_clock() -> void:
 	_limits(20, 0)

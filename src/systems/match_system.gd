@@ -99,8 +99,11 @@ func _clear_match_state(map_name := "") -> void:
 
 
 ## Recompute the deadline from the current timelimit. Also how a mid-match /timelimit takes hold.
+## ELA Edition has no clock: the hunt runs until the player leaves.
 func _restart_clock() -> void:
 	var minutes := int(ServerVars.get_value("timelimit", 0))
+	if bool(ServerVars.get_value("ela_edition", false)):
+		minutes = 0
 	match_end_ms = 0 if minutes <= 0 else _now_ms() + minutes * 60 * 1000
 	_tick_while_counting_down()
 
