@@ -123,6 +123,8 @@ func _input(event: InputEvent) -> void:
 				_stick_at = event.position
 				_update_stick()
 			Role.LOOK:
+				if Hologram.on():
+					moved.x = -moved.x  # as the stick: the drag came in flipped back
 				if Game.local_player:
 					Game.local_player.look(moved * LOOK_SENSITIVITY)
 		_pad.queue_redraw()
@@ -183,7 +185,7 @@ func _update_stick() -> void:
 	var lean := (_stick_at - _stick_base) / _px(STICK_RADIUS)
 	lean = lean.limit_length(1.0)
 	if Hologram.on():
-		lean.x = -lean.x  # the touch came in flipped back; LocalPlayer swaps the strafe again
+		lean.x = -lean.x  # the touch came in flipped back (Hologram); play stays mirrored
 	_press(&"move_right", lean.x)
 	_press(&"move_left", -lean.x)
 	_press(&"move_back", lean.y)

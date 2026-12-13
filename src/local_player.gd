@@ -1984,10 +1984,7 @@ func _physics_process(delta: float) -> void:
 	var keys_held : bool = (_hud != null and _hud.is_chat_open()) or LobbyUI.pause_open
 	var cmd := InputCommand.new()
 	cmd.seq = _movement.get_next_seq()
-	# A mirrored screen (Hologram) strafes toward the side of the screen the key names.
-	var strafe_left := "move_right" if Hologram.on() else "move_left"
-	var strafe_right := "move_left" if Hologram.on() else "move_right"
-	cmd.move_input = Vector2.ZERO if keys_held else Input.get_vector(strafe_left, strafe_right, "move_forward", "move_back")
+	cmd.move_input = Vector2.ZERO if keys_held else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	_apply_rotating_ground_yaw()
 	cmd.yaw = rotation.y
 	cmd.pitch = camera.rotation.x

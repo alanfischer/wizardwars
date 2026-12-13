@@ -109,8 +109,6 @@ func _process(delta: float) -> void:
 	if Game.local_player == null:
 		return
 	var stick := Input.get_vector(&"look_left", &"look_right", &"look_up", &"look_down")
-	if Hologram.on():
-		stick.x = -stick.x
 	if stick != Vector2.ZERO:
 		var lean := pow(stick.length(), LOOK_CURVE - 1.0)
 		Game.local_player.look(stick * lean * LOOK_SPEED * delta)

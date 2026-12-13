@@ -34,3 +34,19 @@ func test_no_scene_to_build_in_is_survivable() -> void:
 	TumblingCorpse.spawn_wizard_remains(null, Vector3.ZERO, 0.0, GameConsts.Element.FIRE,
 		Vector3.ZERO, PackedFloat32Array(), 10.0)
 	assert_true(true, "returned instead of erroring")
+
+
+func test_ela_edition_keeps_five_bodies_and_drops_the_oldest() -> void:
+	var root := _keep(Node3D.new())
+	_root().add_child(root)
+	ServerVars.set_from_string("ela_edition", "on")
+	for i in 7:
+		TumblingCorpse.spawn_wizard_remains(root, Vector3(i * 3.0, 0.0, 0.0), 0.0,
+			GameConsts.Element.FIRE, Vector3.ZERO, PackedFloat32Array(), 10.0)
+		root.get_child(root.get_child_count() - 1)._born_ms += i  # spawned in one tick
+	ServerVars.set_from_string("ela_edition", "off")
+	var kept: Array[float] = []
+	for corpse in root.get_children():
+		if not corpse.is_queued_for_deletion():
+			kept.append(corpse.position.x)
+	assert_eq(kept, [6.0, 9.0, 12.0, 15.0, 18.0], "ELA Edition kept the wrong bodies")
