@@ -8,7 +8,7 @@ extends SceneTree
 ## the map being played.
 ##
 ## Usage: godot --headless --script web/pack_maps.gd -- <project dir> <output dir>
-## Writes <output dir>/<map>.pck for every maps/*.bsp, <output dir>/wads.pck with the project's
+## Writes <output dir>/<map>.pck for every maps/*.bsp and maps/*.glb, <output dir>/wads.pck with the project's
 ## .wad files, and prints the map names, one per line, to <output dir>/index.txt.
 
 
@@ -33,12 +33,12 @@ func _init() -> void:
 
 	var names: PackedStringArray = []
 	for f in DirAccess.get_files_at(root.path_join("maps")):
-		if not f.ends_with(".bsp"):
+		if not (f.ends_with(".bsp") or f.ends_with(".glb")):
 			continue
 		var map_name := f.get_basename()
 		var files: PackedStringArray = []
-		# The .bsp and the sidecars MapConverter bakes into the scene beside it.
-		for rel in ["maps/%s.bsp", "maps/%s.txt", "maps/%s_readme.txt", "maps/%s.ww"]:
+		# The source (a .bsp, or a Blender map's .glb) and the sidecars baked into the scene.
+		for rel in ["maps/%s.bsp", "maps/%s.glb", "maps/%s.txt", "maps/%s_readme.txt", "maps/%s.ww"]:
 			var path: String = rel % map_name
 			if FileAccess.file_exists(root.path_join(path)):
 				files.append(path)

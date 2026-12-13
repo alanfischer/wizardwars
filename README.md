@@ -120,7 +120,7 @@ so it cannot join a server or be one that others join: "Play vs Bots" hosts a li
 can reach (`src/systems/local_only_peer.gd`), with five bots, or as many as `?bots=<n>` on the
 page's address asks for. The LAN list, the address box and the renderer choice are hidden.
 
-The page's pack leaves out the maps. `web/pack_maps.gd` writes each map's `.bsp` and sidecars to
+The page's pack leaves out the maps. `web/pack_maps.gd` writes each map's `.bsp` (or a Blender map's `.glb`) and sidecars to
 `maps/<name>.pck` beside the page, and the WADs to `maps/wads.pck`; when a map is picked the game
 downloads its pack (`src/systems/web_maps.gd`) and converts it in the browser, as any host does.
 That takes about a minute the first time, during which the page does not respond. The browser

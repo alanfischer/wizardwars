@@ -11,7 +11,8 @@ const BlenderMapAdapterScript = preload("res://src/systems/blender_map_adapter.g
 
 func convert(map_name: String) -> bool:
 	var glb_path := "res://maps/%s.glb" % map_name
-	var abs_glb := ProjectSettings.globalize_path(glb_path)
+	# Beside the executable, or under res://, where the browser mounts a downloaded map pack.
+	var abs_glb := MapConverter._resolve_res_file("maps/%s.glb" % map_name)
 	if not FileAccess.file_exists(abs_glb):
 		push_warning("Blender map source not found: %s" % glb_path)
 		return false
