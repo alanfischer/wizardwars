@@ -34,6 +34,16 @@ WASM_SUFFIX="web.template_release.wasm32.nothreads.wasm"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 
+# The .gdextension files belong to the libraries' own repositories: each is named for the web only
+# for as long as this script runs, then put back as it was, so the submodules stay clean.
+NAMED=()
+restore_named() {
+    for ext in ${NAMED[@]+"${NAMED[@]}"}; do
+        [ -f "$ext.orig" ] && mv -f "$ext.orig" "$ext"
+    done
+}
+trap restore_named EXIT
+
 for entry in "${NATIVE[@]}"; do
     IFS=: read -r repo addon lib platform_opt <<< "$entry"
     src="extern/$repo"
@@ -64,10 +74,12 @@ for entry in "${NATIVE[@]}"; do
         echo "    wrote $bin/$lib.$WASM_SUFFIX"
     fi
 
-    # Name it in the .gdextension, once.
+    # Name it in the .gdextension, for this run (restore_named puts it back).
     ext="$(find "$src/addons/$addon" -maxdepth 1 -name '*.gdextension' | head -n 1)"
     [ -n "$ext" ] || die "no .gdextension in $src/addons/$addon"
     if ! grep -q '^web\.' "$ext"; then
+        cp -f "$ext" "$ext.orig"
+        NAMED+=("$ext")
         awk -v lib="res://addons/$addon/bin/$lib.$WASM_SUFFIX" '
             { print }
             /^\[libraries\]/ {
