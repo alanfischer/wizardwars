@@ -421,6 +421,13 @@ func _build_input_rows(vbox: VBoxContainer) -> void:
 		func(pressed: bool) -> void: InputSettings.save_third_person(pressed))
 	row.add_child(_third_person_check)
 
+	# The whole screen mirrored (src/systems/hologram.gd), for this session.
+	var hologram := _make_button("Hologram", func() -> void: pass)
+	hologram.toggle_mode = true
+	hologram.button_pressed = Hologram.on()
+	hologram.toggled.connect(Hologram.set_on)
+	row.add_child(hologram)
+
 	# Rides this row rather than taking a line of its own: the controls card clears this tick the
 	# first time it shows, so for most players it's already off by the time they come looking. It
 	# stays for the second person on the machine, and for anyone wanting another read.
@@ -900,7 +907,7 @@ func _on_ela_pressed() -> void:
 		return
 	_set_controls_disabled(true)
 	set_status("Converting %s..." % ELA_MAP)
-	ServerVars.set_from_string("dynamic_weather", "on" if _host_weather_check.button_pressed else "off")
+	ServerVars.set_from_string("dynamic_weather", "off")  # ELA Edition's hall is always still
 	ServerVars.set_from_string("ela_edition", "on")
 	quick_host_pressed.emit(ELA_MAP)
 

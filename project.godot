@@ -58,6 +58,7 @@ VoiceChat="*res://src/systems/voice_chat.gd"
 XRManager="*res://src/xr_manager.gd"
 TouchControls="*res://src/systems/touch_controls.gd"
 Gamepad="*res://src/systems/gamepad.gd"
+Hologram="*res://src/systems/hologram.gd"
 
 [display]
 
