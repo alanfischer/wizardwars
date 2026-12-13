@@ -59,11 +59,12 @@ func _input(event: InputEvent) -> void:
 			or (event is InputEventJoypadMotion and absf(event.axis_value) > WAKE):
 		active = true
 		# Before the menus see this press, so that picking the controller up over a menu gives it
-		# a focused button and the same press acts on it.
+		# a focused button. A acts on it at once; a direction only shows where the focus is, as
+		# on a console, rather than moving it off the button it has just landed on.
 		if not XRManager.is_vr:
 			var menu := _top_menu()
-			if menu:
-				_focus_menu(menu)
+			if menu and _focus_menu(menu) and not event.is_action(&"ui_accept"):
+				get_viewport().set_input_as_handled()
 	elif event is InputEventKey or event is InputEventMouseButton or event is InputEventScreenTouch \
 			or (event is InputEventMouseMotion and event.relative.length() > MOUSE_WAKE):
 		active = false
@@ -113,15 +114,18 @@ func _top_menu() -> Node:
 
 ## Hands the menu focus when nothing visible has it: a menu that has just opened, or one whose
 ## focused button has gone (team select rebuilds its buttons between team and class).
-func _focus_menu(menu: Node) -> void:
+## Returns whether it moved the focus.
+func _focus_menu(menu: Node) -> bool:
 	var focused := get_viewport().gui_get_focus_owner()
 	if focused and focused.is_visible_in_tree():
-		return
+		return false
 	var target: Control = menu.call(&"pad_focus") if menu.has_method(&"pad_focus") else null
 	if target == null or not target.is_visible_in_tree():
 		target = first_focusable(menu)
-	if target:
-		target.grab_focus()
+	if target == null:
+		return false
+	target.grab_focus()
+	return true
 
 
 ## The first control under `node` that can be focused and pressed, in tree order, or null.
