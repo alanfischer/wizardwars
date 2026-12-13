@@ -46,6 +46,10 @@ const MAPPINGS: PackedStringArray = [
 ## Whether a controller was used last, rather than the keyboard, mouse or a touch.
 var active := false
 
+## `?paddebug` on the web page's address: what the browser reports and what reaches the game, live.
+var _debug: Label = null
+var _debug_events: PackedStringArray = []
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -58,6 +62,8 @@ func _ready() -> void:
 	_add_button(&"ui_accept", JOY_BUTTON_A)
 	_add_button(&"ui_cancel", JOY_BUTTON_B)
 	_add_button(&"ui_cancel", JOY_BUTTON_START)
+	if OS.has_feature("web") and JavaScriptBridge.eval("location.search.includes('paddebug')", true):
+		_start_debug()
 
 
 func _add_button(action: StringName, button: JoyButton) -> void:
@@ -67,6 +73,10 @@ func _add_button(action: StringName, button: JoyButton) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _debug and (event is InputEventJoypadButton
+			or (event is InputEventJoypadMotion and absf(event.axis_value) > WAKE)):
+		_debug_events.append("dev%d %s" % [event.device, event.as_text().get_slice(" (", 0)])
+		_debug_events = _debug_events.slice(-6)
 	if event is InputEventJoypadButton \
 			or (event is InputEventJoypadMotion and absf(event.axis_value) > WAKE):
 		active = true
@@ -153,3 +163,36 @@ func first_focusable(node: Node) -> Control:
 		if inner:
 			return inner
 	return null
+
+
+func _start_debug() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 128
+	add_child(layer)
+	_debug = Label.new()
+	_debug.position = Vector2(8, 40)
+	_debug.add_theme_font_size_override(&"font_size", 13)
+	_debug.add_theme_color_override(&"font_outline_color", Color.BLACK)
+	_debug.add_theme_constant_override(&"outline_size", 4)
+	_debug.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_debug)
+	var timer := Timer.new()
+	timer.wait_time = 0.25
+	timer.autostart = true
+	timer.timeout.connect(_update_debug)
+	add_child(timer)
+
+
+func _update_debug() -> void:
+	var browser := str(JavaScriptBridge.eval("""
+		Array.from(navigator.getGamepads ? navigator.getGamepads() : []).map((p, i) => !p ? i + ': -' :
+			i + ': ' + p.id + ' [' + p.mapping + '] b' + p.buttons.length + ' a' + p.axes.length
+			+ ' down:' + p.buttons.map((b, j) => b.pressed ? j : -1).filter(j => j >= 0)
+			+ ' axes:' + p.axes.map(v => v.toFixed(1))).join('\\n') || 'none'""", true))
+	var lines := PackedStringArray(["browser: " + browser, "game:"])
+	for device in Input.get_connected_joypads():
+		lines.append("  %d: %s guid=%s known=%s" % [device, Input.get_joy_name(device),
+				Input.get_joy_guid(device), Input.is_joy_known(device)])
+	lines.append("active=%s touch=%s playing=%s" % [active, TouchControls.active, playing()])
+	lines.append_array(_debug_events)
+	_debug.text = "\n".join(lines)
