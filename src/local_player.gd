@@ -26,6 +26,7 @@ const MOUSE_SENSITIVITY := 0.002
 # on every motion the OS reports, which at a high polling rate is hundreds of times a second.
 var _invert_mouse := InputSettings.DEFAULT_INVERT
 var _mouse_sensitivity := MOUSE_SENSITIVITY
+var _lastweapon_held := false
 
 var _hand_anim_player: AnimationPlayer
 var _hand_skeleton: Skeleton3D
@@ -1535,9 +1536,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.is_action_pressed("slot%d" % (slot + 1)) and slot != current_weapon_idx:
 				_switch_weapon_to(slot)
 				break
-		if event.is_action_pressed("lastweapon") and weapons.size() > 1 \
-				and _last_weapon_idx != current_weapon_idx:
-			_switch_weapon_to(_last_weapon_idx)
+		# ZL is a trigger: every move past halfway reads as a press, so swap only on the first.
+		if event.is_action_pressed("lastweapon"):
+			if not _lastweapon_held and weapons.size() > 1 \
+					and _last_weapon_idx != current_weapon_idx:
+				_switch_weapon_to(_last_weapon_idx)
+			_lastweapon_held = true
+		elif event.is_action_released("lastweapon"):
+			_lastweapon_held = false
 
 		# The fuse burns between the press and the release, so this control needs both edges.
 		if event.is_action_pressed("satchel"):

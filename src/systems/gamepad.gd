@@ -3,11 +3,11 @@ extends Node
 ## into the same joypad events, so one layout serves both. Standard (Xbox-style) layout:
 ##
 ##     Left stick   move                  Right stick  look
-##     RT           cast                  LT           second mode
+##     RT (ZR)      cast                  LT (ZL)      last spell
 ##     A            jump                  B            duck
 ##     X            use                   Y            satchel (hold, then let go to throw)
 ##     LB / RB      previous / next spell L3           walk slowly
-##     D-pad up     last spell            D-pad down   call for help
+##     D-pad up     second mode           D-pad down   call for help
 ##     D-pad left   team menu             D-pad right  class menu
 ##     Back         scoreboard            Start        pause menu
 ##
