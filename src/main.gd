@@ -516,7 +516,7 @@ func _fetch_web_map(map_name: String) -> bool:
 
 ## Both BSP and Blender produce .scn output, but via different converters.
 func _is_blender_map(map_name: String) -> bool:
-	return FileAccess.file_exists(ProjectSettings.globalize_path("res://maps/%s.glb" % map_name))
+	return FileAccess.file_exists(MapConverter._resolve_res_file("maps/%s.glb" % map_name))
 
 
 ## Ensures a usable .scn (+ .hash) exists at user://resources/maps/<name>. Returns false if there's
@@ -721,7 +721,10 @@ func _set_game_active(active: bool) -> void:
 		_set_status("")
 		# Everyone picks again on every map, rotation included, except a scripted --team/--class.
 		var menu_up: bool = _client_join.start_game()
-		if _auto_bots > 0 and NetworkManager.is_host():  # dedicated spawns its own in _start_dedicated_server
+		# Dedicated spawns its own in _start_dedicated_server. ELA Edition brings its own hunters,
+		# so the page's bots wait for a game of Play vs Bots.
+		if _auto_bots > 0 and NetworkManager.is_host() \
+				and not bool(ServerVars.get_value("ela_edition", false)):
 			for _b in _auto_bots:
 				BotSystem.add_bot()
 			_auto_bots = 0  # once per session, not per map change
