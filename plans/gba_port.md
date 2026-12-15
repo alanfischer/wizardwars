@@ -103,8 +103,10 @@ once warm, and already runs in fixed point on a 68020 and a 6502 (`hop/examples/
 5. **pmove** runs player movement against the same fixed-point hull trace (hull 1 standing,
    hull 3 crouched). pmove-godot's `src/pmove.h` has it standing (no ducking yet), and
    `src/pmove_lite.h` puts the player in a `hop::lite` world whose traceable is the level.
-   Wanderyn's GBA port runs ww_chasm and ww_2fort on it (`gba/WALK.md` there), with its
-   `gba/src/lite_world.h` as the level.
+   The level is hop-godot's: `src/hop_bsp_lite_traceable.h` makes a map's hulls a lite
+   traceable, and `src/hop_lite_level.h` adds ground to it if a map has any. Wanderyn's GBA port
+   runs ww_chasm and ww_2fort on them (`gba/WALK.md` there; its `gba/src/lite_world.h` wires
+   them up). They need a hop-godot newer than this repo's pin, and a hop with `lite::traceable`.
 
 **Option: bit-exact prediction.** `hop-godot/src/hop_conversions.h:39` already has the switch
 for `hop_scalar = hop::fixed16`. If the server ran hop and the BSP trace in `fixed16`, a GBA's
