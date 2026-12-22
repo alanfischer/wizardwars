@@ -32,7 +32,7 @@ Budget: at 20 fps there are ~840K cycles a frame for everything.
 | MDL models | Rendered offline to 8-angle sprites. No 3D characters on device |
 | hop | **Kept**, in `fixed16`, rotation off. See *Physics* |
 | hop-godot's BSP traceable | Kept but **ported to fixed point**. Today it's `double` throughout |
-| pmove (GDScript) | Re-implemented in fixed-point C++: **done**, in pmove-godot's `src/` (`extern/pmove-godot`), moved there from Wanderyn's GBA port. `src/pmove.h` is the move; `src/pmove_world.h` traces it through a `hop::lite` world or full hop's `hop::simulator`, the same code over either |
+| pmove (GDScript) | Re-implemented in fixed-point C++: **done**, in pmove-godot's `src/` (`extern/pmove-godot`), moved there from Wanderyn's GBA port. `src/pmove.h` is the move; `src/pmove_world.h` traces it through a `hop::lite::simulator` or full hop's `hop::simulator`, the same code over either |
 | Bots | Simplified port of `bot_brain.gd` over the baked `maps/waypoints` |
 | goldnet | Not on device. A "lite client" protocol instead, with the server speaking it |
 | overcast weather, sky, ragdolls, gibs piles, VR, voice | Dropped |
@@ -102,7 +102,7 @@ once warm, and already runs in fixed point on a 68020 and a 6502 (`hop/examples/
 4. Point hop's multiply/divide/sqrt hooks at ARM `smull` and the BIOS divide.
 5. **pmove** runs player movement against the same fixed-point hull trace (hull 1 standing,
    hull 3 crouched). pmove-godot's `src/pmove.h` has it standing (no ducking yet), and
-   `src/pmove_world.h` puts the player in a hop world, `hop::lite`'s or the full simulator's,
+   `src/pmove_world.h` puts the player in a hop simulator, `hop::lite`'s or the full one,
    whose traceable is the level.
    The level is hop-godot's: `src/hop_bsp_lite_traceable.h` makes a map's hulls a lite
    traceable, and `src/hop_lite_level.h` adds ground to it if a map has any. Wanderyn's GBA port
