@@ -33,8 +33,8 @@ SOUND_N   := $(foreach s,$(SOUNDS),$(word 1,$(subst =, ,$(s))))
 
 all: $(B)/wizardwars.gba
 
-$(B)/map.bin: $(NT)/convert.py $(NT)/axes.py $(MAP_BSP) $(WADS) $(WAYPOINTS) | $(B)
-	$(PYTHON) $(NT)/convert.py $(MAP_BSP) $(WADS) --sky ../sky $(if $(WAYPOINTS),--waypoints $(WAYPOINTS)) -o $@
+$(B)/map.bin: $(NT)/convert.py $(NT)/axes.py $(NT)/ground.py $(NT)/sky.py $(MAP_BSP) $(WADS) $(WAYPOINTS) | $(B)
+	$(PYTHON) $(NT)/convert.py $(MAP_BSP) $(WADS) --sky ../sky --panorama $(if $(WAYPOINTS),--waypoints $(WAYPOINTS)) -o $@
 $(B)/map_hulls.bin: $(NT)/convert_hulls.py $(NT)/axes.py $(MAP_BSP) | $(B)
 	$(PYTHON) $< $(MAP_BSP) -o $@
 
