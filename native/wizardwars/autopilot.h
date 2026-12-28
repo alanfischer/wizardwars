@@ -1,15 +1,50 @@
-// A player for the checks: it plays the duel by the keys, from what the duel says, and logs it once
-// a second. The same on every machine, tick by tick, so the GBA's log must be the PC's
-// (gba/Makefile's check). Integer only.
+// A player for the checks. It chooses one map from the menu (leg: a check of its own for each, so that they can all run at
+// once), and there, by the keys and by being put in places:
+//   - plays a duel, from what the duel says;
+//   - takes one of the map's pickups, and falls where the map kills whoever falls;
+//   - presses a button, if the map has one;
+//   - rides a lift or a train, and stands in a train's way;
+//   - takes the other team's flag, dies with it, waits for it to go home, and brings it home to score; or on a map without
+//     flags sets off ww_chasm's chains;
+//   - goes back to the menu and begins on the next map, for what one leaves behind to show in the other.
+// It logs it all once a second. The same on every machine, tick by tick, so the GBA's log must be the PC's (gba/Makefile's
+// check). Integer only.
 #pragma once
 #include <stdint.h>
 
+#include "climbs.h"
 #include "game.h"
 #include "hud.h"
 
 namespace autopilot {
 
-constexpr uint32_t ticks = 1200; // a minute
+constexpr uint32_t menu_ticks = 20;
+constexpr uint32_t duels[game::num_maps] = { 1200, 1200, 300, 300 }; // a duel is a minute, or on the maps that are for riding, less
+constexpr uint32_t after_ticks[game::num_maps] = { 1300, 800, 600, 1000 }; // the pickup and the fall, the chains, and the flags
+constexpr uint32_t next_ticks = 100; // on the next map
+inline int leg = 0; // the map it is here for
+inline uint32_t leg_ticks() { return menu_ticks + duels[leg] + after_ticks[leg]; } // till it leaves that
+inline uint32_t ticks() { return leg_ticks() + menu_ticks + next_ticks; }
+
+// What came of the pickup and the fall, for the check on the PC to insist on.
+struct tried {
+	int tries; // at a pickup
+	bool took, dropped, fell;
+	int flag; // how far it has got with the flag: flag_steps
+	uint32_t flag_tries;
+	int point, under, pit; // at a script's point, under a comet, in the pit: how long
+	int starts, kills; // yours as you went into the pit
+	bool burnt, sent_back; // the comet got you; the pit's chain put you back at your base, at a point's cost
+	uint32_t pressed; // the chains' firings as it pressed a button
+	uint32_t chained; // and how many more there have been
+	bool button, taken; // the button did something, the point was taken
+	int ride, shove; // on a lift or a train, in a train's way: how long
+	int32_t from[3]; // where you were then
+	int32_t ridden, shoved; // how far it took you, whole map units
+	uint32_t walls_gone; // the tick ww_chasm's walls went, 0 not yet
+};
+enum flag_steps { to_take, to_lose, to_wait, to_take_again, to_score, scored };
+inline tried after_duel[game::num_maps];
 
 // A line of how wizard w does: where (whole map units, from the map's corner so that none is below
 // zero), health, mana, what it holds, kills.
@@ -20,31 +55,314 @@ inline char * line_of(char * p, const duel::wizard & w) {
 	p = hud::cat(hud::cat(p, "HP "), hud::utoa(static_cast<uint32_t>(w.health / 1000), num));
 	p = hud::cat(hud::cat(p, " MANA "), hud::utoa(static_cast<uint32_t>(w.mana / 1000), num));
 	p = hud::cat(p, w.held ? " FIREBALL " : " STAFF ");
-	return hud::cat(hud::cat(p, "KILLS "), hud::utoa(static_cast<uint32_t>(w.kills), num));
+	return hud::cat(hud::cat(p, "KILLS "), hud::itoa(w.kills, num));
 }
 
 // The duel now, into out (200 characters is plenty).
 inline void describe(uint32_t tick, char * out) {
 	char num[12];
 	const duel::arena & a = game::arena();
-	char * p = hud::cat(hud::cat(hud::cat(out, "DUEL "), hud::utoa(tick, num)), " YOU ");
+	char * p = hud::cat(hud::cat(hud::cat(out, "DUEL "), hud::utoa(tick, num)), " ");
+	p = hud::cat(p, game::map_names[game::chosen()]);
+	if (game::choosing()) {
+		hud::cat(p, " MENU");
+		return;
+	}
+	p = hud::cat(p, " YOU ");
 	p = hud::cat(line_of(p, a.who(duel::you)), " BOT ");
 	p = hud::cat(line_of(p, a.who(duel::bot)), " ");
-	const uint64_t h = a.hash();
-	for (int k = 60; k >= 0; k -= 4)
-		*p++ = "0123456789abcdef"[(h >> k) & 15];
-	*p = 0;
+	hud::hex(a.hash(), p);
 }
 
-// The next tick's keys (loop::drive's). First a fireball at its own feet, for the push; then it goes
+// You with your feet at feet, just off what is there.
+inline void stand_at(const int32_t feet[3]) {
+	const int32_t eye[3] = { feet[0], feet[1] + mover::body_feet + duel::eye_height + duel::unit, feet[2] };
+	loop::place(eye, 0);
+}
+
+// After the duel: onto the player's pickups in turn, or beside them, till one is taken (a model may stand
+// too near a wall for a player just where it is); then over a trigger_hurt that hurts the player, if the map has one, to
+// fall into it.
+inline void after(const duel::arena & a) {
+	tried & t = after_duel[game::chosen()];
+	const duel::wizard & you = a.who(duel::you);
+	const goals::all & on = a.goals();
+	auto gives = [&](int i) { return on.at(i).mind.by_touch && on.at(i).mind.team_no != duel::red && (goals::deed::health_of(*on.at(i).is) > 0 || goals::deed::mana_of(*on.at(i).is) > 0); };
+	if (you.dead) {
+		t.fell |= t.dropped;
+		return;
+	}
+	if (!t.took) {
+		constexpr int32_t aside = 24 * duel::unit;
+		static constexpr int32_t beside[][2] = { { 0, 0 }, { aside, 0 }, { -aside, 0 }, { 0, aside }, { 0, -aside } };
+		constexpr int ways = sizeof beside / sizeof beside[0];
+		if (t.tries && !on.at((t.tries - 1) / ways).shown) {
+			t.took = true;
+			return;
+		}
+		while (t.tries < on.count() * ways && !gives(t.tries / ways))
+			t.tries++;
+		if (t.tries == on.count() * ways)
+			return;
+		int32_t feet[3];
+		on.at(t.tries / ways).in.middle(feet); // a model's is on the floor
+		feet[0] += beside[t.tries % ways][0];
+		feet[2] += beside[t.tries % ways][1];
+		t.tries++;
+		stand_at(feet);
+	} else if (!t.dropped) {
+		for (int i = 0; i < a.hurts().count(); i++) {
+			const map::brush & b = *a.hurts().at(i).shape();
+			if (a.hurts().team_of(i) == duel::red)
+				continue;
+			t.dropped = true;
+			int32_t eye[3];
+			middle_of(b.mins, b.maxs, eye);
+			eye[1] = (b.maxs[1] + 400) * duel::unit;
+			loop::place(eye, 0);
+			return;
+		}
+	}
+}
+
+// The flag you can take, and the goal it is wanted at; null if the map has none.
+inline const goals::item * your_flag(const goals::all & on) {
+	for (int i = 0; i < on.num_items(); i++)
+		if (on.item_at(i).mind.by_touch && on.item_at(i).mind.team_no == duel::blue)
+			return &on.item_at(i);
+	return nullptr;
+}
+inline const goals::goal * wanted_at(const goals::all & on, const goals::item & flag) {
+	for (int i = 0; i < on.count(); i++)
+		if (on.at(i).mind.team_no == duel::blue && on.at(i).is->number("items_allowed") == flag.no)
+			return &on.at(i);
+	return nullptr;
+}
+
+// The flag, once the rest is done: each step tried from a little further along till what it is for has happened.
+inline void with_flag(const duel::arena & a) {
+	tried & t = after_duel[game::chosen()];
+	const goals::all & on = a.goals();
+	const goals::item * const flag = your_flag(on);
+	const goals::goal * const zone = flag ? wanted_at(on, *flag) : nullptr;
+	const duel::wizard & you = a.who(duel::you);
+	if (!zone || t.flag == scored)
+		return;
+	const bool have = on.carried_by(duel::you) == flag;
+	switch (t.flag) {
+	case to_take:
+	case to_take_again:
+	case to_score:
+		if (t.flag == to_score ? on.score[duel::blue] > 0 : have)
+			t.flag = t.flag == to_take && game::chosen() != game::wasteland ? to_score : t.flag + 1; // lost and home again on one map will do
+		break;
+	case to_lose:
+		if (flag->mind.lying)
+			t.flag++;
+		break;
+	case to_wait:
+		if (!flag->mind.moved && !you.dead)
+			t.flag++;
+		break;
+	}
+	if (you.dead || t.flag == to_wait || t.flag == scored || t.flag_tries++ % 10)
+		return;
+	int32_t feet[3];
+	if (t.flag == to_score) {
+		zone->in.middle(feet);
+		feet[1] = zone->in.lo[1]; // on its floor
+	} else if (t.flag == to_lose) { // where the other team's base kills
+		for (int i = 0; i < a.hurts().count(); i++)
+			if (a.hurts().team_of(i) == duel::blue)
+				middle_of(a.hurts().at(i).shape()->mins, a.hurts().at(i).shape()->maxs, feet);
+	} else {
+		memcpy(feet, flag->pos, sizeof feet);
+	}
+	const int k = static_cast<int>(t.flag_tries / 10 % 9);
+	feet[0] += (k % 3 - 1) * 24 * duel::unit;
+	feet[2] += (k / 3 - 1) * 24 * duel::unit;
+	stand_at(feet);
+}
+
+// You in the first of the map's volumes that sets off target and lets your side in; false if it has none.
+inline bool stand_in(const duel::arena & a, const char * target) {
+	for (int i = 0; i < a.chains().volumes(); i++) {
+		const map::entity & v = a.chains().volume_at(i);
+		const int32_t team = v.number("team_no");
+		if (strcmp(v.get("target"), target) != 0 || (team && team != a.who(duel::you).side))
+			continue;
+		int32_t feet[3];
+		middle_of(v.shape()->mins, v.shape()->maxs, feet);
+		feet[1] = v.shape()->mins[1] * duel::unit;
+		stand_at(feet);
+		return true;
+	}
+	return false;
+}
+
+// ww_chasm's chains, one after another: at its first point till your team has scored by it, where the other base's
+// guard drops a comet on you, till you are dead of it, and in the pit, till you are sent back from there alive.
+inline void at_chains(const duel::arena & a) {
+	tried & t = after_duel[game::chosen()];
+	const duel::wizard & you = a.who(duel::you);
+	if (t.taken && !t.burnt && you.dead)
+		t.burnt = true;
+	if (you.dead)
+		return;
+	if (!t.taken) {
+		t.taken = a.goals().score[duel::blue] > 0;
+		if (!t.taken && t.point++ % 20 == 0)
+			stand_in(a, "point1code");
+	} else if (!t.burnt) {
+		if (t.under++ % 60 == 0)
+			stand_in(a, "comet");
+	} else if (!t.sent_back) {
+		if (t.pit == 0) {
+			t.starts = a.starts();
+			t.kills = you.kills;
+		}
+		t.sent_back = t.pit && a.starts() > t.starts && you.kills == t.kills - 1 && you.health == duel::full;
+		if (!t.sent_back && t.pit++ % 60 == 0)
+			stand_in(a, "fade");
+	}
+}
+
+// In your team's lift, put back there now and then, till it has had you a_climb up. False once it has.
+constexpr int32_t a_climb = 800, a_ride = 200, a_shove = 40;
+inline bool in_lift(const duel::arena & a) {
+	tried & t = after_duel[game::chosen()];
+	const duel::wizard & you = a.who(duel::you);
+	if (t.ridden >= a_climb)
+		return false;
+	if (you.dead) {
+		t.ride = 0;
+	} else if (t.ride++ % 400 == 0) {
+		stand_in(a, "blue_lift");
+		loop::player(t.from);
+	} else {
+		const int32_t up = (you.pos[1] - t.from[1]) >> 16;
+		t.ridden = up > t.ridden ? up : t.ridden;
+	}
+	return true;
+}
+
+// On one of the map's trains, each in turn, till one has taken you a_ride; then in the way of one, till it has pushed you
+// a_shove. False once they have, or if the map has none.
+inline bool on_train(const duel::arena & a) {
+	tried & t = after_duel[game::chosen()];
+	const duel::wizard & you = a.who(duel::you);
+	const trains::all & on = a.trains();
+	if (!on.count() || (t.ridden >= a_ride && t.shoved >= a_shove))
+		return false;
+	if (you.dead) {
+		t.ride = t.shove = 0;
+		return true;
+	}
+	const bool aboard = t.ridden < a_ride;
+	int & step = aboard ? t.ride : t.shove; // a hundred for each train
+	int32_t & most = aboard ? t.ridden : t.shoved;
+	const int which = step / 100 % on.count(), phase = step % 100;
+	const bool rolling = on.rolling(which);
+	if (phase == 1 && !rolling)
+		return true; // it waits for it to go on
+	step++;
+	if (phase) {
+		const int32_t far = static_cast<int32_t>(space::distance(you.pos, t.from, false) >> 16);
+		most = phase > 2 && far > most ? far : most;
+		return true;
+	}
+	if (!rolling)
+		return true;
+	step++;
+	const brushes::one & b = on.at(which);
+	int32_t eye[3];
+	middle_of(b.mins, b.maxs, eye);
+	eye[1] = (b.maxs[1] + 66) * duel::unit;
+	if (!aboard) { // before it, on the floor, the way it is going
+		const int64_t across = space::length(b.step[0], b.step[2]);
+		for (int k = 0; across && k < 3; k += 2)
+			eye[k] += static_cast<int32_t>(int64_t(b.step[k]) * (60 << 16) / across);
+		eye[1] = (b.mins[1] + 70) * duel::unit;
+	}
+	loop::place(eye, 0);
+	loop::player(t.from);
+	return true;
+}
+
+// The map's first button: you before it, each side of it in turn, and the use key. The chain it sets off fires more.
+inline uint32_t at_button(const duel::arena & a) {
+	tried & t = after_duel[game::chosen()];
+	static int step;
+	if (t.button || a.who(duel::you).dead)
+		return 0;
+	for (int i = 0; i < a.doors().count(); i++) {
+		if (!a.doors().usable(i))
+			continue;
+		const brushes::one & b = a.doors().at(i);
+		const int yaw = step / 4 % 4 * 256;
+		if (step == 0)
+			t.pressed = a.chains().fired();
+		if (a.chains().fired() > t.pressed) {
+			t.button = true;
+			return 0;
+		}
+		if (step % 4 == 0) {
+			int32_t eye[3];
+			climbs::in_front(*b.shape, yaw, climbs::deep(*b.shape, yaw) + 30, eye);
+			eye[1] = (b.mins[1] + b.maxs[1]) * 32768;
+			loop::place(eye, yaw);
+		}
+		return step++ % 4 == 2 ? uint32_t(platform::act_use) : 0;
+	}
+	return 0;
+}
+
+// The next tick's keys (loop::drive's). In the menu, on to the leg's map, and play. Then first a fireball at its own feet, for the push; then it goes
 // for the bot: fireballs from afar, and the staff once near or out of mana.
-inline uint32_t keys(uint32_t tick) {
+inline uint32_t keys(uint32_t ticks_so_far) {
 	using namespace platform;
 	auto when = [](bool pressed, uint32_t action) { return pressed ? action : 0u; };
 	const duel::arena & a = game::arena();
+	const bool next = ticks_so_far >= leg_ticks();
+	const int map = next ? (leg + 1) % game::num_maps : leg;
+	const uint32_t into = next ? ticks_so_far - leg_ticks() : ticks_so_far;
+	if (game::choosing()) {
+		const bool there = game::chosen() == map;
+		return when(into % 2 && !there, act_turn_right) | when(into % 2 && there && into >= menu_ticks, act_rise);
+	}
+	if (into == 0)
+		return act_menu;
+	const uint32_t tick = a.clock() / 50;
+	tried & t = after_duel[game::chosen()];
+	for (int i = 0; i < brushes::now.count && !t.walls_gone; i++)
+		if (tick > 60 && !strcmp(brushes::now.list[i].is->get("targetname"), "bluewall") && !brushes::now.list[i].shown)
+			t.walls_gone = tick;
+	if (t.button)
+		t.chained = a.chains().fired() - t.pressed;
+	const uint32_t duel_ticks = duels[map];
+	if (tick >= duel_ticks + 200 && (map == game::two_fort ? in_lift(a) : on_train(a)))
+		return 0;
+	if (tick >= duel_ticks + 160 && tick < duel_ticks + 200)
+		return at_button(a);
+	if (!your_flag(a.goals()) && tick >= duel_ticks + 250) {
+		at_chains(a);
+		return 0;
+	}
+	if (your_flag(a.goals()) && tick >= duel_ticks + 200) {
+		with_flag(a);
+		return 0;
+	}
+	if (tick >= duel_ticks) {
+		after(a);
+		return 0;
+	}
 	const duel::wizard & you = a.who(duel::you), & bot = a.who(duel::bot);
+	static int starts; // where a map with bases starts you, each time: out into the open, for the bot to be put before you
 	if (you.dead)
 		return 0;
+	if (a.starts() != starts && a.bases())
+		loop::place(renderer::get_camera(a.open_mark()).pos, 0);
+	starts = a.starts();
 	auto want = [&](int held) { return when(you.held != held && tick % 2, act_item_next); };
 	if (tick < 60) {
 		const bool down = you.pitch8 <= -(190 << 8);

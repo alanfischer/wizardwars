@@ -11,25 +11,11 @@ func _teardown_test() -> void:
 	TriggerSystem.reset()
 
 
-## Untyped on purpose: an AnimatableBody3D only becomes a mover once the script
-## is attached, which the static analyser can't see.
-func _mover(script, keys := {}):
-	var body = AnimatableBody3D.new()
-	var shape := ConcavePolygonShape3D.new()
-	shape.set_faces(PackedVector3Array([
-		Vector3.ZERO, Vector3(2, 2, 2), Vector3(2, 0, 0),
-		Vector3.ZERO, Vector3(0, 2, 2), Vector3(0, 0, 2),
-	]))
-	var col := CollisionShape3D.new()
-	col.shape = shape
-	body.add_child(col)
-	var e := {"angles": "0 0 0", "speed": "100"}
+## The shared one, but slower.
+func _slow_mover(script, keys := {}):
+	var e := {"speed": "100"}
 	e.merge(keys, true)
-	body.set_meta("entity", e)
-	body.set_script(script)
-	_root().add_child(body)
-	_spawned.append(body)
-	return body
+	return _mover(script, e)
 
 
 ## A ww_monoliths gate: spawnflags 163 = start open + reverse dir + no auto
@@ -40,7 +26,7 @@ func _gate(keys := {}):
 		"spawnflags": "163", "wait": "70", "distance": "90",
 	}
 	e.merge(keys, true)
-	return _mover(FuncDoorRotating, e)
+	return _slow_mover(FuncDoorRotating, e)
 
 
 ## Physics frames, so a door is genuinely mid-swing before anything blocks it:
@@ -95,7 +81,7 @@ func test_a_settled_sibling_is_snapped_onto_the_blocked_door() -> void:
 
 func test_only_doors_join_the_gang() -> void:
 	var a = _gate()
-	var button = _mover(FuncRotButton, {
+	var button = _slow_mover(FuncRotButton, {
 		"classname": "func_rot_button", "targetname": "gate_1", "spawnflags": "64",
 	})
 	a.trigger(null, TriggerSystem.Type.TOGGLE)
@@ -119,7 +105,7 @@ func test_a_crusher_never_reverses() -> void:
 
 
 func test_a_blocked_plat_reverses_whatever_its_wait_says() -> void:
-	var p = _mover(FuncPlat, {
+	var p = _slow_mover(FuncPlat, {
 		"classname": "func_plat", "targetname": "lift1", "wait": "-1", "height": "64",
 	})
 	p.trigger(null, TriggerSystem.Type.TOGGLE)
@@ -132,7 +118,7 @@ func test_a_blocked_plat_reverses_whatever_its_wait_says() -> void:
 
 
 func test_a_blocked_button_stalls_instead_of_reversing() -> void:
-	var b = _mover(FuncRotButton, {
+	var b = _slow_mover(FuncRotButton, {
 		"classname": "func_rot_button", "spawnflags": "64", "distance": "90", "wait": "3",
 	})
 	b.trigger(null, TriggerSystem.Type.TOGGLE)

@@ -232,7 +232,7 @@ func test_an_ally_does_not_fire_a_trigger() -> void:
 	_ally_red_and_blue()
 	var target := _counting_target()
 	var t := _trigger({"team_no": "1"})
-	t._wait_time = 0.05
+	t.brain.wait = 0.05
 	_player_body(GameConsts.Team.RED)
 	await _tick(12)
 	assert_eq(target.fires, 0, "a bodyguard is not the Hunted, however friendly they are")

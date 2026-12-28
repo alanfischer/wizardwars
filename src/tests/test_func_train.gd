@@ -108,7 +108,7 @@ func test_retrigger_corner_parks_the_train() -> void:
 	_corner("c2", Vector3(0, 0, 8), {"target": "c3", "spawnflags": "3"})  # teleport + wait
 	_corner("c3", Vector3(0, 0, 16))
 	var t: FuncTrain = await _train({"target": "c1", "speed": "100"})
-	assert_true((t.spawn_flags & FuncTrain.SF_TRAIN_WAIT_RETRIGGER) != 0,
+	assert_true(t.train.holding,
 		"a SF_CORNER_WAIT_RETRIGGER corner leaves the train waiting for a trigger")
 	assert_vec3_almost_eq(t.position, Vector3(0, 0, 8) - Vector3(1, 1, 1), 0.001,
 		"parked on that corner, not the one past it")
@@ -140,7 +140,7 @@ func test_jump_pad_bounces_out_and_back_on_one_trigger() -> void:
 	assert_eq(_fired, ["bounced"], "the pad reached the far corner (its message fired)")
 	assert_vec3_almost_eq(t.position, Vector3.ZERO - Vector3(1, 1, 1), 0.001,
 		"and came back to the home corner")
-	assert_true((t.spawn_flags & FuncTrain.SF_TRAIN_WAIT_RETRIGGER) != 0,
+	assert_true(t.train.holding,
 		"parked there, ready for the next player to trip the trigger")
 
 

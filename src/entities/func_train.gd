@@ -6,6 +6,10 @@ extends FuncDoorBase
 # Untargeted trains run from map load; named ones start on their first trigger and
 # toggle stop/go after that.
 
+## What it does along them is train_brain.gd's, shared with the native builds; this is its body.
+
+const TrainBrain := preload("res://src/brains/train_brain.gd")
+
 const SF_TRAIN_WAIT_RETRIGGER := 1
 const SF_TRAIN_START_ON := 4
 const SF_TRAIN_PASSABLE := 8
@@ -14,21 +18,23 @@ const SF_CORNER_WAIT_RETRIGGER := 1
 const SF_CORNER_TELEPORT := 2
 const SF_CORNER_FIRE_ONCE := 4
 
-const BLOCK_DAMAGE_INTERVAL_MS := 500
+var train := TrainBrain.new()
 
 var _pivot: Vector3          # brush centre in local space — a corner positions THIS point
-var _corner: EntityBase      # corner the train is at, or heading for
-var _next_corner_name: String
-var _corner_wait := 0.0
+var _corners: Array[EntityBase] = []  # those it has been told of, by the brain's numbers
 var _spent_messages := {}    # corners whose SF_CORNER_FIRE_ONCE message is used up
-var _last_damage_ms := 0
+
+
+func _init() -> void:
+	super()
+	train.body = self
 
 
 func _ready() -> void:
 	super()
 	_parse_common_properties(get_meta("entity", {}))
-	move_speed = parse_float(ent, "speed", 100.0) * GameConsts.SCALE_FACTOR
-	damage = parse_float(ent, "dmg", 2.0)
+	train.speed = parse_float(ent, "speed", 100.0) * GameConsts.SCALE_FACTOR
+	train.damage = parse_float(ent, "dmg", 2.0)
 
 	var aabb := _compute_brush_aabb()
 	_pivot = aabb.get_center()
@@ -40,10 +46,9 @@ func _ready() -> void:
 
 	# GoldSrc leaves the retrigger bit clear here, so a named train would need firing
 	# twice before it moves; every WW map that names one expects a single fire.
-	if _has_targetname and not (spawn_flags & SF_TRAIN_START_ON):
-		spawn_flags |= SF_TRAIN_WAIT_RETRIGGER
+	train.holding = (spawn_flags & SF_TRAIN_WAIT_RETRIGGER) != 0 \
+			or (_has_targetname and not (spawn_flags & SF_TRAIN_START_ON))
 
-	_next_corner_name = target_key
 	state = State.AT_BOTTOM
 	EntityRender.apply_render_properties(self, ent)
 	# Corners register their targetnames in their own _ready, so resolve ours after.
@@ -53,116 +58,94 @@ func _ready() -> void:
 ## Snap onto the first corner (both server and client — it's pure map data), then
 ## start rolling if nothing has to trigger us first.
 func _activate() -> void:
-	_corner = _find_corner(_next_corner_name)
-	if _corner == null:
-		Log.debug("func_train '%s': first corner '%s' not found" % [name, _next_corner_name])
+	var first := _corner_named(target_key)
+	if first == TrainBrain.NOWHERE:
+		Log.debug("func_train '%s': first corner '%s' not found" % [name, target_key])
 		return
-	_next_corner_name = _corner.ent.get("target", "")
-	position = _base_position + _dest_offset(_corner)
-	if _is_network_client():
-		return
-	if not (spawn_flags & SF_TRAIN_WAIT_RETRIGGER):
-		_advance()
+	train.begin(first)
+	if not _is_network_client():
+		train.start()
 
 
 func trigger(_activator: Node, type: TriggerSystem.Type) -> void:
-	if _is_network_client():
-		return
-	var go := (spawn_flags & SF_TRAIN_WAIT_RETRIGGER) != 0
-	if type == TriggerSystem.Type.ON:
-		go = true
-	elif type == TriggerSystem.Type.OFF:
-		go = false
-	if go:
-		if state == State.GOING_UP:
-			return  # already rolling
-		spawn_flags &= ~SF_TRAIN_WAIT_RETRIGGER
-		_advance()
-	else:
-		spawn_flags |= SF_TRAIN_WAIT_RETRIGGER
-		_stop()
+	if not _is_network_client():
+		train.set_off(type)
 
 
-# --- Path following ---
-
-## CFuncTrain::Next — head for the next corner.
-func _advance() -> void:
-	if _is_network_client() or (spawn_flags & SF_TRAIN_WAIT_RETRIGGER):
-		return
-	var next := _find_corner(_next_corner_name)
-	if next == null:
-		_stop()
-		return
-	_next_corner_name = next.ent.get("target", "")
-	_corner_wait = parse_float(next.ent, "wait", 0.0)
-	# The leg's speed comes from the corner being LEFT, not the one being entered.
-	if _corner:
-		var leg_speed := parse_float(_corner.ent, "speed", 0.0)
-		if leg_speed != 0.0:
-			move_speed = leg_speed * GameConsts.SCALE_FACTOR
-	_corner = next
-
-	var dest := _dest_offset(next)
-	if parse_spawnflags(next.ent) & SF_CORNER_TELEPORT:
-		position = _base_position + dest
-		_arrive(false)
-	else:
-		state = State.GOING_UP  # "moving" — drives the base class's blocked/push pass
-		_play_door_sound(_move_sound)
-		_linear_move(dest, _arrive.bind(true))
+func _physics_process(delta: float) -> void:
+	super(delta)
+	train.think(delta)
 
 
-## CFuncTrain::Wait — arrived at a corner: fire its message, then wait or roll on.
-func _arrive(was_sliding: bool) -> void:
-	state = State.AT_BOTTOM
-	_fire_corner_message()
-	var corner_flags := parse_spawnflags(_corner.ent) if _corner else 0
-	if (corner_flags & SF_CORNER_WAIT_RETRIGGER) or (spawn_flags & SF_TRAIN_WAIT_RETRIGGER):
-		spawn_flags |= SF_TRAIN_WAIT_RETRIGGER
-		if was_sliding:
-			_play_door_sound(_stop_sound, false)
-		return
-	if _corner_wait > 0.0:
-		if was_sliding:
-			_play_door_sound(_stop_sound, false)
-		get_tree().create_timer(_corner_wait).timeout.connect(
-			func():
-				if is_instance_valid(self):
-					_advance(),
-			CONNECT_ONE_SHOT)
-	else:
-		_advance()
+# --- The brain's body (train_brain_host.gd) ---
+
+func after(corner: int) -> int:
+	return _corner_named(_corners[corner].ent.get("target", "")) if corner >= 0 else TrainBrain.NOWHERE
 
 
-func _stop() -> void:
+func speed_from(corner: int) -> float:
+	return parse_float(_corners[corner].ent, "speed", 0.0) * GameConsts.SCALE_FACTOR
+
+
+func wait_at(corner: int) -> float:
+	return parse_float(_corners[corner].ent, "wait", 0.0)
+
+
+func holds_at(corner: int) -> bool:
+	return (parse_spawnflags(_corners[corner].ent) & SF_CORNER_WAIT_RETRIGGER) != 0
+
+
+func teleports_to(corner: int) -> bool:
+	return (parse_spawnflags(_corners[corner].ent) & SF_CORNER_TELEPORT) != 0
+
+
+func put(corner: int) -> void:
+	position = _base_position + _dest_offset(_corners[corner])
+
+
+func slide_to(corner: int, speed: float) -> void:
+	state = State.GOING_UP  # "moving" — drives the base class's blocked/push pass
+	move_speed = speed
+	_play_door_sound(_move_sound)
+	_linear_move(_dest_offset(_corners[corner]), _arrived)
+
+
+func halt() -> void:
 	if _tween:
 		_tween.kill()
-	if state == State.GOING_UP and _corner:
-		# Stopped mid-leg: re-target the corner we were heading for so a later
-		# trigger resumes toward it instead of skipping it (GoldSrc's pev->enemy).
-		_next_corner_name = _corner.ent.get("targetname", "")
-		_play_door_sound(_stop_sound, false)
 	state = State.AT_BOTTOM
 
 
-func _fire_corner_message() -> void:
-	if _corner == null or _spent_messages.has(_corner):
+func settle() -> void:
+	_play_door_sound(_stop_sound, false)
+
+
+## Fires the corner's message.
+func reached(corner: int) -> void:
+	var at := _corners[corner]
+	var msg: String = at.ent.get("message", "")
+	if msg.is_empty() or _spent_messages.has(at):
 		return
-	var msg: String = _corner.ent.get("message", "")
-	if msg.is_empty():
-		return
-	if parse_spawnflags(_corner.ent) & SF_CORNER_FIRE_ONCE:
-		_spent_messages[_corner] = true
+	if parse_spawnflags(at.ent) & SF_CORNER_FIRE_ONCE:
+		_spent_messages[at] = true
 	TriggerSystem.fire(msg, self, TriggerSystem.Type.TOGGLE)
 
 
-func _find_corner(corner_name: String) -> EntityBase:
+func _arrived() -> void:
+	state = State.AT_BOTTOM
+	train.arrive(true)
+
+
+## The brain's number for the corner of that name.
+func _corner_named(corner_name: String) -> int:
 	if corner_name.is_empty():
-		return null
+		return TrainBrain.NOWHERE
 	for node in TriggerSystem.get_nodes(corner_name):
 		if node is EntityBase and node is Node3D:
-			return node
-	return null
+			if not _corners.has(node):
+				_corners.append(node)
+			return _corners.find(node)
+	return TrainBrain.NOWHERE
 
 
 ## Destination as an offset from _base_position (what _linear_move takes). GoldSrc puts
@@ -179,13 +162,9 @@ func _dest_offset(corner: Node3D) -> Vector3:
 ## Trains crush; they don't reverse like a door.
 func _handle_blocked(blocker: CharacterBody3D) -> void:
 	_push_frames = 0
-	if damage <= 0.0 or not blocker.has_method("take_damage"):
-		return
-	var now := Time.get_ticks_msec()
-	if now - _last_damage_ms < BLOCK_DAMAGE_INTERVAL_MS:
-		return
-	_last_damage_ms = now
-	blocker.take_damage(damage)
+	_in_the_way = blocker
+	train.blocked()
+	_in_the_way = null
 
 
 # --- Late-join sync ---

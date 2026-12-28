@@ -160,7 +160,7 @@ func _add_map(map_root: Node3D) -> void:
 	_parent.add_child(map_root)  # entity _ready runs here, info_wwdetect included
 	if GoalSystem.is_combo_chaos():
 		Log.info("Combo chaos ON: this map's weapon/ammo pickups are combo spellbooks")
-	_init_spawn_groups()
+	SpawnSystem.begin_round()
 
 
 func _register_worldspawn_pvs_groups(map_root: Node3D) -> void:
@@ -176,42 +176,3 @@ func _register_worldspawn_pvs_groups(map_root: Node3D) -> void:
 			count += 1
 	if count > 0:
 		Log.info("[Visibility] Tracking %d worldspawn spatial groups for PVS culling" % count)
-
-
-## TFC's game mode code started only home spawns active; our generic entity spawner has no such
-## logic. Heuristic: for each team, the lowest-numbered group is the home group — keep it active
-## and disable all others.
-func _init_spawn_groups() -> void:
-	var team_groups: Dictionary = {}  # team_no -> Dictionary(group_no -> int)
-	for spawn in SpawnSystem.get_all_spawns():
-		if spawn.team_no == 0 or spawn.group_no == 0:
-			continue
-		if not team_groups.has(spawn.team_no):
-			team_groups[spawn.team_no] = {}
-		var groups: Dictionary = team_groups[spawn.team_no]
-		groups[spawn.group_no] = groups.get(spawn.group_no, 0) + 1
-
-	var any_multi := false
-	for team_no in team_groups:
-		if team_groups[team_no].size() > 1:
-			any_multi = true
-			break
-	if not any_multi:
-		return
-
-	for team_no in team_groups:
-		var groups: Dictionary = team_groups[team_no]
-		if groups.size() <= 1:
-			continue
-		# TFC convention: base spawns use the lowest group_no, forward/captured positions use higher.
-		var home_group: int = 0
-		var home_count: int = 0
-		for group_no in groups:
-			if home_group == 0 or group_no < home_group:
-				home_group = group_no
-				home_count = groups[group_no]
-		for group_no in groups:
-			if group_no != home_group:
-				SpawnSystem.remove_group(group_no)
-		Log.info("SpawnGroups: team %d home=group %d (%d spawns), disabled %d forward groups" % [
-			team_no, home_group, home_count, groups.size() - 1])

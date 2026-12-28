@@ -3,14 +3,11 @@ extends Projectile
 
 ## Homing comet — spawns above the target and dives down tracking it, exploding on
 ## proximity with AoE damage. Based on CComet from the original combo spell system.
+## Its numbers and what it does are src/brains/comet_brain.gd's, which the native builds share; this is its body.
 
-const EXPLODE_DISTANCE := 1.25  # 50 GS units * 0.025
+const CometBrain = preload("res://src/brains/comet_brain.gd")
+
 const TRAIL_WIDTH := 0.3
-const LIFETIME := 8.0  # safety timeout
-const SKY_OFFSET := 25.6  # 1024 GS units * 0.025
-const SPEED := 16.0       # sv_maxspeed * 2.0 * 0.025
-const DAMAGE := 200.0
-const RADIUS := 5.0
 
 # host-only registry of comets already homing a target (by instance id), so overlapping
 # spawn guards don't double-comet the same intruder
@@ -30,11 +27,9 @@ static func has_incoming(target: Node) -> bool:
 static func spawn(target: Node3D, p_owner: Node3D = null, p_exclude_rid := RID()) -> Comet:
 	var target_pos := SpatialQuery.collision_center(target)
 	var comet := NetworkManager.spawn_projectile("res://src/projectiles/comet.gd", {
-		"position": target_pos + Vector3(0, SKY_OFFSET, 0),
+		"position": target_pos + Vector3(0, CometBrain.SKY, 0),
 		"target_pos": target_pos,
-		"speed": SPEED,
-		"damage": DAMAGE,
-		"radius": RADIUS,
+		"speed": CometBrain.SPEED,
 	}, p_owner, p_exclude_rid) as Comet
 	if comet:
 		comet.set_target(target)
@@ -48,20 +43,18 @@ func set_target(node: Node3D) -> void:
 	if _is_host and is_instance_valid(node):
 		_incoming[node.get_instance_id()] = self
 
-var damage := 200.0
-var radius := 5.0
+var _brain := CometBrain.new()
 var _target_pos := Vector3.ZERO  # initial target pos (used by clients without node ref)
 var _target_node: Node3D          # hard lock — tracked every frame until dead
 var _exploded := false
 
 
 func setup(data: Dictionary, is_host := true) -> void:
-	speed = SPEED
-	lifetime = LIFETIME
+	speed = CometBrain.SPEED
+	lifetime = CometBrain.LIFETIME
 	super(data, is_host)
+	_brain.body = self
 	_target_pos = data.get("target_pos", Vector3.ZERO)
-	damage = data.get("damage", DAMAGE)
-	radius = data.get("radius", RADIUS)
 
 
 func _ready() -> void:
@@ -82,51 +75,48 @@ func _ready() -> void:
 
 
 func _host_physics(delta: float) -> void:
-	_age += delta
-	if _age >= LIFETIME:
-		_explode()
-		return
+	_brain.think(delta)
 
-	if is_instance_valid(_target_node) and _target_node.is_inside_tree():
-		if _target_node.get("is_dead"):
-			_explode()  # explode at last known position
-			return
+
+# --- The brain's body (comet_brain_host.gd) ---
+
+func hunted_dead() -> bool:
+	return _has_target() and bool(_target_node.get("is_dead"))
+
+
+func distance() -> float:
+	if _has_target():
 		_target_pos = SpatialQuery.collision_center(_target_node)
+	return global_position.distance_to(_target_pos)
 
-	var to_target := _target_pos - global_position
-	var dist := to_target.length()
 
-	if dist < EXPLODE_DISTANCE:
-		_explode()
-		return
-
-	var dir := to_target.normalized()
-	var step := dir * speed * delta
+func fly(dt: float) -> bool:
+	var step := global_position.direction_to(_target_pos) * speed * dt
 	# check the whole path, not only the locked target
 	var victim := _player_contact(global_position, global_position + step)
-	if victim != null:
-		global_position = SpatialQuery.collision_center(victim)
-		_explode()
-		return
-	global_position += step
+	global_position = SpatialQuery.collision_center(victim) if victim != null else global_position + step
+	return victim != null
 
 
-func _explode() -> void:
+func show_burst() -> void:
 	if _exploded:
 		return
 	_exploded = true
-
 	if is_instance_valid(_scene_root):
 		CometExplosionEffect.spawn(_scene_root, global_position)
 
-	if _is_host:
-		Combat.apply_aoe_damage(
-			get_world_3d().direct_space_state,
-			global_position, damage, radius, {},
-			GameConsts.DamageType.FIRE, owner_node, owner_node, true
-		)
 
+func hurt_near(damage: float, radius: float) -> void:
+	Combat.apply_aoe_damage(get_world_3d().direct_space_state, global_position, damage, radius, {},
+			GameConsts.DamageType.FIRE, owner_node, owner_node, true)
+
+
+func gone() -> void:
 	_die()
+
+
+func _has_target() -> bool:
+	return is_instance_valid(_target_node) and _target_node.is_inside_tree()
 
 
 func _exit_tree() -> void:

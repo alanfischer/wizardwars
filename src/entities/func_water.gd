@@ -117,14 +117,16 @@ func _setup_movement() -> void:
 	_build_body(aabb, false)
 	position = _base_position + position1
 
-	# No _setup_touch_area: SOLID_NOT means the only way in is the trigger chain. And no
-	# _physics_process either — everything the base does per frame is push-and-crush handling
-	# for a solid brush. EntityBase's kinematic-velocity sync rides physics_frame, not this,
-	# so it keeps working.
-	set_physics_process(false)
+	# No _setup_touch_area: SOLID_NOT means the only way in is the trigger chain.
 
 	Log.debug("func_water '%s': dir=%s aabb_size=%s travel=%.3f speed=%.3f wait=%.1f lip=%.3f" % [
 		name, move_dir, aabb.size, travel, move_speed, wait_time, lip])
+
+
+## A door's wait and nothing more: the rest of what the base does per frame is push-and-crush handling for
+## a solid brush. EntityBase's kinematic-velocity sync rides physics_frame, not this.
+func _physics_process(delta: float) -> void:
+	brain.think(delta)
 
 
 func _move_open(callback: Callable) -> void:

@@ -5,8 +5,6 @@ extends SceneTree
 ##
 ##   godot --headless --script brain_trace.gd -- project_dir out_dir scenario.scenario...
 
-const BRAINS := ["trigger", "fireball", "staff", "duel_bot"]
-
 
 class FakeBody:
 	var sense := {"armed": 1.0}
@@ -51,15 +49,132 @@ class FakeBody:
 	func go(ahead: int, side: int) -> void: _note("go %d %d" % [ahead, side])
 	func hold(weapon: int, down: bool) -> void: _note("hold %d %d" % [weapon, int(down)])
 	func roll(n: int) -> int: return int(_num("roll")) % n
+	# The door's.
+	func rise() -> void: _note("rise")
+	func fall() -> void: _note("fall")
+	func at_top() -> void: _note("at_top")
+	func at_bottom() -> void: _note("at_bottom")
+	# The train's: five corners in a ring, or none after the one it is at.
+	func after(corner: int) -> int: return (corner + 1) % 5 if _on("more") else -1
+	func speed_from(_corner: int) -> float: return _num("speed")
+	func wait_at(_corner: int) -> float: return _num("wait")
+	func holds_at(_corner: int) -> bool: return _on("holds")
+	func teleports_to(corner: int) -> bool: return _on("teleports") and corner != 0
+	func put(corner: int) -> void: _note("put %d" % corner)
+	func slide_to(corner: int, speed: float) -> void: _note("slide_to %d %.3f" % [corner, speed])
+	func halt() -> void: _note("halt")
+	func settle() -> void: _note("settle")
+	func reached(corner: int) -> void: _note("reached %d" % corner)
+	func hurt_blocker(damage: float) -> void: _note("hurt_blocker %.3f" % damage)
+	func reverse_gang() -> void: _note("reverse_gang")
+	# The goal's, and an item's.
+	var goal_ref: WeakRef
+	var is_item := false
+	func allowed() -> bool: return _on("allowed")
+	func give() -> void:
+		_note("give")
+		if _on("removes"):  # what it does takes it away itself
+			if is_item:
+				goal_ref.get_ref().remove(true)
+			else:
+				goal_ref.get_ref().remove()
+	func set_open(on: bool) -> void: _note("set_open %d" % int(on))
+	func set_shown(on: bool) -> void: _note("set_shown %d" % int(on))
+	func there() -> bool: return _on("there")
+	func attach() -> void: _note("attach")
+	func detach() -> void: _note("detach")
+	func lay() -> void: _note("lay")
+	func place_home() -> void: _note("place_home")
+	func came_home(quiet: bool) -> void: _note("came_home %d" % int(quiet))
+	# The rules': an answer for each number, turned about by what is sensed.
+	func _answer(what: String, n: int) -> bool:
+		_note("%s %d" % [what, n])
+		return (n + int(_num("answers"))) % 2 != 0
+	func for_side() -> bool: return _on("for_side")
+	func by_side() -> int: return int(_num("side"))
+	func state_of(goal: int) -> int:
+		_note("state_of %d" % goal)
+		return (goal + int(_num("states"))) % 4 - 1
+	func all_are(group: int, state: int) -> bool: return _answer("all_are", group * 4 + state)
+	func all_are_carried(group: int) -> bool: return _answer("all_are_carried", group)
+	func carries(item: int) -> bool: return _answer("carries", item)
+	func carries_any(group: int) -> bool: return _answer("carries_any", group)
+	func in_group(goal: int, group: int) -> bool: return _answer("in_group", goal * 8 + group)
+	func is_away(item: int) -> bool: return _answer("is_away", item)
+	func is_home(item: int) -> bool: return _answer("is_home", item)
+	func do_goal(goal: int, op: int) -> void: _note("do_goal %d %d" % [goal, op])
+	func do_group(group: int, op: int) -> void: _note("do_group %d %d" % [group, op])
+	func do_item(item: int, op: int) -> void: _note("do_item %d %d" % [item, op])
+	func send_home(item: int) -> void: _note("send_home %d" % item)
+	func remove_items(group: int) -> void: _note("remove_items %d" % group)
+	func set_spawn(spawn: int, on: bool) -> void: _note("set_spawn %d %d" % [spawn, int(on)])
+	func set_spawn_group(group: int, on: bool) -> void: _note("set_spawn_group %d %d" % [group, int(on)])
+	func add_score(team: int, points: int) -> void: _note("add_score %d %d" % [team, points])
+	func affect() -> void: _note("affect")
+	func fire_target() -> void: _note("fire_target")
+	func remove_self() -> void: _note("remove_self")
+	# The hurt volume's.
+	func inside() -> int: return int(_num("inside"))
+	func alive(_who: int) -> bool: return _on("alive")
+	func side(who: int) -> int: return (who * 3 + int(_num("sides"))) % 4 if _on("points") else int(_num("side")) + who
+	func harm(who: int, entering: bool) -> bool:
+		_note("harm %d %d" % [who, int(entering)])
+		return _on("harmed")
+	func fire(output := -1) -> void:
+		_note("fire" if output < 0 else "fire %d" % output)
+		if output >= 0 and _on("again"):  # it leads back to the relay
+			sense["again"] = 0.0
+			goal_ref.get_ref().set_off()
+	# The relay's.
+	func outputs() -> int: return int(_num("outputs"))
+	func delay_of(_output: int) -> float: return _num("delay")
+	func fire_later(output: int, seconds: float) -> void: _note("fire_later %d %.3f" % [output, seconds])
+	# The spawn points', turned about by what is sensed.
+	func count() -> int: return int(_num("points"))
+	func group(i: int) -> int: return (i * 5 + int(_num("groups"))) % 4
+	func active(i: int) -> bool: return (i * 7 + int(_num("used"))) % 3 != 0
+	func remove_group(of: int) -> void: _note("remove_group %d" % of)
+	# The comet's.
+	func hunted_dead() -> bool: return _on("dead")
+	func distance() -> float: return _num("distance")
+	# PotatoC's: its variables by name.
+	var code := PackedByteArray()
+	var names := {}  # number -> name: from 1000 the globals
+	var values := {}
+	func piece(at: int, end: int) -> String: return goal_ref.get_ref().text.slice(at, end).get_string_from_ascii()
+	func named(name: String, from: int) -> int:
+		var n := from
+		while names.has(n):
+			if names[n] == name:
+				return n
+			n += 1
+		return -1
+	func add(name: String, from: int) -> int:
+		while names.has(from):
+			from += 1
+		names[from] = name
+		values[from] = 0
+		return from
+	func raw(at: int) -> int: return code[at]
+	func raw_length() -> int: return code.size()
+	func own(at: int, end: int) -> int: return named(piece(at, end), 0)
+	func global(at: int, end: int) -> int: return named(piece(at, end), 1000)
+	func add_own(at: int, end: int) -> int: return add(piece(at, end), 0)
+	func read(v: int) -> int: return values[v]
+	func write(v: int, to: int) -> void: values[v] = to
+	@warning_ignore("integer_division")
+	func quotient(a: int, b: int) -> int: return a / b
+	func run_function(at: int, end: int, t1: int, e1: int, n1: int, t2: int, e2: int, n2: int) -> int:
+		_note("%s(%s,%s)" % [piece(at, end), str(n1) if t1 < 0 else piece(t1, e1), str(n2) if t2 < 0 else piece(t2, e2)])
+		return int(_num("F"))
 
 
-var scripts := {}
+var project := ""
 
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
-	for b in BRAINS:
-		scripts[b] = load(args[0].path_join("src/brains/%s_brain.gd" % b))
+	project = args[0]
 	for i in range(2, args.size()):
 		var trace: Variant = _play(args[i])
 		if trace == null:
@@ -81,8 +196,10 @@ func _play(path: String) -> Variant:
 			continue
 		if w[0] == "brain":
 			kind = w[1]
-			brain = scripts[kind].new()
+			brain = load(project.path_join("src/brains/%s_brain.gd" % kind)).new()
 			brain.body = body
+			body.goal_ref = weakref(brain)
+			body.is_item = kind == "item"
 			continue
 		if w[0] == "sense":
 			body.sense[w[1]] = float(w[2])
@@ -95,18 +212,106 @@ func _play(path: String) -> Variant:
 			"trigger reset": brain.reset()
 			"trigger clear": brain.clear()
 			"trigger let_go": brain.let_go()
-			"fireball think", "duel_bot think": brain.think(float(w[1]))
-			"fireball burst": brain.burst()
+			"fireball think", "duel_bot think", "door think", "goal think", "hurt think", "item think", "touch think", "comet think", "train think": brain.think(float(w[1]))
+			"fireball burst", "comet burst": brain.burst()
 			"staff swing": said = " -> %d" % int(brain.swing(float(w[1]), float(w[2])))
+			"door wait", "goal wait", "item wait": brain.wait = float(w[1])
+			"door damage": brain.damage = float(w[1])
+			"door team_no", "goal team_no", "hurt team_no", "item team_no", "touch team_no": brain.team_no = int(w[1])
+			"door named": brain.named = w[1] == "1"
+			"door use_only": brain.use_only = w[1] == "1"
+			"door no_auto_return": brain.no_auto_return = w[1] == "1"
+			"door always_returns": brain.always_returns = w[1] == "1"
+			"train holding": brain.holding = w[1] == "1"
+			"train speed": brain.speed = float(w[1])
+			"train damage": brain.damage = float(w[1])
+			"train begin": brain.begin(int(w[1]))
+			"train start": brain.start()
+			"train arrive":
+				if brain.rolling: brain.arrive(true)
+			"train set_off": brain.set_off(int(w[1]))
+			"train blocked": brain.blocked()
+			"touch set_wait": brain.set_wait(float(w[1]))
+			"touch once": brain.once = w[1] == "1"
+			"touch work": said = " -> %d" % int(brain.work(int(w[1])))
+			"touch ready_again": said = " -> %d" % int(brain.ready_again())
+			"relay threaded": brain.threaded = w[1] == "1"
+			"relay set_off": brain.set_off()
+			"relay due": brain.due(int(w[1]))
+			"spawns begin": brain.begin()
+			"spawns is_home": said = " -> %d" % int(brain.is_home(int(w[1])))
+			"spawns pick": said = " -> %d" % brain.pick(int(w[1]), int(w[2]))
+			"potatoc global": body.add(w[1], 1000)
+			"potatoc code":
+				body.code = line.substr(5).to_ascii_buffer()
+				brain.text.clear()
+				brain.clean()
+				said = " " + brain.text.get_string_from_ascii()
+			"potatoc run":
+				for n in body.names.keys():
+					if n < 1000:
+						body.names.erase(n)
+				said = " -> %d" % brain.run()
+			"door lets_in": said = " -> %d" % int(brain.lets_in(int(w[1])))
+			"door work": brain.work()
+			"door toggle": brain.toggle(w[1] == "1")
+			"door blocked": brain.blocked()
+			"door reverse": brain.reverse()
+			"door arrive":
+				if brain.state == brain.State.GOING_UP: brain.hit_top()
+				elif brain.state == brain.State.GOING_DOWN: brain.hit_bottom()
+			"goal delay", "hurt delay", "item delay": brain.delay = float(w[1])
+			"goal rest", "item rest": brain.rest = float(w[1])
+			"goal by_touch", "item by_touch": brain.by_touch = w[1] == "1"
+			"goal is_for", "item is_for": said = " -> %d" % int(brain.is_for(int(w[1])))
+			"goal touchable", "item touchable": said = " -> %d" % int(brain.touchable())
+			"goal activate", "item activate": said = " -> %d" % int(brain.activate())
+			"goal put_back", "item put_back": brain.put_back()
+			"goal remove": brain.remove()
+			"hurt enter": brain.enter(int(w[1]))
+			"hurt empty": brain.empty()
+			"hurt toggle": brain.toggle()
+			"hurt hurts": said = " -> %d" % int(brain.hurts(int(w[1])))
+			"item pause": brain.pause = float(w[1])
+			"item fixed", "item home_when_dropped", "item remove_after_pause", "item home_after_pause", "item home_when_removed":
+				brain.set(w[0], w[1] == "1")
+			"item drop": brain.drop()
+			"item go_home": brain.go_home(w[1] == "1")
+			"item remove": brain.remove(w[1] == "1")
+			"item restore": brain.restore()
+			"goal_rules met": said = " -> %d" % int(brain.met())
+			"goal_rules would_be_met": said = " -> %d" % int(brain.would_be_met())
+			"goal_rules work": brain.work()
+			"goal_rules home_again": brain.home_again()
+			"goal_rules touches": said = " -> %d" % int(brain.touches(w[1] == "1", int(w[2]), int(w[3])))
+			"goal_rules words_for": said = " -> %d" % brain.words_for(w[1] == "1", int(w[2]), int(w[3]), w[4] == "1", w[5] == "1",
+					w[6] == "1", w[7] == "1", w[8] == "1")
 			_:
-				printerr("brain_trace.gd: can't read: ", line)
-				return null
+				if kind == "goal_rules" and brain.get(w[0]) is int:
+					brain.set(w[0], int(w[1]))
+				elif kind == "goal_rules" and brain.get(w[0]) is bool:
+					brain.set(w[0], w[1] == "1")
+				else:
+					printerr("brain_trace.gd: can't read: ", line)
+					return null
 		var state := ""
 		match kind:
 			"trigger": state = "down %d %d cooldown %d auto %d charging %d" % [int(brain.fire_down), int(brain.alt_down),
 					brain.cooldown_ms, int(brain.auto_firing), int(brain.charging)]
 			"fireball": state = "flying %d age %.3f" % [int(brain.flying), brain.age]
 			"staff": state = "%.3f %.3f %.3f" % [brain.COOLDOWN, brain.DAMAGE, brain.REACH]
+			"door": state = "state %d waiting %d flip %d touch %d" % [brain.state, int(brain.waiting), int(brain.pending_flip), int(brain.opens_on_touch())]
+			"goal": state = "state %d pending %d resetting %d" % [brain.state, int(brain.pending), int(brain.resetting)]
+			"hurt": state = "on %d occupied %d fired %d left %.3f" % [int(brain.on), int(brain.occupied), int(brain.fired), brain.left]
+			"item": state = "state %d held %d moved %d pending %d lying %d %.3f home %d untouched %.3f" % [brain.state, int(brain.held),
+					int(brain.moved), int(brain.pending), int(brain.lying), brain.lie_left, int(brain.going_home), brain.untouched_left]
+			"goal_rules", "spawns": state = "-"
+			"touch": state = "fired %d rest %.3f" % [int(brain.fired), brain.rest_left]
+			"train": state = "at %d holding %d rolling %d cut %d waiting %d %.3f speed %.3f hurt %.3f" % [brain.corner, int(brain.holding),
+					int(brain.rolling), int(brain.cut_short), int(brain.waiting), brain.wait_left, brain.speed, brain.hurt_left]
+			"relay": state = "running %d" % int(brain.running)
+			"comet": state = "flying %d age %.3f" % [int(brain.flying), brain.age]
+			"potatoc": state = "a %d b %d" % [body.values.get(1000, 0), body.values.get(1001, 0)]
 			"duel_bot": state = "side %d step %.3f seen %.3f lost %.3f near %.3f" % [brain.side, brain.step_left, brain.seen_for, brain.lost_for, brain.near_for]
 		trace += "%s%s:%s | %s\n" % [w[0], said, body.did if body.did else " -", state]
 	return trace

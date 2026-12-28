@@ -2,8 +2,10 @@ extends Node
 ## Who is on whose side, and what a viewer is told about them. One file because every question
 ## of friend or foe resolves through teams_friendly: a summon's target list, friendly fire, voice
 ## chat and the crosshair ID line all have to answer the same way about the same pair. A team
-## key on a map entity is NOT one of those questions — see may_pass_team_gate. Split out of
+## key on a map entity is NOT one of those questions — see side_at_gate. Split out of
 ## entity_util.gd.
+
+const DoorBrain = preload("res://src/brains/door_brain.gd")
 
 
 ## Returns true if two team numbers are the same team or allied.
@@ -18,7 +20,8 @@ func teams_friendly(a_team: int, t_team: int) -> bool:
 	return GoalSystem.team_allies[a_team - 1] & (1 << (t_team - 1)) != 0
 
 
-## May `activator` work an entity keyed to `req_team`? One rule, asked by the door itself, by the
+## The side a gate takes `activator` to be on, ANY_SIDE for what no gate stops: whether they may work an entity
+## keyed to a team is then the brains' (src/brains/door_brain.gd's lets_in). One rule, asked by the door itself, by the
 ## triggers that fire doors and by the triggers that are goals in their own right — because the
 ## original asks one rule too. CBaseToggle::UTIL_IsMasterTriggered is the whole criteria check
 ## for a trigger, a door and a button alike, and its team line is the bare
@@ -33,17 +36,15 @@ func teams_friendly(a_team: int, t_team: int) -> bool:
 ## not a team and not an alliance: a player's own summon carries its owner's team and obeys the
 ## map's keys like the owner does, and the siege's own alliance between the defending wizards
 ## opens nothing — it is there to stop them killing each other.
-func may_pass_team_gate(activator: Node, req_team: int) -> bool:
-	if req_team == 0:
-		return true
+func side_at_gate(activator: Node) -> int:
 	if activator == null:
-		return true  # a trigger chain with no activator behind it
+		return DoorBrain.ANY_SIDE  # a trigger chain with no activator behind it
 	if activator.has_meta(GameConsts.META_IGNORES_TEAM_DOORS):
-		return true
+		return DoorBrain.ANY_SIDE
 	var team = activator.get("team")
 	if team == null:
-		return true  # not something that has a side; nothing to check it against
-	return int(team) == req_team
+		return DoorBrain.ANY_SIDE  # not something that has a side; nothing to check it against
+	return int(team)
 
 
 ## True when a summon on `team`, called up by `owner_node`, should leave `node` alone.
@@ -151,7 +152,7 @@ func _has_side(node: Node) -> bool:
 	return _team_of(node) != GameConsts.Team.NONE
 
 
-## The side `node` is on, or Team.NONE for anything that does not carry one. may_pass_team_gate
+## The side `node` is on, or Team.NONE for anything that does not carry one. side_at_gate
 ## reads the property itself instead: it has to tell "no team at all" from Team.NONE.
 func _team_of(node: Node) -> int:
 	var t: Variant = node.get("team")
