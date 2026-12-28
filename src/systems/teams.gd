@@ -5,6 +5,8 @@ extends Node
 ## key on a map entity is NOT one of those questions — see may_pass_team_gate. Split out of
 ## entity_util.gd.
 
+const DoorBrain = preload("res://src/brains/door_brain.gd")
+
 
 ## Returns true if two team numbers are the same team or allied.
 ## Teamless (0) is never friendly with anything.
@@ -34,16 +36,21 @@ func teams_friendly(a_team: int, t_team: int) -> bool:
 ## map's keys like the owner does, and the siege's own alliance between the defending wizards
 ## opens nothing — it is there to stop them killing each other.
 func may_pass_team_gate(activator: Node, req_team: int) -> bool:
-	if req_team == 0:
-		return true
+	var side := side_at_gate(activator)
+	return req_team == 0 or side == DoorBrain.ANY_SIDE or side == req_team
+
+
+## The side a gate takes activator to be on, for may_pass_team_gate and for a door's brain
+## (src/brains/door_brain.gd's lets_in, the same rule): ANY_SIDE for what no gate stops.
+func side_at_gate(activator: Node) -> int:
 	if activator == null:
-		return true  # a trigger chain with no activator behind it
+		return DoorBrain.ANY_SIDE  # a trigger chain with no activator behind it
 	if activator.has_meta(GameConsts.META_IGNORES_TEAM_DOORS):
-		return true
+		return DoorBrain.ANY_SIDE
 	var team = activator.get("team")
 	if team == null:
-		return true  # not something that has a side; nothing to check it against
-	return int(team) == req_team
+		return DoorBrain.ANY_SIDE  # not something that has a side; nothing to check it against
+	return int(team)
 
 
 ## True when a summon on `team`, called up by `owner_node`, should leave `node` alone.

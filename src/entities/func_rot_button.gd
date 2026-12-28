@@ -60,7 +60,7 @@ func _door_hit_top() -> void:
 			CONNECT_ONE_SHOT)
 
 
-func _door_go_down() -> void:
+func fall() -> void:
 	set_texture_frame(0)  # CBaseButton::ButtonReturn
 	super()
 

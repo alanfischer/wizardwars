@@ -4,7 +4,7 @@ extends TFGoalBase
 # Ported from tf_info_goal.cpp (TFInfoGoal).
 # Can be a brush volume (invisible trigger) or a point entity with mdl (visible, touchable).
 
-var _inactivate_time: float = 0.0
+var _candidate: Node  # who the brain is asked to let set it off
 var _area: Area3D
 ## CTFCGoal::PlaceGoal only sets a touch on a goal with a model (brush or mdl). ww_2fort's
 ## "your grail has returned" goals have neither: they fire from the flag's return, and are
@@ -49,6 +49,11 @@ func _ready() -> void:
 
 	_area.body_entered.connect(_on_body_entered)
 
+	brain.by_touch = _touchable and (goal_activation & GA_PLAYER_TOUCH) != 0
+	brain.delay = delay_time
+	brain.wait = stay_active
+	brain.rest = active_time
+
 	# Apply initial state — match C++ EF_NODRAW behavior
 	if goal_state == GoalState.REMOVED:
 		_area.set_deferred("monitoring", false)
@@ -58,25 +63,8 @@ func _ready() -> void:
 		goal_no, group_no, req_team, goal_activation, goal_effects, goal_state, has_brush], "tfgoal")
 
 
-func _physics_process(_delta: float) -> void:
-	var time := Time.get_ticks_msec() / 1000.0
-
-	# Pending activation (delay_time)
-	if _activate_pending_time != 0.0 and time >= _activate_pending_time:
-		_activate_pending_time = 0.0
-		_arm_inactivate_timer()
-		if not is_instance_valid(_activator):
-			_activator = null
-		process_goals(_activator)
-		_area.set_deferred("monitoring", false)
-
-	# Inactivation timer. Only an ACTIVE goal resets: a goal whose own ops removed it (a flag
-	# pickup that removes its own group) must stay REMOVED until something restores it, or this
-	# hands it straight back — a stand with no flag model that still gives you the flag.
-	if _inactivate_time != 0.0 and time >= _inactivate_time:
-		_inactivate_time = 0.0
-		if goal_state == GoalState.ACTIVE:
-			goal_inactivate(null)
+func _physics_process(delta: float) -> void:
+	brain.think(delta)
 
 
 func _on_body_entered(body: Node3D) -> void:
@@ -88,12 +76,8 @@ func _on_body_entered(body: Node3D) -> void:
 	# Client: host is authoritative for goal interactions
 	if _is_network_client():
 		return
-	if goal_state != GoalState.INACTIVE:
-		Log.info("%d: blocked: state=%d (not inactive)" % [goal_no, goal_state], "tfgoal")
-		return
-	# Info goals require GA_PLAYER_TOUCH flag
-	if not (goal_activation & GA_PLAYER_TOUCH) or not _touchable:
-		Log.info("%d: blocked: g_a=%d (no PLAYER_TOUCH)" % [goal_no, goal_activation], "tfgoal")
+	if not brain.touchable():
+		Log.info("%d: blocked: state=%d (0 is inactive), g_a=%d (1 is PLAYER_TOUCH)" % [goal_no, goal_state, goal_activation], "tfgoal")
 		return
 	# Deferred: goal_activate mutates the scene (state, entities), which mid body_entered
 	# callback re-enters the physics server and corrupts it (Linux segfault under load) —
@@ -104,51 +88,50 @@ func _on_body_entered(body: Node3D) -> void:
 # --- State transitions ---
 
 func goal_activate(player: Node) -> void:
-	if not _try_activate(player):
+	_candidate = player
+	if not brain.activate():
+		Log.info("%d: not activated (state=%d)" % [goal_no, goal_state], "tfgoal")
 		return
-
-	if delay_time != 0.0:
-		_activate_pending_time = Time.get_ticks_msec() / 1000.0 + delay_time
-	else:
-		_arm_inactivate_timer()
-		process_goals(_activator)
-		set_entity_visible(false)  # C++: EF_NODRAW after activation
-		_area.set_deferred("monitoring", false)
-
 	_sync_notify()
 	Log.debug("%d: activated by %s" % [goal_no, str(player.name) if player else "null"], "tfgoal")
 
 
-## Arm the reset timer for this activation. GoldSrc reads a negative `wait` as "never
-## reactivates", so leave it unarmed — ww_december's flag pickups are wait -1 and rely on
-## their group restore, not a timer, to come back.
-func _arm_inactivate_timer() -> void:
-	_inactivate_time = 0.0 if stay_active < 0.0 else Time.get_ticks_msec() / 1000.0 + stay_active
-
-
 func goal_inactivate(_player: Node) -> void:
-	goal_state = GoalState.INACTIVE
-	_inactivate_time = 0.0
-	set_entity_visible(true)
-	_area.set_deferred("monitoring", true)
+	brain.put_back()
 	_sync_notify()
 
 
 func goal_remove(_player: Node) -> void:
-	goal_state = GoalState.REMOVED
-	_activate_pending_time = 0.0
-	_inactivate_time = 0.0
-	set_entity_visible(false)
-	_area.set_deferred("monitoring", false)
+	brain.remove()
 	_sync_notify()
 
 
 func goal_restore(_player: Node) -> void:
-	goal_state = GoalState.INACTIVE
-	_inactivate_time = 0.0
-	set_entity_visible(true)
-	_area.set_deferred("monitoring", true)
+	brain.put_back()
 	_sync_notify()
+
+
+# --- The brain's body (goal_brain_host.gd) ---
+
+func allowed() -> bool:
+	if not _meets_criteria(_candidate):
+		return false
+	_activator = _candidate
+	return true
+
+
+func give() -> void:
+	if not is_instance_valid(_activator):
+		_activator = null
+	process_goals(_activator)
+
+
+func set_open(on: bool) -> void:
+	_area.set_deferred("monitoring", on)
+
+
+func set_shown(on: bool) -> void:
+	set_entity_visible(on)
 
 
 # --- TriggerSystem interface ---

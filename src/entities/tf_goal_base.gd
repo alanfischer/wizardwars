@@ -3,7 +3,11 @@ extends EntityBase
 # Shared TFC goal logic for item_tfgoal, i_t_g, and info_tfgoal.
 # Ported from TFComponent.cpp (checkActivation, processGoals, processEffects).
 
-enum GoalState { INACTIVE, ACTIVE, REMOVED }
+# When a goal can be set off, and when it is back, is src/brains/goal_brain.gd's, which the native builds share:
+# info_tfgoal is its body. A goal that is carried (item_tfgoal) and the timer have rules of their own, and
+# use it for their state and team alone.
+const GoalBrain = preload("res://src/brains/goal_brain.gd")
+const GoalState = GoalBrain.GoalState
 
 const GOALSTATE_INACTIVE := GoalState.INACTIVE
 const GOALSTATE_ACTIVE := GoalState.ACTIVE
@@ -46,9 +50,14 @@ const GR_ITEM_GLOWS := 512         # defined in the original but never read ther
 # --- Parsed properties ---
 var goal_no: int = 0
 var group_no: int = 0
-var goal_state: int = GoalState.INACTIVE
+var brain := GoalBrain.new()
+var goal_state: int:
+	get: return brain.state
+	set(value): brain.state = value as GoalState
 var owned_by: int = 0           # owned_by
-var req_team: int = 0        # team_no (required team)
+var req_team: int:           # team_no (required team)
+	get: return brain.team_no
+	set(value): brain.team_no = value
 var goal_activation: int = 0 # g_a
 var goal_effects: int = 0    # g_e
 var goal_results: int = 0    # g_r
@@ -138,6 +147,10 @@ var spk_team: String = ""      # team_speak
 var spk_nonteam: String = ""   # non_team_speak
 var spk_owner: String = ""     # owners_team_speak
 var spk_all: String = ""       # speak
+
+
+func _init() -> void:
+	brain.body = self
 
 
 func _exit_tree() -> void:
@@ -301,9 +314,9 @@ func check_activation(player: Node) -> bool:
 
 func _check_criteria(player: Node) -> bool:
 	# Team check
-	if player and req_team != 0:
+	if player:
 		var player_team: int = _get_team(player)
-		if player_team != req_team:
+		if not brain.is_for(player_team):
 			Log.info("%d: criteria failed: team %d != required %d" % [goal_no, player_team, req_team], "tfgoal")
 			return false
 
@@ -738,7 +751,7 @@ func goal_return(_player: Node) -> void:
 	pass
 
 
-## Shared by info_tfgoal and item_tfgoal. False if blocked by state/cooldown/criteria.
+## item_tfgoal's. False if blocked by state/cooldown/criteria.
 func _try_activate(player: Node) -> bool:
 	var time := Time.get_ticks_msec() / 1000.0
 
@@ -752,12 +765,7 @@ func _try_activate(player: Node) -> bool:
 		Log.info("%d: blocked (pending)" % goal_no, "tfgoal")
 		return false
 
-	if not check_activation(player):
-		if else_goal != 0:
-			var eg := GoalSystem.get_goal(else_goal)
-			if eg:
-				eg.goal_activate(player)
-		Log.info("%d: blocked (criteria failed)" % goal_no, "tfgoal")
+	if not _meets_criteria(player):
 		return false
 
 	goal_state = GoalState.ACTIVE
@@ -849,3 +857,15 @@ func _get_msg(data: Dictionary, keys: Array) -> String:
 		if data.has(key):
 			return str(data[key])
 	return ""
+
+
+## check_activation, with what comes of failing it: the else_goal is set off instead.
+func _meets_criteria(player: Node) -> bool:
+	if check_activation(player):
+		return true
+	if else_goal != 0:
+		var eg := GoalSystem.get_goal(else_goal)
+		if eg:
+			eg.goal_activate(player)
+	Log.info("%d: blocked (criteria failed)" % goal_no, "tfgoal")
+	return false

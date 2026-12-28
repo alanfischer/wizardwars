@@ -14,8 +14,11 @@
 #include <string>
 #include <vector>
 
+#include "door_gen.h"
 #include "duel_bot_gen.h"
 #include "fireball_gen.h"
+#include "goal_gen.h"
+#include "hurt_gen.h"
 #include "staff_gen.h"
 #include "trigger_gen.h"
 
@@ -75,6 +78,29 @@ struct body {
 	void go(int32_t ahead, int32_t side) { note(text("go %d %d", ahead, side)); }
 	void hold(int32_t weapon, bool down) { note(text("hold %d %d", weapon, down)); }
 	int32_t roll(int32_t n) { return whole("roll") % n; }
+	void rise() { note("rise"); }
+	void fall() { note("fall"); }
+	void at_top() { note("at_top"); }
+	void at_bottom() { note("at_bottom"); }
+	void hurt_blocker(real damage) { note(text("hurt_blocker %.3f", damage / 1000.0)); }
+	void reverse_gang() { note("reverse_gang"); }
+	bool allowed() { return on("allowed"); }
+	void give() {
+		note("give");
+		if (on("removes")) // what it does takes it away itself
+			goal->remove();
+	}
+	void set_open(bool on) { note(text("set_open %d", on)); }
+	void set_shown(bool on) { note(text("set_shown %d", on)); }
+	int32_t inside() { return whole("inside"); }
+	bool alive(int32_t) { return on("alive"); }
+	int32_t side(int32_t who) { return whole("side") + who; }
+	bool harm(int32_t who, bool entering) {
+		note(text("harm %d %d", who, entering));
+		return on("harmed");
+	}
+	void fire() { note("fire"); }
+	goal::brain<body> * goal = nullptr;
 };
 
 bool play(const std::string & path, std::string & trace) {
@@ -84,7 +110,11 @@ bool play(const std::string & path, std::string & trace) {
 	fireball::brain<body> ball;
 	staff::brain<body> blow;
 	duel_bot::brain<body> bot;
-	trig.body = ball.body = blow.body = bot.body = &b;
+	door::brain<body> dr;
+	goal::brain<body> gl;
+	hurt::brain<body> vol;
+	trig.body = ball.body = blow.body = bot.body = dr.body = gl.body = vol.body = &b;
+	b.goal = &gl;
 	std::ifstream in(path);
 	while (std::getline(in, line)) {
 		std::istringstream words(line);
@@ -122,6 +152,71 @@ bool play(const std::string & path, std::string & trace) {
 			ball.burst();
 		else if (what == "staff swing")
 			said = text(" -> %d", blow.swing(thousandths(w[1]), thousandths(w[2])));
+		else if (what == "door wait")
+			dr.wait = thousandths(w[1]);
+		else if (what == "door damage")
+			dr.damage = thousandths(w[1]);
+		else if (what == "door team_no")
+			dr.team_no = atoi(w[1].c_str());
+		else if (what == "door named")
+			dr.named = w[1] == "1";
+		else if (what == "door use_only")
+			dr.use_only = w[1] == "1";
+		else if (what == "door no_auto_return")
+			dr.no_auto_return = w[1] == "1";
+		else if (what == "door lets_in")
+			said = text(" -> %d", dr.lets_in(atoi(w[1].c_str())));
+		else if (what == "door work")
+			dr.work();
+		else if (what == "door toggle")
+			dr.toggle(w[1] == "1");
+		else if (what == "door blocked")
+			dr.blocked();
+		else if (what == "door reverse")
+			dr.reverse();
+		else if (what == "door arrive") {
+			if (dr.state == door::State::GOING_UP)
+				dr.hit_top();
+			else if (dr.state == door::State::GOING_DOWN)
+				dr.hit_bottom();
+		} else if (what == "door think")
+			dr.think(thousandths(w[1]));
+		else if (what == "goal wait")
+			gl.wait = thousandths(w[1]);
+		else if (what == "goal delay")
+			gl.delay = thousandths(w[1]);
+		else if (what == "goal rest")
+			gl.rest = thousandths(w[1]);
+		else if (what == "goal team_no")
+			gl.team_no = atoi(w[1].c_str());
+		else if (what == "goal by_touch")
+			gl.by_touch = w[1] == "1";
+		else if (what == "goal is_for")
+			said = text(" -> %d", gl.is_for(atoi(w[1].c_str())));
+		else if (what == "goal touchable")
+			said = text(" -> %d", gl.touchable());
+		else if (what == "goal activate")
+			said = text(" -> %d", gl.activate());
+		else if (what == "goal put_back")
+			gl.put_back();
+		else if (what == "goal remove")
+			gl.remove();
+		else if (what == "goal think")
+			gl.think(thousandths(w[1]));
+		else if (what == "hurt team_no")
+			vol.team_no = atoi(w[1].c_str());
+		else if (what == "hurt delay")
+			vol.delay = thousandths(w[1]);
+		else if (what == "hurt enter")
+			vol.enter(atoi(w[1].c_str()));
+		else if (what == "hurt empty")
+			vol.empty();
+		else if (what == "hurt toggle")
+			vol.toggle();
+		else if (what == "hurt hurts")
+			said = text(" -> %d", vol.hurts(atoi(w[1].c_str())));
+		else if (what == "hurt think")
+			vol.think(thousandths(w[1]));
 		else {
 			fprintf(stderr, "brain_trace: can't read: %s\n", line.c_str());
 			return false;
@@ -132,6 +227,12 @@ bool play(const std::string & path, std::string & trace) {
 			state = text("flying %d age %.3f", ball.flying, ball.age / 1000.0);
 		else if (kind == "staff")
 			state = text("%.3f %.3f %.3f", blow.COOLDOWN / 1000.0, blow.DAMAGE / 1000.0, blow.REACH / 1000.0);
+		else if (kind == "door")
+			state = text("state %d waiting %d flip %d touch %d", static_cast<int>(dr.state), dr.waiting, dr.pending_flip, dr.opens_on_touch());
+		else if (kind == "goal")
+			state = text("state %d pending %d resetting %d", static_cast<int>(gl.state), gl.pending, gl.resetting);
+		else if (kind == "hurt")
+			state = text("on %d occupied %d fired %d left %.3f", vol.on, vol.occupied, vol.fired, vol.left / 1000.0);
 		else
 			state = text("side %d step %.3f seen %.3f lost %.3f near %.3f", bot.side, bot.step_left / 1000.0, bot.seen_for / 1000.0, bot.lost_for / 1000.0,
 			    bot.near_for / 1000.0);

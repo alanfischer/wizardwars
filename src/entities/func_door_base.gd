@@ -9,8 +9,13 @@ extends EntityBase
 #   +-- CollisionShape3D(s)
 #   +-- BlockedDetector (Area3D)
 #   +-- TouchArea (Area3D) <- legacy activation helper; should become separate entity
+#
+# When a door opens, waits, shuts and turns back is src/brains/door_brain.gd's, which the native builds share. This
+# is its body: it finds who is at the door and moves the brush. Plats, buttons and trains have rules of
+# their own, and use the brain for their state alone or for part of it.
 
-enum State { AT_BOTTOM, GOING_UP, AT_TOP, GOING_DOWN }
+const DoorBrain = preload("res://src/brains/door_brain.gd")
+const State = DoorBrain.State
 
 const SF_START_OPEN := 1
 const SF_NO_AUTO_RETURN := 32
@@ -22,12 +27,25 @@ const PUSH_GRACE_FRAMES := 3
 const BLOCK_SLOP_MARGINS := 2.0  # resting depth allowed, in the blocker's own safe_margins
 const BLOCK_DEPTH_GROWTH := 0.002  # per-frame deepening that reads as the mover gaining
 
-var state := State.AT_BOTTOM
-var wait_time: float
-var damage: float
-var spawn_flags: int
+var brain := DoorBrain.new()
+var state: State:
+	get: return brain.state
+	set(value): brain.state = value
+var wait_time: float:
+	get: return brain.wait
+	set(value): brain.wait = value
+var damage: float:
+	get: return brain.damage
+	set(value): brain.damage = value
+var spawn_flags: int:
+	set(value):
+		spawn_flags = value
+		brain.use_only = (value & SF_USE_ONLY) != 0
+		brain.no_auto_return = (value & SF_NO_AUTO_RETURN) != 0
 var target_key: String
-var req_team: int
+var req_team: int:
+	get: return brain.team_no
+	set(value): brain.team_no = value
 var _has_targetname: bool
 
 var move_speed: float
@@ -48,9 +66,15 @@ var _push_frames := 0
 var _block_depth := 0.0  # how deep _block_id was inside us last frame
 var _block_id := 0
 var _blocked_hold := false  # stopped on a blocker, still owes the move it was told to make
-var _pending_flip := false  # a toggle that landed mid-move; applied once the door settles
 var _move_sound: AudioStream
 var _stop_sound: AudioStream
+var _opener: Node3D  # who the brain is being told of
+var _in_the_way: Node3D  # who is in the way, while it is told
+
+
+func _init() -> void:
+	brain.body = self
+
 
 
 # --- Common setup helpers (called from subclass _ready) ---
@@ -65,6 +89,7 @@ func _parse_common_properties(p_ent: Dictionary) -> void:
 	# EntityBase._ready already registers the targetname; re-registering would give
 	# TriggerSystem.fire() two entries and call trigger() twice.
 	_has_targetname = not (ent.get("targetname", "") as String).is_empty()
+	brain.named = _has_targetname
 
 	var movesnd := parse_int(ent, "movesnd", 0)
 	var stopsnd := parse_int(ent, "stopsnd", 0)
@@ -189,16 +214,16 @@ func _on_touch_body_entered(body: Node3D) -> void:
 
 # --- Activation ---
 
-## `team_no` on a door says whose base it guards. The rule for who gets through lives in
-## Teams, because the trigger that fires a door asks the same question of the same body.
+## `team_no` on a door says whose base it guards. Whose side a body counts as at a gate is Teams', because the
+## trigger that fires a door asks the same question of the same body.
 func _check_team(activator: Node) -> bool:
-	return Teams.may_pass_team_gate(activator, req_team)
+	return brain.lets_in(Teams.side_at_gate(activator))
 
 
 ## CBaseDoor::ObjectCaps — only a "use only" door answers +use; the rest open
 ## on touch or on being triggered.
 func is_player_usable() -> bool:
-	return (spawn_flags & SF_USE_ONLY) != 0
+	return brain.use_only
 
 
 func trigger(_activator: Node, _type: TriggerSystem.Type) -> void:
@@ -206,18 +231,9 @@ func trigger(_activator: Node, _type: TriggerSystem.Type) -> void:
 		return
 	if not _check_team(_activator):
 		return
-	if state == State.AT_BOTTOM:
-		_door_go_up(_activator)
-	elif state == State.AT_TOP and (spawn_flags & SF_NO_AUTO_RETURN):
-		_door_go_down()
-	elif _is_scripted_mover():
-		# Mid-move. CBaseDoor::Use drops this, which is right for a player leaning on +use but
-		# wrong for a mover whose position IS the parity of the toggles it was sent. ww_monoliths'
-		# cap-point covers get one from each of two managers in the same frame when a point is
-		# retaken the instant its lockout expires; swallowing one leaves the cover inverted —
-		# raised over a point that is cappable — for the rest of the map. Remember the flip and
-		# apply it on settle. Two mid-move toggles cancel, exactly as they would have.
-		_pending_flip = not _pending_flip
+	_opener = _activator as Node3D if is_instance_valid(_activator) else null
+	brain.toggle(_is_scripted_mover())
+	_opener = null
 
 
 ## A mover no player can work by hand: its state only ever changes through the trigger chain,
@@ -229,55 +245,74 @@ func _is_scripted_mover() -> bool:
 func _door_activate(activator: Node3D = null) -> void:
 	if _is_network_client():
 		return
-	if state == State.AT_TOP and (spawn_flags & SF_NO_AUTO_RETURN):
-		_door_go_down()
-	elif state == State.AT_BOTTOM:
-		_door_go_up(activator)
+	_opener = activator if is_instance_valid(activator) else null
+	brain.work()
+	_opener = null
 
 
-# --- State machine ---
+# --- The brain's body (door_brain_host.gd) ---
 
-func _door_go_up(_activator: Node3D = null) -> void:
+func rise() -> void:
 	_blocked_hold = false
-	state = State.GOING_UP
 	_play_door_sound(_move_sound)
 	_move_open(_door_hit_top)
 
 
-func _door_hit_top() -> void:
-	state = State.AT_TOP
-	_play_door_sound(_stop_sound)
-	_fire_target()
-
-	if _pending_flip:
-		_pending_flip = false
-		_door_go_down()
-		return
-
-	if wait_time == -1.0:
-		pass  # stay open forever
-	elif wait_time >= 0.0 and not (spawn_flags & SF_NO_AUTO_RETURN):
-		get_tree().create_timer(wait_time).timeout.connect(
-			func():
-				if is_instance_valid(self) and state == State.AT_TOP:
-					_door_go_down(),
-			CONNECT_ONE_SHOT)
-
-
-func _door_go_down() -> void:
+func fall() -> void:
 	_blocked_hold = false
-	state = State.GOING_DOWN
 	_play_door_sound(_move_sound)
 	_move_closed(_door_hit_bottom)
 
 
-func _door_hit_bottom() -> void:
-	state = State.AT_BOTTOM
+func at_top() -> void:
 	_play_door_sound(_stop_sound)
-	# GoldSrc DoorHitBottom fires no target — the state machine handles re-triggering.
-	if _pending_flip:
-		_pending_flip = false
-		_door_go_up()
+	_fire_target()
+
+
+func at_bottom() -> void:
+	_play_door_sound(_stop_sound)
+
+
+func hurt_blocker(amount: float) -> void:
+	if _in_the_way and _in_the_way.has_method("take_damage"):
+		_in_the_way.take_damage(amount)
+
+
+## The SDK walks every entity with the blocked door's targetname and reverses
+## the func_door/func_door_rotating ones — settled or not, which for a door
+## already sitting at the end of its travel is a no-op move.
+func reverse_gang() -> void:
+	var group_name: String = ent.get("targetname", "")
+	if group_name.is_empty():
+		return
+	for node in TriggerSystem.get_nodes(group_name):
+		if node == self or not (node is FuncDoorBase):
+			continue
+		var sibling: FuncDoorBase = node
+		if not (sibling.ent.get("classname", "") in DOOR_CLASSNAMES):
+			continue
+		if sibling.wait_time < 0:
+			continue
+		_blocked_realign(sibling)
+		sibling.brain.reverse()
+
+
+# --- What moves it, for the movers with rules of their own ---
+
+func _door_go_up(_activator: Node3D = null) -> void:
+	brain.open()
+
+
+func _door_hit_top() -> void:
+	brain.hit_top()
+
+
+func _door_go_down() -> void:
+	brain.close()
+
+
+func _door_hit_bottom() -> void:
+	brain.hit_bottom()
 
 
 # --- Virtual methods (override in subclass) ---
@@ -308,46 +343,15 @@ func _get_active_blocker() -> CharacterBody3D:
 	return null
 
 
-## CBaseDoor::Blocked. Hurt the blocker, reverse (a negative wait means the door
-## would never come back, so it stays a crusher instead), then reverse every
-## other door sharing this targetname so a gang stays in phase.
+## Being blocked for a few frames running is what the brain calls blocked.
 func _handle_blocked(blocker: CharacterBody3D) -> void:
 	_push_frames += 1
 	if _push_frames < PUSH_GRACE_FRAMES:
 		return
 	_push_frames = 0
-	if damage > 0.0 and blocker.has_method("take_damage"):
-		blocker.take_damage(damage)
-	if wait_time < 0:
-		return
-	_blocked_reverse()
-	_blocked_reverse_gang()
-
-
-func _blocked_reverse() -> void:
-	if state == State.GOING_DOWN:
-		_door_go_up()
-	else:
-		_door_go_down()
-
-
-## The SDK walks every entity with the blocked door's targetname and reverses
-## the func_door/func_door_rotating ones — settled or not, which for a door
-## already sitting at the end of its travel is a no-op move.
-func _blocked_reverse_gang() -> void:
-	var group_name: String = ent.get("targetname", "")
-	if group_name.is_empty():
-		return
-	for node in TriggerSystem.get_nodes(group_name):
-		if node == self or not (node is FuncDoorBase):
-			continue
-		var sibling: FuncDoorBase = node
-		if not (sibling.ent.get("classname", "") in DOOR_CLASSNAMES):
-			continue
-		if sibling.wait_time < 0:
-			continue
-		_blocked_realign(sibling)
-		sibling._blocked_reverse()
+	_in_the_way = blocker
+	brain.blocked()
+	_in_the_way = null
 
 
 ## The SDK's realign hack ("the most hacked, evil, bastardized thing I've ever
@@ -471,11 +475,16 @@ func _play_door_sound(stream: AudioStream, static_channel := true) -> void:
 		SoundSystem.play_3d(stream.resource_path, global_position)
 
 
+func _physics_process(delta: float) -> void:
+	brain.think(delta)
+	_look_for_blocker()
+
+
 ## CBaseDoor::Blocked fires when the pushed entity couldn't be moved, which netmove already
 ## measures: its pusher ejects a blocker that has anywhere to go, so one that keeps getting
 ## DEEPER has run out of room. Read rather than re-simulated, so it costs no query and holds
 ## for linear, rotating and both-at-once (func_platrot, func_tracktrain) movers alike.
-func _physics_process(_delta: float) -> void:
+func _look_for_blocker() -> void:
 	var blocker := _get_active_blocker()
 	if not blocker:
 		_block_id = 0

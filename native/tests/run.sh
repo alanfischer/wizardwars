@@ -12,7 +12,7 @@ lite="${LITE:-$root/extern/lite-godot}"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
-for b in trigger fireball staff duel_bot; do
+for b in trigger fireball staff duel_bot door goal hurt; do
     python3 "$lite/tools/gdsub.py" "$root/src/brains/${b}_brain.gd" "$root/native/wizardwars/${b}_gen.h" \
         --namespace "$b" --forward --check
 done
@@ -34,4 +34,4 @@ if ! diff -r "$out/cpp" "$out/gd" > "$out/diff"; then
     echo "FAIL: the GDScript and the C++ differ"
     exit 1
 fi
-echo "brains (trigger, fireball, staff, duel_bot): ${FUZZ:-400} random scenarios do the same through GDScript and C++"
+echo "brains (trigger, fireball, staff, duel_bot, door, goal, hurt): ${FUZZ:-400} random scenarios do the same through GDScript and C++"

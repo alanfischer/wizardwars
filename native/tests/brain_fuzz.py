@@ -59,7 +59,41 @@ def duel_bot(rng):
     return lines
 
 
-BRAINS = [trigger, fireball, staff, duel_bot]
+def door(rng):
+    lines = [f"wait {rng.choice(['-1.000', '-6.000', '0.000', '0.400', '1.000'])}", f"damage {rng.choice(['0.000', '0.000', '2.000'])}",
+             f"team_no {rng.choice('012')}", f"named {rng.choice('001')}", f"use_only {rng.choice('001')}",
+             f"no_auto_return {rng.choice('001')}"]
+    for _ in range(rng.randint(30, 150)):
+        lines.append(rng.choices(
+            ["lets_in " + rng.choice(["-1", "0", "1", "2"]), "work", "toggle " + rng.choice("01"), "blocked", "arrive", "reverse",
+             "think " + rng.choice(["0.022", "0.077", "0.297"])], [1, 3, 3, 1, 6, 0.3, 8])[0])
+    return lines
+
+
+def goal(rng):
+    lines = [f"wait {rng.choice(['-1.000', '0.000', '0.400', '1.000'])}", f"delay {rng.choice(['0.000', '0.000', '0.300'])}",
+             f"rest {rng.choice(['0.000', '0.000', '0.700'])}", f"team_no {rng.choice('012')}", f"by_touch {rng.choice('011')}"]
+    for _ in range(rng.randint(30, 150)):
+        lines += senses(rng, ["allowed", "allowed", "removes"], 1)
+        lines.append(rng.choices(
+            ["is_for " + rng.choice("012"), "touchable", "activate", "put_back", "remove", "think " + rng.choice(["0.022", "0.077", "0.297"])],
+            [1, 1, 5, 0.5, 0.3, 8])[0])
+    return lines
+
+
+def hurt(rng):
+    lines = [f"team_no {rng.choice('012')}", f"delay {rng.choice(['0.500', '0.500', '0.100'])}"]
+    for _ in range(rng.randint(30, 150)):
+        if rng.random() < 0.3:
+            lines += [f"sense inside {rng.choice('0123')}", f"sense side {rng.choice(['-1', '0', '1', '2'])}"]
+        lines += senses(rng, ["alive", "alive", "harmed"], 1)
+        lines.append(rng.choices(
+            ["enter " + rng.choice("012"), "empty", "toggle", "hurts " + rng.choice(["-1", "0", "1", "2"]),
+             "think " + rng.choice(["0.022", "0.077", "0.297"])], [2, 1, 0.5, 1, 8])[0])
+    return lines
+
+
+BRAINS = [trigger, fireball, staff, duel_bot, door, goal, hurt]
 
 
 def main():

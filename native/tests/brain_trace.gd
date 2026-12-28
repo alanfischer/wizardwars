@@ -5,7 +5,7 @@ extends SceneTree
 ##
 ##   godot --headless --script brain_trace.gd -- project_dir out_dir scenario.scenario...
 
-const BRAINS := ["trigger", "fireball", "staff", "duel_bot"]
+const BRAINS := ["trigger", "fireball", "staff", "duel_bot", "door", "goal", "hurt"]
 
 
 class FakeBody:
@@ -51,6 +51,30 @@ class FakeBody:
 	func go(ahead: int, side: int) -> void: _note("go %d %d" % [ahead, side])
 	func hold(weapon: int, down: bool) -> void: _note("hold %d %d" % [weapon, int(down)])
 	func roll(n: int) -> int: return int(_num("roll")) % n
+	# The door's.
+	func rise() -> void: _note("rise")
+	func fall() -> void: _note("fall")
+	func at_top() -> void: _note("at_top")
+	func at_bottom() -> void: _note("at_bottom")
+	func hurt_blocker(damage: float) -> void: _note("hurt_blocker %.3f" % damage)
+	func reverse_gang() -> void: _note("reverse_gang")
+	# The goal's.
+	var goal_ref: WeakRef
+	func allowed() -> bool: return _on("allowed")
+	func give() -> void:
+		_note("give")
+		if _on("removes"):  # what it does takes it away itself
+			goal_ref.get_ref().remove()
+	func set_open(on: bool) -> void: _note("set_open %d" % int(on))
+	func set_shown(on: bool) -> void: _note("set_shown %d" % int(on))
+	# The hurt volume's.
+	func inside() -> int: return int(_num("inside"))
+	func alive(_who: int) -> bool: return _on("alive")
+	func side(who: int) -> int: return int(_num("side")) + who
+	func harm(who: int, entering: bool) -> bool:
+		_note("harm %d %d" % [who, int(entering)])
+		return _on("harmed")
+	func fire() -> void: _note("fire")
 
 
 var scripts := {}
@@ -83,6 +107,7 @@ func _play(path: String) -> Variant:
 			kind = w[1]
 			brain = scripts[kind].new()
 			brain.body = body
+			body.goal_ref = weakref(brain)
 			continue
 		if w[0] == "sense":
 			body.sense[w[1]] = float(w[2])
@@ -95,9 +120,35 @@ func _play(path: String) -> Variant:
 			"trigger reset": brain.reset()
 			"trigger clear": brain.clear()
 			"trigger let_go": brain.let_go()
-			"fireball think", "duel_bot think": brain.think(float(w[1]))
+			"fireball think", "duel_bot think", "door think", "goal think", "hurt think": brain.think(float(w[1]))
 			"fireball burst": brain.burst()
 			"staff swing": said = " -> %d" % int(brain.swing(float(w[1]), float(w[2])))
+			"door wait", "goal wait": brain.wait = float(w[1])
+			"door damage": brain.damage = float(w[1])
+			"door team_no", "goal team_no", "hurt team_no": brain.team_no = int(w[1])
+			"door named": brain.named = w[1] == "1"
+			"door use_only": brain.use_only = w[1] == "1"
+			"door no_auto_return": brain.no_auto_return = w[1] == "1"
+			"door lets_in": said = " -> %d" % int(brain.lets_in(int(w[1])))
+			"door work": brain.work()
+			"door toggle": brain.toggle(w[1] == "1")
+			"door blocked": brain.blocked()
+			"door reverse": brain.reverse()
+			"door arrive":
+				if brain.state == brain.State.GOING_UP: brain.hit_top()
+				elif brain.state == brain.State.GOING_DOWN: brain.hit_bottom()
+			"goal delay", "hurt delay": brain.delay = float(w[1])
+			"goal rest": brain.rest = float(w[1])
+			"goal by_touch": brain.by_touch = w[1] == "1"
+			"goal is_for": said = " -> %d" % int(brain.is_for(int(w[1])))
+			"goal touchable": said = " -> %d" % int(brain.touchable())
+			"goal activate": said = " -> %d" % int(brain.activate())
+			"goal put_back": brain.put_back()
+			"goal remove": brain.remove()
+			"hurt enter": brain.enter(int(w[1]))
+			"hurt empty": brain.empty()
+			"hurt toggle": brain.toggle()
+			"hurt hurts": said = " -> %d" % int(brain.hurts(int(w[1])))
 			_:
 				printerr("brain_trace.gd: can't read: ", line)
 				return null
@@ -107,6 +158,9 @@ func _play(path: String) -> Variant:
 					brain.cooldown_ms, int(brain.auto_firing), int(brain.charging)]
 			"fireball": state = "flying %d age %.3f" % [int(brain.flying), brain.age]
 			"staff": state = "%.3f %.3f %.3f" % [brain.COOLDOWN, brain.DAMAGE, brain.REACH]
+			"door": state = "state %d waiting %d flip %d touch %d" % [brain.state, int(brain.waiting), int(brain.pending_flip), int(brain.opens_on_touch())]
+			"goal": state = "state %d pending %d resetting %d" % [brain.state, int(brain.pending), int(brain.resetting)]
+			"hurt": state = "on %d occupied %d fired %d left %.3f" % [int(brain.on), int(brain.occupied), int(brain.fired), brain.left]
 			"duel_bot": state = "side %d step %.3f seen %.3f lost %.3f near %.3f" % [brain.side, brain.step_left, brain.seen_for, brain.lost_for, brain.near_for]
 		trace += "%s%s:%s | %s\n" % [w[0], said, body.did if body.did else " -", state]
 	return trace

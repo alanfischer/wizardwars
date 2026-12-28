@@ -2,6 +2,9 @@ class_name TriggerHurt
 extends EntityBase
 # trigger_hurt — area that damages players while inside.
 # Negative "dmg" heals instead (CTriggerHurt::HurtTouch), capped at max_health.
+# Whom it hurts and when is src/brains/hurt_brain.gd's, which the native builds share; this is its body.
+
+const HurtBrain = preload("res://src/brains/hurt_brain.gd")
 
 const SF_START_OFF := 1
 
@@ -11,29 +14,30 @@ const DMG_FREEZE := 16
 const DMG_SHOCK := 256
 
 var _dmg: float
-var _delay: float  # seconds between damage ticks
 var _dmg_type: int  # GameConsts.DamageType
-var _active := true
+var brain := HurtBrain.new()
+var _active: bool:
+	get: return brain.on
 var _target_key: String
-var _req_team: int  # team_no: only this team is hurt (0 = all)
 var _area: Area3D
-var _timer: float
-var _target_fired := false
+var _inside: Array[Node3D] = []  # whom the brain is being told of, by number
+
+
+func _init() -> void:
+	brain.body = self
 
 
 func _ready() -> void:
 	super()
 	_dmg = parse_float(ent, "dmg", 10.0)
-	_delay = parse_float(ent, "delay", 0.5)
-	if _delay <= 0.0:
-		_delay = 0.5
+	var delay := parse_float(ent, "delay", 0.5)
+	brain.delay = delay if delay > 0.0 else 0.5
 	_dmg_type = _parse_damage_type(parse_int(ent, "damagetype", 0))
 	_target_key = ent.get("target", "")
-	_req_team = parse_int(ent, "team_no", 0)
+	brain.team_no = parse_int(ent, "team_no", 0)
 	var spawnflags := parse_spawnflags(ent)
 
-	if spawnflags & SF_START_OFF:
-		_active = false
+	brain.on = not (spawnflags & SF_START_OFF)
 
 	_area = GoldSrcEntity.use_volume_as_trigger(self, GameConsts.MASK_PLAYER)
 	# Findable by a point query, and pointing back here: what the volume hurts for is on the
@@ -44,40 +48,19 @@ func _ready() -> void:
 	_area.set_meta(&"hurt_volume", self)
 	_area.body_entered.connect(_on_body_entered)
 	_area.body_exited.connect(_on_body_exited)
-	_timer = 0.0
 	# Ticks only while something it can hurt is inside, like the original's HurtTouch.
 	set_physics_process(false)
 
 
 func _physics_process(delta: float) -> void:
-	if not _active or not _area:
-		set_physics_process(false)
-		return
 	# Host-only: damage ticks and trigger firing are authoritative.
 	# Client receives trigger toggle (_active state) via host broadcast.
-	if _is_network_client():
+	if not _area or _is_network_client():
 		set_physics_process(false)
 		return
-	_timer -= delta
-	if _timer > 0.0:
-		return
-	_timer = _delay
-	var hit := false
-	var occupied := false
-	for body in _area.get_overlapping_bodies():
-		if body is CharacterBody3D and body.has_method("take_damage"):
-			occupied = true
-			if not body.is_alive:
-				continue
-			if _req_team != 0 and body.get("team") != null and body.team != _req_team:
-				continue
-			if not _apply(body):
-				continue
-			hit = true
-	if hit and not _target_fired and not _target_key.is_empty():
-		_target_fired = true
-		TriggerSystem.fire(_target_key, self, TriggerSystem.Type.TOGGLE)
-	if not occupied:
+	brain.think(delta)
+	_inside.clear()
+	if not _active or not brain.occupied:
 		set_physics_process(false)
 
 
@@ -86,12 +69,40 @@ func _on_body_entered(body: Node3D) -> void:
 		return
 	if body is CharacterBody3D and body.has_method("take_damage"):
 		set_physics_process(true)
-		if not body.is_alive:
-			return
-		if _req_team != 0 and body.get("team") != null and body.team != _req_team:
-			return
-		_apply(body, true)
-		_timer = _delay  # reset tick timer so we don't double-hit immediately
+		_inside.assign([body])
+		brain.enter(0)
+		_inside.clear()
+
+
+# --- The brain's body (hurt_brain_host.gd) ---
+
+func inside() -> int:
+	_inside.assign(_area.get_overlapping_bodies().filter(
+		func(b: Node3D) -> bool: return b is CharacterBody3D and b.has_method("take_damage")))
+	return _inside.size()
+
+
+func alive(who: int) -> bool:
+	var body := _inside[who]
+	return is_instance_valid(body) and body.get("is_alive")
+
+
+func side(who: int) -> int:
+	return _side_of(_inside[who])
+
+
+func harm(who: int, entering: bool) -> bool:
+	return _apply(_inside[who], entering)
+
+
+func fire() -> void:
+	if not _target_key.is_empty():
+		TriggerSystem.fire(_target_key, self, TriggerSystem.Type.TOGGLE)
+
+
+func _side_of(node: Node3D) -> int:
+	var team = node.get("team")
+	return HurtBrain.NO_SIDE if team == null else int(team)
 
 
 ## Damage (or heal, for negative dmg) one body. Returns false if it was skipped.
@@ -114,20 +125,18 @@ func _apply(body: Node3D, deferred := false) -> bool:
 ## cannot see (a projectile is a bare Node3D). Same damage, type and team rule as a touch; the
 ## caller reports itself on ENTERING, so this hurts once per crossing rather than per tick.
 func hurt(node: Node3D) -> bool:
-	if not _active or _is_network_client():
-		return false
-	if _req_team != 0 and node.get("team") != null and node.team != _req_team:
+	if _is_network_client() or not brain.hurts(_side_of(node)):
 		return false
 	return _apply(node)
 
 
 func _on_body_exited(body: Node3D) -> void:
 	if body is CharacterBody3D and _area.get_overlapping_bodies().is_empty():
-		_target_fired = false
+		brain.empty()
 
 
 func trigger(_activator: Node, _type: TriggerSystem.Type) -> void:
-	_active = not _active
+	brain.toggle()
 	if _active:
 		set_physics_process(true)
 

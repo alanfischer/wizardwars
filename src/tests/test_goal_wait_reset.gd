@@ -23,7 +23,7 @@ func test_negative_wait_never_resets() -> void:
 	var g := _make_goal({"goal_no": "91", "wait": "-1"})
 	g.goal_activate(null)
 	assert_eq(g.goal_state, TFGoalBase.GoalState.ACTIVE, "activation takes")
-	assert_eq(g._inactivate_time, 0.0, "wait -1 leaves the reset timer unarmed")
+	assert_false(g.brain.resetting, "wait -1 leaves the reset timer unarmed")
 	await _tick(3)
 	assert_eq(g.goal_state, TFGoalBase.GoalState.ACTIVE, "and it never resets itself")
 	_cleanup([g])
@@ -47,7 +47,7 @@ func test_positive_wait_still_resets() -> void:
 	# The ordinary case (resupply backpacks, capture zones) keeps its timed reset.
 	var g := _make_goal({"goal_no": "92", "wait": "0"})
 	g.goal_activate(null)
-	assert_gt(g._inactivate_time, 0.0, "a non-negative wait arms the timer")
+	assert_true(g.brain.resetting, "a non-negative wait arms the timer")
 	await _tick(3)
 	assert_eq(g.goal_state, TFGoalBase.GoalState.INACTIVE, "and the goal resets")
 	assert_true(g._game_visible, "and shows itself again")

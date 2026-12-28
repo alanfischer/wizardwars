@@ -1,7 +1,7 @@
-// The duel on the PC, with the autopilot (native/wizardwars/autopilot.h) at the keys and no screen: a
+// The duels on the PC, with the autopilot (native/wizardwars/autopilot.h) at the keys and no screen: a
 // line a second of how it goes, which a GBA's must equal (gba/Makefile's check).
 //
-//   duel MAP.bin HULLS.bin RESOURCES.res
+//   duel RESOURCES.res MAP.bin HULLS.bin ...          (game.h's maps, in order)
 #include <stdio.h>
 #include <string.h>
 #include <vector>
@@ -59,22 +59,34 @@ void show_picture(const resources::image *, int) {}
 } // namespace platform
 
 int main(int argc, char ** argv) {
-	if (argc != 4) {
-		fprintf(stderr, "usage: %s MAP.bin HULLS.bin RESOURCES.res\n", argv[0]);
+	if (argc != 2 + 2 * game::num_maps) {
+		fprintf(stderr, "usage: %s RESOURCES.res (MAP.bin HULLS.bin) x %d\n", argv[0], game::num_maps);
 		return 2;
 	}
-	const std::vector<uint8_t> map = host::read_file(argv[1]), hulls = host::read_file(argv[2]);
-	pack = host::read_file(argv[3]);
-	// The climbs before the game, as on the GBA (check_gba.h).
-	const bool walks = walk::init(map.data(), hulls.data());
-	if (walks)
-		climbs::all(map.data(), [](const char * line) { puts(line); });
-	if (!walks || !game::init({ map.data(), hulls.data() })) {
-		fprintf(stderr, "duel: a map or hull blob was rejected\n");
+	pack = host::read_file(argv[1]);
+	std::vector<uint8_t> blobs[2 * game::num_maps];
+	game::place places[game::num_maps];
+	for (int i = 0; i < game::num_maps; i++) {
+		blobs[2 * i] = host::read_file(argv[2 + 2 * i]);
+		blobs[2 * i + 1] = host::read_file(argv[3 + 2 * i]);
+		places[i] = { game::map_names[i], { blobs[2 * i].data(), blobs[2 * i + 1].data() } };
+	}
+	// The walks before the game, as on the GBA (check_gba.h).
+	if (!climbs::on_each(places, game::num_maps, [](const char * line) { puts(line); }) || !game::init(places, game::num_maps)) {
+		fprintf(stderr, "duel: a map or hull blob was rejected, or has too many brush entities\n");
 		return 1;
 	}
 	loop::drive(drive);
 	while (loop::frame()) {
 	}
-	return 0;
+	int failed = 0;
+	for (int i = 0; i < game::num_maps; i++) {
+		const autopilot::tried & t = autopilot::after_duel[i];
+		if (!t.took || (i == game::chasm && !t.fell)) { // the wasteland's are walls of its bases, not under anything
+			fprintf(stderr, "duel: on %s the pickup was %s, the fall %s\n", game::map_names[i], t.took ? "taken" : "not taken",
+			    !t.dropped ? "not tried" : t.fell ? "deadly" : "not deadly");
+			failed = 1;
+		}
+	}
+	return failed;
 }

@@ -30,7 +30,7 @@ func _ready() -> void:
 	_build_body(aabb)
 	position = _base_position + position1
 
-	if not _has_targetname and not (spawn_flags & SF_USE_ONLY):
+	if brain.opens_on_touch():
 		_setup_touch_area(aabb)
 
 	Log.debug("func_door '%s': dir=%s aabb_size=%s travel=%.3f speed=%.3f wait=%.1f lip=%.3f pos1=%s pos2=%s" % [

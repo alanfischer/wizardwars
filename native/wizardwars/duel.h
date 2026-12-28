@@ -10,10 +10,13 @@
 #include <string.h>
 
 #include "anims.h"
+#include "brushes.h"
 #include "caption.h"
+#include "doors.h"
 #include "draw_list.h"
 #include "duel_bot_gen.h"
 #include "fireball_gen.h"
+#include "goods.h"
 #include "hud.h"
 #include "loop.h"
 #include "mover.h"
@@ -35,7 +38,7 @@ constexpr uint32_t respawn_ms = 5000; // player.gd's RESPAWN_DELAY
 constexpr int32_t eye_height = pmove::eye_above_origin << 16; // over the centre of a wizard's box
 constexpr int32_t unit = 1 << 16; // a map unit
 enum { you = 0, bot = 1, wizards = 2 };
-enum team : uint8_t { blue = 1, red = 2 }; // GameConsts.Team, the map's team_no
+enum team : uint8_t { none = 0, blue = 1, red = 2 }; // GameConsts.Team, the map's team_no
 
 // v thousandths of a metre (of a metre a second) along dir (Q14).
 inline int32_t along(int32_t dir, int32_t v) { return static_cast<int32_t>(int64_t(dir) * v * metre / 1000 >> 14); }
@@ -56,6 +59,8 @@ struct ball : shots::shot {
 constexpr int max_balls = 6; // a caster's 1.7 s apart, and none flies longer than 5 s
 constexpr int32_t contact_radius = metre * 3 / 5; // Projectile.contact_radius
 constexpr uint32_t burst_ms = 500;
+// ww_chasm's walls across its bases, till its script takes them away: three of its walltimer's 15 s, the first at once.
+constexpr uint32_t walls_ms = 30000;
 constexpr uint32_t quiet_for = 8000; // the bot out of the fight this long, ms, is put back in it
 
 struct wizard {
@@ -144,10 +149,14 @@ struct rival : wizard {
 
 class arena {
 public:
-	static constexpr int max_visible = 1 + 5 * max_balls + 1;
+	static constexpr int max_visible = 2 * goods::all::max_pickups + 1 + 5 * max_balls + 1;
 
-	// The duel from its start on the map begun, its sheets loaded: both alive, on their marks.
-	void enter() {
+	// The duel from its start on map, begun, its sheets loaded: both alive, on their marks.
+	void enter(const uint8_t * map) {
+		goods_.find(map);
+		brushes::find(map);
+		doors_.find();
+		luck_ = space::dice {};
 		player_ = wizard {};
 		rival_ = rival {};
 		for (ball & b : balls_)
@@ -187,6 +196,15 @@ public:
 		if (loop::pressed() & (platform::act_item_next | platform::act_item_prev)) // two of them: either way is the other
 			player_.pick(player_.held == duel_bot::STAFF ? duel_bot::FIREBALL : duel_bot::STAFF);
 		player_.trigger_down = !loop::flying() && (loop::held() & platform::act_attack);
+		touch_map([&](visitor(&at)[wizards]) { doors_.tick(static_cast<int32_t>(ms), at); });
+		if (const int sound = doors_.heard(player_.pos))
+			platform::play_voice(sound == 1 ? "door1" : "door2");
+		if (clock_ms_ >= walls_ms && clock_ms_ - ms < walls_ms)
+			for (int i = 0; i < brushes::now.count; i++) {
+				const char * name = brushes::now.list[i].is->get("targetname");
+				if (!strcmp(name, "redwall") || !strcmp(name, "bluewall"))
+					brushes::show(brushes::now.list[i], false);
+			}
 
 		if (!rival_.dead) {
 			rival_.mind.think(static_cast<int32_t>(ms));
@@ -197,6 +215,7 @@ public:
 			}
 			walk_rival();
 		}
+		touch_map([&](visitor(&at)[wizards]) { goods_.tick(static_cast<int32_t>(ms), at); });
 		for (int i = 0; i < wizards; i++) {
 			wizard & w = who(i);
 			w.anim_ms += ms;
@@ -217,6 +236,8 @@ public:
 	wizard & who(int i) { return i == you ? player_ : rival_; }
 	const wizard & who(int i) const { return i == you ? player_ : rival_; }
 	const ball * balls() const { return balls_; }
+	const goods::all & on_map() const { return goods_; }
+	const doors::all & doors() const { return doors_; }
 	uint32_t clock() const { return clock_ms_; }
 
 	// The world as wizard i's traces see it: with everyone but i.
@@ -276,6 +297,19 @@ public:
 
 	// The frame's sprites (app::sprites): the bot, then the fireballs, then your hand.
 	int visible(const int32_t eye[3], int32_t a, sprites::item * out) const {
+		// The pickups the map has only a model for: a light where each is and a glow round it, in the colour of the
+		// team it is for.
+		int n = 0;
+		for (int i = 0; i < goods_.count(); i++) {
+			const goods::pickup & p = goods_.at(i);
+			if (!p.there() || p.brush)
+				continue;
+			int32_t at[3];
+			p.middle(at);
+			const uint16_t colour = p.mind.team_no == blue ? 0x32BF : p.mind.team_no == red ? 0xF9A6 : 0x3E79;
+			out[n++] = sprites::spot_item(at, metre * 2 / 5, colour, true, 130);
+			out[n++] = sprites::spot_item(at, metre / 8, p.mind.team_no == blue ? 0xBE1F : p.mind.team_no == red ? 0xFDF7 : 0xCFFF);
+		}
 		sprites::draw_list<wizards> list(eye);
 		if (sheet_ >= 0) {
 			int32_t feet[3];
@@ -283,7 +317,7 @@ public:
 			feet[1] -= mover::body_feet;
 			list.add(sheet_, sprites::column_of(sheet_, rival_.anim, rival_.anim_ms, rival_.anim >= anims::staff), rival_.yaw8 >> 8, feet);
 		}
-		int n = list.onto(out);
+		n += list.onto(out + n);
 		for (const ball & b : balls_) {
 			int32_t at[3];
 			if (b.flying) { // animglow01's light, and the trail behind it
@@ -342,6 +376,12 @@ public:
 				mix(w.pos[k]);
 			mix(w.yaw8), mix(w.pitch8), mix(w.health), mix(w.mana), mix(w.dead_ms), mix(w.kills), mix(w.held), mix(w.trig.cooldown_ms);
 		}
+		for (int i = 0; i < goods_.count(); i++)
+			if (!goods_.at(i).there())
+				mix(i), mix(goods_.at(i).mind.reset_left);
+		for (int i = 0; i < doors_.count(); i++)
+			if (doors_.opened(i))
+				mix(i), mix(doors_.opened(i));
 		for (const ball & b : balls_)
 			if (b.flying || b.burst)
 				mix(b.pos[0]), mix(b.pos[1]), mix(b.pos[2]), mix(b.age_ms);
@@ -354,6 +394,27 @@ private:
 	wizard player_;
 	rival rival_;
 	ball balls_[max_balls];
+	goods::all goods_;
+	doors::all doors_;
+
+	// What the map does to the wizards where they stand: tick(visitors) is its things' tick.
+	template <class Tick> void touch_map(Tick tick) {
+		visitor at[wizards];
+		for (int i = 0; i < wizards; i++) {
+			const wizard & w = who(i);
+			at[i] = { w.pos, static_cast<uint8_t>(w.dead || (i == you && loop::flying()) ? none : w.side) };
+		}
+		tick(at);
+		for (int i = 0; i < wizards; i++) {
+			wizard & w = who(i);
+			w.health = w.health + at[i].heal > full ? full : w.health + at[i].heal;
+			w.mana = w.mana + at[i].mana > full ? full : w.mana + at[i].mana;
+			if (at[i].took)
+				platform::play_voice("pickup");
+			if (at[i].hurt)
+				hurt(w, at[i].hurt, w);
+		}
+	}
 
 	void add_rival() {
 		const pmove::player at = rival_.body.mover;
