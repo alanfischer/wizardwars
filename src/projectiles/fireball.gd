@@ -1,21 +1,26 @@
 class_name Fireball
 extends Projectile
 
-const FIREBALL_DAMAGE := 40.0
-const FIREBALL_RADIUS := 4.0    # 128 * 0.025 scale
-const HEAT_RADIUS := 2.0  # metres round a blast it melts the snow and thaws the ice
-const FIREBALL_KNOCKBACK := 12.0  # 480 GS u/s at the blast centre — enough to rocket jump
-const FIREBALL_SPEED := 18.00
-const FIREBALL_LIFETIME := 5.0
+## Its rules (flight, burst, numbers), which the native builds share; this is its body.
+const FireballBrain = preload("res://src/brains/fireball_brain.gd")
 
+const FIREBALL_RADIUS := FireballBrain.RADIUS
+const FIREBALL_KNOCKBACK := FireballBrain.KNOCKBACK
+const FIREBALL_SPEED := FireballBrain.SPEED
+const HEAT_RADIUS := 2.0  # metres round a blast it melts the snow and thaws the ice
+
+var _brain := FireballBrain.new()
+## What this tick's flight met: a world hit's result, or {} for a body or nothing.
+var _met := false
+var _world_hit := {}
 var _ambience: AudioStreamPlayer3D
 var _exploded := false
 
 
 func setup(data: Dictionary, is_host := true) -> void:
 	speed = FIREBALL_SPEED
-	lifetime = FIREBALL_LIFETIME
 	super(data, is_host)
+	_brain.body = self
 
 
 func _ready() -> void:
@@ -32,12 +37,12 @@ func _ready() -> void:
 	# replication handled by the dynamic-entity spawner; destroy is a plain queue_free (entity_id stays -1)
 
 
-func _on_expired() -> void:
-	_explode()
-
-
-func _on_world_hit(result: Dictionary) -> void:
-	_explode()
+func _host_physics(delta: float) -> void:
+	_brain.think(delta)
+	if _world_hit.is_empty():
+		return
+	var result := _world_hit
+	_world_hit = {}
 	var collider = result.collider
 	if collider is StaticBody3D:
 		if Game.decal_system:
@@ -45,8 +50,38 @@ func _on_world_hit(result: Dictionary) -> void:
 			Game.decal_system.place_rpc.rpc(decal_name, result.position, result.normal, 0.25, collider.get_path())
 
 
+func _on_world_hit(result: Dictionary) -> void:
+	_met = true
+	_world_hit = result
+
+
 func _on_actor_hit(_victim) -> void:
-	_explode()
+	_met = true
+
+
+# --- The brain's body (fireball_brain_host.gd) ---
+
+func fly(dt: float) -> bool:
+	_met = false
+	_sweep_and_advance(dt)
+	return _met
+
+
+func show_burst() -> void:
+	_spawn_explosion(global_position)
+
+
+func push_out(strength: float, radius: float) -> void:
+	Combat.apply_aoe_knockback(get_world_3d().direct_space_state, global_position, strength, radius, owner_node)
+
+
+func hurt_near(damage: float, radius: float) -> void:
+	Combat.apply_aoe_damage(get_world_3d().direct_space_state, global_position, damage, radius, {},
+			GameConsts.DamageType.FIRE, owner_node)
+
+
+func gone() -> void:
+	_die()
 
 
 func _exit_tree() -> void:
@@ -57,21 +92,7 @@ func _exit_tree() -> void:
 
 
 func _explode() -> void:
-	var explode_pos := global_position
-
-	_spawn_explosion(explode_pos)
-
-	var space := get_world_3d().direct_space_state
-	# The caster is pushed too, so a fireball at your own feet launches you. Before the damage,
-	# or the push skips whoever the blast kills and their body never feels it.
-	Combat.apply_aoe_knockback(space, explode_pos, FIREBALL_KNOCKBACK, FIREBALL_RADIUS, owner_node)
-	Combat.apply_aoe_damage(
-		space,
-		explode_pos, FIREBALL_DAMAGE, FIREBALL_RADIUS, {},
-		GameConsts.DamageType.FIRE, owner_node
-	)
-
-	_die()
+	_brain.burst()
 
 
 func _spawn_explosion(pos: Vector3) -> void:
