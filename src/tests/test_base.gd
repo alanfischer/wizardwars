@@ -87,6 +87,27 @@ func _keep(node: Node) -> Node:
 	return node
 
 
+## A brush entity that moves, a small tetrahedron, for the scene-run suites.
+## Untyped on purpose: an AnimatableBody3D only becomes a mover once the script is attached.
+func _mover(script, keys := {}):
+	var body = AnimatableBody3D.new()
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(PackedVector3Array([
+		Vector3.ZERO, Vector3(2, 2, 2), Vector3(2, 0, 0),
+		Vector3.ZERO, Vector3(0, 2, 2), Vector3(0, 0, 2),
+	]))
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	body.add_child(col)
+	var e := {"angles": "0 0 0", "speed": "500"}
+	e.merge(keys, true)
+	body.set_meta("entity", e)
+	body.set_script(script)
+	_root().add_child(body)
+	_spawned.append(body)
+	return body
+
+
 ## Freed immediately, not queued: a test that traces the physics space must not find the
 ## previous test's bodies still standing in it, and teardown never yields a frame.
 func _despawn_all() -> void:

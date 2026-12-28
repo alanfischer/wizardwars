@@ -14,24 +14,26 @@ constexpr uint16_t quit = 0x8000;
 uint32_t clock = 0, tick_no = 0, frame_no = 0;
 uint32_t frame_began;
 uint32_t tick_began;
+int goals_left_out;
+int chains_left_out;
 int left_out; // brush entities, or parts of them, there was no room for
-// What each map's frames cost, but for the menu's and the one that sets the duel up.
-struct tally {
+// What the frames of the leg's own map cost, but for the menu's and the one that sets the duel up.
+struct {
 	uint32_t frame_most, frames;
 	uint32_t slowest, slowest_sprites, over_100ms;
 	uint64_t frame_total, sprite_total, tick_total;
 	uint32_t tick_most;
-} tallies[game::num_maps];
+} cost;
 
-bool timed() { return !game::choosing() && game::arena().clock(); }
+bool timed() { return !game::choosing() && game::chosen() == autopilot::leg && game::arena().clock(); }
+void keep_most(int & most, int now) { most = now > most ? now : most; }
 
 void tick_over() {
 	const uint32_t took = gba::cycles() - tick_began;
 	if (!timed())
 		return;
-	tally & t = tallies[game::chosen()];
-	t.tick_total += took;
-	t.tick_most = took > t.tick_most ? took : t.tick_most;
+	cost.tick_total += took;
+	cost.tick_most = took > cost.tick_most ? took : cost.tick_most;
 }
 
 void log_number(const char * what, uint32_t n) {
@@ -52,8 +54,10 @@ uint32_t drive() {
 }
 
 void walk_hashes() {
-	if (!climbs::on_each(game_gba::places, game::num_maps, [](const char * line) { gba::log(line); })) {
-		gba::log("WALK_HASH hull blob rejected, or too many brush entities");
+	gba::paint_stack();
+	autopilot::leg = ~*reinterpret_cast<volatile uint16_t *>(0x04000130) & 0x3FF; // the keys held as it starts (mgba_run's --keys)
+	if (autopilot::leg >= game::num_maps || !climbs::on(game_gba::places[autopilot::leg], [](const char * line) { gba::log(line); })) {
+		gba::log("WALK_HASH no such map, hull blob rejected, or too many brush entities");
 		return;
 	}
 	loop::drive(drive);
@@ -62,20 +66,21 @@ void walk_hashes() {
 
 // What the frames cost on the machine: the CPU from one frame shown to the next ready.
 void log_sprite_time() {
-	for (int i = 0; i < game::num_maps; i++) {
-		const tally & t = tallies[i];
-		gba::log(game::map_names[i]);
-		log_number("FRAME us, on average: ", platform::ticks_to_us(static_cast<uint32_t>(t.frame_total / t.frames)));
-		log_number("FRAME us, at most: ", platform::ticks_to_us(t.frame_most));
-		log_number("  of which sprites, on average: ", platform::ticks_to_us(static_cast<uint32_t>(t.sprite_total / t.frames)));
-		log_number("  and the world's ticks: ", platform::ticks_to_us(static_cast<uint32_t>(t.tick_total / t.frames)));
-		log_number("  at most in one tick: ", platform::ticks_to_us(t.tick_most));
-		log_number("  the slowest was frame ", t.slowest);
-		log_number("  and its sprites took ", platform::ticks_to_us(t.slowest_sprites));
-		log_number("  frames over 100 ms: ", t.over_100ms);
-		log_number("  of ", t.frames);
-	}
+	gba::log(game::map_names[autopilot::leg]);
+	log_number("FRAME us, on average: ", platform::ticks_to_us(static_cast<uint32_t>(cost.frame_total / cost.frames)));
+	log_number("FRAME us, at most: ", platform::ticks_to_us(cost.frame_most));
+	log_number("  of which sprites, on average: ", platform::ticks_to_us(static_cast<uint32_t>(cost.sprite_total / cost.frames)));
+	log_number("  and the world's ticks: ", platform::ticks_to_us(static_cast<uint32_t>(cost.tick_total / cost.frames)));
+	log_number("  at most in one tick: ", platform::ticks_to_us(cost.tick_most));
+	log_number("  the slowest was frame ", cost.slowest);
+	log_number("  and its sprites took ", platform::ticks_to_us(cost.slowest_sprites));
+	log_number("  frames over 100 ms: ", cost.over_100ms);
+	log_number("  of ", cost.frames);
 	log_number("BRUSHES left out: ", static_cast<uint32_t>(left_out));
+	log_number("GOALS left out: ", static_cast<uint32_t>(goals_left_out));
+	log_number("CHAINS left out: ", static_cast<uint32_t>(chains_left_out));
+	log_number("STACK used: ", gba::stack_used());
+	log_number("STACK free: ", gba::stack_size() - gba::stack_used());
 	log_number("EWRAM free: ", platform::free_ram());
 }
 
@@ -83,27 +88,28 @@ void log_sprite_time() {
 
 namespace platform {
 
-uint16_t keys() { return check::tick_no >= autopilot::ticks ? check::quit : 0; }
+uint16_t keys() { return check::tick_no >= autopilot::ticks() ? check::quit : 0; }
 uint32_t ticks() { return check::clock; }
 
 void present() {
 	using namespace check;
 	if (frame_no && timed()) {
-		tally & t = tallies[game::chosen()];
 		const uint32_t took = gba::cycles() - frame_began;
-		t.frame_total += took;
-		t.frames++;
-		if (took > t.frame_most) {
-			t.frame_most = took;
-			t.slowest = frame_no;
-			t.slowest_sprites = gba_sprites::mask_cycles + gba_sprites::draw_cycles;
+		cost.frame_total += took;
+		cost.frames++;
+		if (took > cost.frame_most) {
+			cost.frame_most = took;
+			cost.slowest = frame_no;
+			cost.slowest_sprites = gba_sprites::mask_cycles + gba_sprites::draw_cycles;
 		}
-		t.over_100ms += took > (1u << 24) / 10;
-		t.sprite_total += gba_sprites::mask_cycles + gba_sprites::draw_cycles;
+		cost.over_100ms += took > (1u << 24) / 10;
+		cost.sprite_total += gba_sprites::mask_cycles + gba_sprites::draw_cycles;
 	}
 	gba_sprites::mask_cycles = gba_sprites::draw_cycles = 0;
 	flip();
-	left_out = brushes::now.left_out > left_out ? brushes::now.left_out : left_out;
+	keep_most(goals_left_out, game::arena().goals().left_out());
+	keep_most(chains_left_out, game::arena().chains().left_out());
+	keep_most(left_out, brushes::now.left_out);
 	if (frame_no % 30 == 20) {
 		log_number("SHOT duel", 10000 + frame_no);
 		for (int i = 0; i < 2; i++) // shown for two whole frames more, so that mgba_run saves this one

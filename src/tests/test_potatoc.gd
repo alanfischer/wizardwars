@@ -35,11 +35,9 @@ func _setup_test(_test_name: String) -> void:
 
 # Function handler that mimics potatoc_entity dispatch: records every call and,
 # for GivePoints(amount), awards points to _score_peer (folds into frags).
-func _handler(app, local_vars) -> int:
-	var a1: String = _interp.get_string_arg(app.app1, local_vars)
-	var a2: String = _interp.get_string_arg(app.app2, local_vars)
-	_fired.append({"name": app.str_val, "a1": a1, "a2": a2})
-	if app.str_val == "GivePoints":
+func _handler(func_name: String, a1: String, a2: String) -> int:
+	_fired.append({"name": func_name, "a1": a1, "a2": a2})
+	if func_name == "GivePoints":
 		GoalSystem.add_player_points(_score_peer, int(a1))
 	return 0
 

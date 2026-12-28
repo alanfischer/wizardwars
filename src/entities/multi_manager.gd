@@ -1,5 +1,5 @@
 class_name MultiManager
-extends EntityBase
+extends "res://src/entities/relay_base.gd"
 # multi_manager — point entity that fires a sequence of targets at timed delays.
 # Entity keys that aren't standard properties become target_name → delay_time pairs.
 # When triggered, fires each target after its specified delay.
@@ -16,11 +16,11 @@ const RESERVED_KEYS := [
 static var extra_reserved_keys: PackedStringArray = []
 
 var _targets: Array[Dictionary] = []  # [{name: String, time: float, type: TriggerSystem.Type}], sorted by time
-var _running := false
 
 
 func _ready() -> void:
 	super()
+	brain.threaded = (parse_spawnflags(ent) & SF_THREAD) != 0
 
 	# Parse target+time pairs from unrecognized keys
 	for key in ent.keys():
@@ -47,39 +47,15 @@ func _ready() -> void:
 	)
 
 
-func trigger(activator: Node, _type: TriggerSystem.Type) -> void:
-	# Host-only: each downstream target is broadcast individually by the host
-	# via TriggerSystem, so clients don't need to create local timers.
-	if _is_network_client():
-		return
-	# CMultiManager::ManagerUse clears its Use until the last target has fired, so a manager
-	# without the thread flag ignores triggers while its sequence is still running.
-	if _running:
-		return
-	var thread := (parse_spawnflags(ent) & SF_THREAD) != 0
-	_running = not thread
-	for i in _targets.size():
-		var entry := _targets[i]
-		var target_name: String = entry["name"]
-		var delay: float = entry["time"]
-		var fire_type: TriggerSystem.Type = entry.get("type", TriggerSystem.Type.TOGGLE)
-		var last := i == _targets.size() - 1
-		if delay <= 0:
-			TriggerSystem.fire(target_name, activator, fire_type)
-		else:
-			# Local copies needed: GDScript lambdas capture by reference,
-			# so without these the loop var would be shared across all closures.
-			var t := target_name
-			var a := activator
-			var ft := fire_type
-			get_tree().create_timer(delay).timeout.connect(
-				func():
-					if not is_instance_valid(self): return
-					var act = a if is_instance_valid(a) else null
-					TriggerSystem.fire(t, act, ft)
-					if last and not thread:
-						_running = false,
-				CONNECT_ONE_SHOT
-			)
-	if _targets.is_empty() or _targets[-1]["time"] <= 0:
-		_running = false
+# --- The brain's body (relay_brain_host.gd) ---
+
+func outputs() -> int:
+	return _targets.size()
+
+
+func delay_of(output: int) -> float:
+	return _targets[output]["time"]
+
+
+func fire(output: int) -> void:
+	TriggerSystem.fire(_targets[output]["name"], _activator, _targets[output]["type"])

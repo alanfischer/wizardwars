@@ -2,21 +2,18 @@ class_name ItemTFGoal
 extends TFGoalBase
 # TFC-style carriable goal item (key/flag), ported from TFItemGoalComponent.cpp.
 # Host-authoritative: state changes happen on the host and are broadcast to clients.
+# Who can take it, and how it goes home, is src/brains/item_brain.gd's, which the native builds share: this
+# is its body.
+
+const ItemBrain = preload("res://src/brains/item_brain.gd")
 
 var _carrier: Node = null  # player carrying this item (host only)
 var _carrier_peer_id: int = 0  # peer ID of carrier (both host and client)
-var _moved := false
+var _returned_by: Node = null  # what sent it home, if a goal did
 var _spawn_position: Vector3
 var _spawn_rotation_y: float
 var _spawn_parent: Node
 
-var _drop_return_time: float = 0.0
-var _return_time: float = 0.0
-var _return_silent: bool = false  # _return_time was scheduled by a capture removal — no "returned" message
-var _no_touch_time: float = 0.0
-var _inactivate_time: float = 0.0  # brush entity: auto-inactivate timer
-
-var _area: Area3D
 var _touch := TouchBehavior.new()
 var _trail_particles: CPUParticles3D
 var _has_model := false
@@ -30,7 +27,10 @@ const TOUCH_GUARD_DIST := 2.0   # max distance for body_entered to count as vali
 const TRAIL_DISTANCE := 1.5     # how far behind the carrier the item drags
 const TRAIL_HEIGHT := 0.1       # slight lift off the ground
 const TRAIL_LERP := 15.0        # how tightly the item follows (higher = tighter)
-const NO_TOUCH_DELAY := 1.5     # seconds after drop before item can be picked up again
+
+
+func _new_brain() -> RefCounted:
+	return ItemBrain.new()
 
 
 func _ready() -> void:
@@ -45,6 +45,13 @@ func _ready() -> void:
 	_spawn_parent = get_parent()
 
 	_is_brush = is_brush_entity()
+	brain.fixed = _is_brush
+	brain.by_touch = (goal_activation & GA_PLAYER_TOUCH) != 0 if _is_brush else _is_touch_grabbable()
+	brain.pause = parse_float(ent, "pausetime", 0.0)
+	brain.home_when_dropped = (goal_activation & GA_RETURN_ON_DEATH_DROP) != 0
+	brain.remove_after_pause = (goal_activation & GA_REMOVE_AFTER_PAUSE) != 0
+	brain.home_after_pause = (goal_activation & GA_RETURN_AFTER_PAUSE_REMOVE) != 0
+	brain.home_when_removed = (goal_activation & GA_RETURN_IF_REMOVE_BY_GOAL) != 0
 
 	if _is_brush:
 		_area = GoldSrcEntity.use_volume_as_trigger(self, GameConsts.MASK_PLAYER)
@@ -142,36 +149,7 @@ func _physics_process(delta: float) -> void:
 	if _is_network_client():
 		return
 
-	var time := Time.get_ticks_msec() / 1000.0
-
-	# Only if still ACTIVE — a goal its own ops removed stays REMOVED until something restores it.
-	if _is_brush and _inactivate_time != 0.0 and time >= _inactivate_time:
-		_inactivate_time = 0.0
-		if goal_state == GoalState.ACTIVE:
-			goal_inactivate(null)
-
-	if _activate_pending_time != 0.0 and time >= _activate_pending_time:
-		_activate_pending_time = 0.0
-		if not is_instance_valid(_activator):
-			_activator = null
-		if _activator:
-			process_goals(_activator)
-		else:
-			Log.warn("[item_tfgoal %d] Pending activation skipped: activator no longer valid" % goal_no)
-
-	if _return_time != 0.0 and time >= _return_time:
-		goal_return(null, _return_silent)
-		_return_time = 0.0
-		_return_silent = false
-
-	if _drop_return_time != 0.0 and time >= _drop_return_time:
-		if goal_activation & GA_REMOVE_AFTER_PAUSE:
-			goal_remove(null)
-			if goal_activation & GA_RETURN_AFTER_PAUSE_REMOVE:
-				goal_return(null)
-		else:
-			goal_return(null)
-		_drop_return_time = 0.0
+	brain.think(delta)
 
 
 ## A team-owned goal granting no item (owned_by set, item_to_give == 0) is a base
@@ -187,18 +165,9 @@ func _on_body_entered(body: Node3D) -> void:
 		return
 	if _is_network_client():
 		return
-	var time := Time.get_ticks_msec() / 1000.0
-
-	if goal_state != GoalState.INACTIVE:
+	if not brain.touchable():
 		return
-	if _no_touch_time != 0.0 and time <= _no_touch_time:
-		return
-	if _is_brush:
-		if not (goal_activation & GA_PLAYER_TOUCH):
-			return
-	else:
-		if not _is_touch_grabbable():
-			return
+	if not _is_brush:
 		# Guard against a stale body_entered before physics sync
 		var dist := global_position.distance_to(body.global_position)
 		if dist > TOUCH_GUARD_DIST:
@@ -209,119 +178,79 @@ func _on_body_entered(body: Node3D) -> void:
 # --- State transitions (override tf_goal_base) ---
 
 func goal_activate(player: Node) -> void:
-	if not _try_activate(player):
+	var before := _taker
+	_taker = player
+	if not brain.activate():
+		_taker = before  # one it is waiting for, say
 		return
-
-	if delay_time != 0.0:
-		_activate_pending_time = Time.get_ticks_msec() / 1000.0 + delay_time
-	else:
-		if _is_brush and stay_active > 0.0:
-			_inactivate_time = Time.get_ticks_msec() / 1000.0 + stay_active
-		process_goals(_activator)
-		if _is_brush:
-			_area.set_deferred("monitoring", false)
-
 	Log.debug("[item_tfgoal %d] activated by %s" % [goal_no, str(player.name) if player else "null"])
 
 
 func goal_inactivate(_player: Node) -> void:
-	goal_state = GoalState.INACTIVE
-	set_entity_visible(true)
-	if _carrier:
-		_detach()
-	if _is_brush and _area:
-		_area.set_deferred("monitoring", true)
+	brain.put_back()
 
 
+## By what player did, a capture: the return shows no "returned" message. By null, it does.
 func goal_remove(player: Node) -> void:
-	if _carrier:
-		_detach()
-	goal_state = GoalState.REMOVED
-	set_entity_visible(false)
-	_area.set_deferred("monitoring", false)
-	_broadcast(_ACTION_REMOVE)
-
-	if goal_activation & GA_RETURN_IF_REMOVE_BY_GOAL:
-		# A player-driven removal is a capture, so the return shows no "returned" message.
-		# A null-player removal (dropped-flag pause timeout) shows it.
-		_return_silent = player != null
-		_return_time = Time.get_ticks_msec() / 1000.0
+	brain.remove(player != null)
 
 
 func goal_restore(_player: Node) -> void:
-	if _carrier:
-		goal_drop(null)
-	_carrier = null
-	_carrier_peer_id = 0
-	goal_state = GoalState.INACTIVE
-	set_entity_visible(true)
-	_area.set_deferred("monitoring", true)
+	brain.restore()
 	_broadcast(_ACTION_RESTORE)
 
 
-func goal_return(_player: Node, silent := false) -> void:
-	if _carrier:
-		_detach()
-	# Only a timer-driven return (_player == null, not silent) of a configured flag
-	# (noise3/noise4) shows the map's per-team message.
-	# Incidental goalitems (e.g. the ww_hunt notepad) return silently, matching TFC.
-	var flag_return := not silent and _player == null and has_return_message()
-	_place_item()
-	if flag_return and not _is_network_client():
-		show_return_messages()
-
-	if goal_on_return != 0:
-		var g := GoalSystem.get_goal(goal_on_return)
-		if g:
-			if g.goal_state == GoalState.REMOVED:
-				g.goal_restore(_player)
-			g.goal_activate(_player)
-
-	Log.debug("[item_tfgoal %d] returned to spawn" % goal_no)
+func goal_return(player: Node) -> void:
+	_returned_by = player
+	brain.go_home(player != null)
+	_returned_by = null
 
 
-# A carried item trails behind its carrier, so the touch overlap that calls this via
-# process_goals never really ends while they hold it — without the _carrier guard below,
-# _attach/_broadcast would fire every tick of the entire carry instead of once on pickup.
-func goal_grab(player: Node) -> void:
-	if not player or not player is CharacterBody3D:
-		return
-	if player == _carrier:
-		return
-	Log.info("[item_tfgoal %d] goal_grab: player=%s is_cb3d=%s" % [
-		goal_no, str(player.name), str(player is CharacterBody3D)])
-	if goal_state != GoalState.ACTIVE:
-		goal_state = GoalState.ACTIVE
-	_attach(player)
-	_return_time = 0.0
-	_drop_return_time = 0.0
-	set_entity_visible(true)
+func goal_drop(_player: Node) -> void:
+	brain.drop()
 
 
-func goal_drop(player: Node) -> void:
+# --- The brain's body (item_brain_host.gd), and tf_goal_base.gd's ---
+
+func there() -> bool:
+	return is_instance_valid(_taker) and (_is_brush or _taker is CharacterBody3D)
+
+
+func attach() -> void:
+	Log.info("[item_tfgoal %d] taken by %s" % [goal_no, str(_taker.name)])
+	_attach(_taker)
+
+
+func detach() -> void:
+	_detach()
+
+
+func lay() -> void:
 	var drop_pos := global_position
-	var exclude_body: Node = player if player else _carrier  # resolve before _detach clears _carrier
+	var exclude_body := _carrier  # resolve before _detach clears it
 	_detach()
 	var drop_y := SpatialQuery.ground_y_below(self, drop_pos, exclude_body)
 	global_position = drop_pos if drop_y == INF else Vector3(drop_pos.x, drop_y, drop_pos.z)
-
-	var time := Time.get_ticks_msec() / 1000.0
-	goal_state = GoalState.INACTIVE
-	_drop_return_time = time + pause_time
-	_no_touch_time = time + NO_TOUCH_DELAY
-
-	if goal_activation & GA_RETURN_ON_DEATH_DROP:
-		_drop_return_time = time
-
 	_broadcast(_ACTION_DROP, 0, global_position)
-	Log.info("[item_tfgoal %d] dropped at %s (no_touch until %.1f)" % [goal_no, str(global_position), _no_touch_time])
+	Log.info("[item_tfgoal %d] dropped at %s" % [goal_no, str(global_position)])
 
 
-func process_goals(player: Node) -> void:
-	super.process_goals(player)
-	if not _is_brush:
-		goal_grab(player)
+func gone() -> void:
+	_broadcast(_ACTION_REMOVE)
 
+
+func place_home() -> void:
+	_place_item()
+
+
+## Only a configured flag (noise3/noise4) shows the map's per-team message. Incidental goalitems (e.g. the
+## ww_hunt notepad) return silently, matching TFC.
+func came_home(quiet: bool) -> void:
+	if not quiet and has_return_message() and not _is_network_client():
+		show_return_messages()
+	_by = _returned_by
+	rules.home_again()
+	Log.debug("[item_tfgoal %d] returned to spawn" % goal_no)
 
 
 # --- Public queries ---
@@ -331,7 +260,7 @@ func get_carrier() -> Node:
 
 
 func is_moved() -> bool:
-	return _moved
+	return brain.moved
 
 
 # --- TriggerSystem interface ---
@@ -369,7 +298,6 @@ func _get_peer_id(player: Node) -> int:
 func _attach(player: Node) -> void:
 	_carrier = player
 	_carrier_peer_id = _get_peer_id(player)
-	_moved = true
 	# Item stays under _spawn_parent, not reparented to player; _update_trail() follows it each frame.
 	if get_parent() != _spawn_parent:
 		var wpos := global_position
@@ -381,7 +309,6 @@ func _attach(player: Node) -> void:
 		_trail_dir = player.global_basis.z  # start behind facing direction
 		var behind: Vector3 = player.global_position + _trail_dir * TRAIL_DISTANCE
 		global_position = Vector3(behind.x, player.global_position.y + TRAIL_HEIGHT, behind.z)
-	_area.set_deferred("monitoring", false)
 
 	if player.has_method("_add_carried_item"):
 		player._add_carried_item(self)
@@ -395,7 +322,6 @@ func _detach() -> void:
 	var player := _carrier
 	_carrier = null
 	_carrier_peer_id = 0
-	_area.set_deferred("monitoring", true)
 
 	if player.has_method("_remove_carried_item"):
 		player._remove_carried_item(self)
@@ -431,21 +357,14 @@ func _deferred_activate(body: Node) -> void:
 
 
 func _place_item() -> void:
-	_moved = false
 	_carrier = null
 	_carrier_peer_id = 0
-	goal_state = GoalState.INACTIVE
 	if get_parent() != _spawn_parent:
 		if get_parent():
 			get_parent().remove_child(self)
 		_spawn_parent.add_child(self)
 	position = _spawn_position
 	rotation.y = _spawn_rotation_y
-	set_entity_visible(true)
-	_area.set_deferred("monitoring", true)
-	_drop_return_time = 0.0
-	_return_time = 0.0
-	_no_touch_time = 0.0
 	_broadcast(_ACTION_RETURN)
 
 
@@ -537,11 +456,11 @@ func _ensure_world_parent() -> void:
 
 func _get_sync_state() -> Dictionary:
 	var state := {}
-	if goal_state != GoalState.INACTIVE or _moved:
+	if goal_state != GoalState.INACTIVE or brain.moved:
 		state["goal_state"] = goal_state
 	if _carrier_peer_id != 0:
 		state["carrier_peer"] = _carrier_peer_id
-	if _moved and _carrier_peer_id == 0:
+	if brain.moved and _carrier_peer_id == 0:
 		state["drop_pos"] = global_position
 	if _game_visible != _initial_visible:
 		state["visible"] = _game_visible

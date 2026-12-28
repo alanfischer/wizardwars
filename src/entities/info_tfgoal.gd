@@ -4,8 +4,6 @@ extends TFGoalBase
 # Ported from tf_info_goal.cpp (TFInfoGoal).
 # Can be a brush volume (invisible trigger) or a point entity with mdl (visible, touchable).
 
-var _candidate: Node  # who the brain is asked to let set it off
-var _area: Area3D
 ## CTFCGoal::PlaceGoal only sets a touch on a goal with a model (brush or mdl). ww_2fort's
 ## "your grail has returned" goals have neither: they fire from the flag's return, and are
 ## not meant to be walked into.
@@ -50,9 +48,6 @@ func _ready() -> void:
 	_area.body_entered.connect(_on_body_entered)
 
 	brain.by_touch = _touchable and (goal_activation & GA_PLAYER_TOUCH) != 0
-	brain.delay = delay_time
-	brain.wait = stay_active
-	brain.rest = active_time
 
 	# Apply initial state — match C++ EF_NODRAW behavior
 	if goal_state == GoalState.REMOVED:
@@ -88,8 +83,10 @@ func _on_body_entered(body: Node3D) -> void:
 # --- State transitions ---
 
 func goal_activate(player: Node) -> void:
-	_candidate = player
+	var before := _taker if is_instance_valid(_taker) else null
+	_taker = player
 	if not brain.activate():
+		_taker = before  # one it is waiting to do what it is for by, say
 		Log.info("%d: not activated (state=%d)" % [goal_no, goal_state], "tfgoal")
 		return
 	_sync_notify()
@@ -109,29 +106,6 @@ func goal_remove(_player: Node) -> void:
 func goal_restore(_player: Node) -> void:
 	brain.put_back()
 	_sync_notify()
-
-
-# --- The brain's body (goal_brain_host.gd) ---
-
-func allowed() -> bool:
-	if not _meets_criteria(_candidate):
-		return false
-	_activator = _candidate
-	return true
-
-
-func give() -> void:
-	if not is_instance_valid(_activator):
-		_activator = null
-	process_goals(_activator)
-
-
-func set_open(on: bool) -> void:
-	_area.set_deferred("monitoring", on)
-
-
-func set_shown(on: bool) -> void:
-	set_entity_visible(on)
 
 
 # --- TriggerSystem interface ---

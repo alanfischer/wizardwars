@@ -42,10 +42,6 @@ void play() {
 	duel_now.enter(places[now].level.map);
 }
 
-void centred(renderer::pixel * fb, int y, const char * line) {
-	hud::text(fb, (hud::columns - static_cast<int>(strlen(line)) * 4) / 2, y, line);
-}
-
 } // namespace
 
 namespace game {
@@ -104,10 +100,10 @@ void screen_frame(uint32_t) {
 	renderer::render(fb);
 	platform::frame_drawn();
 	const int rows = renderer::view_rows();
-	centred(fb, 8, "WIZARD WARS");
-	centred(fb, rows / 2 - 5, places[now].name);
-	centred(fb, rows - 28, "LEFT RIGHT  ANOTHER MAP");
-	centred(fb, rows - 14, "A PLAY  SELECT START BACK");
+	hud::centred(fb, 8, "WIZARD WARS");
+	hud::centred(fb, rows / 2 - 5, places[now].name);
+	hud::centred(fb, rows - 28, "LEFT RIGHT  ANOTHER MAP");
+	hud::centred(fb, rows - 14, "A PLAY  SELECT START BACK");
 	platform::present();
 }
 

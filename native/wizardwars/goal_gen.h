@@ -22,14 +22,14 @@ template <typename Host> struct GoalBrain : Host {
 	using Host::Host;
 
 	GoalState state = GoalState::INACTIVE;
-	int32_t team_no = 0; // whom it is for; 0, anyone
+	bool pending = false; // set off, and hasn't done it yet
+	bool resetting = false;
 	bool by_touch = true; // walking into it sets it off
+	int32_t team_no = 0; // whom it is for; 0, anyone
 	real delay = Host::lit(0.0); // from being set off to doing what it is for
 	real wait = Host::lit(0.0); // till it is back; below 0, never
 	real rest = Host::lit(0.0); // from being set off to when it can be again
-	bool pending = false; // set off, and hasn't done it yet
 	real delay_left = Host::lit(0.0);
-	bool resetting = false;
 	real reset_left = Host::lit(0.0);
 	real rest_left = Host::lit(0.0);
 

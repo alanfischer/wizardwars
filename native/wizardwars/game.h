@@ -13,9 +13,16 @@ struct place {
 	loop::level level;
 };
 
-// The builds' maps, in the menu's order (gba/Makefile's MAPS_IN).
-enum { wasteland, chasm, num_maps };
-inline constexpr const char * map_names[num_maps] = { "WASTELAND", "CHASM" };
+// The builds' maps, in the menu's order.
+enum {
+#define MAP(name, title, file) name,
+#include "maps.h"
+	num_maps
+};
+inline constexpr const char * map_names[num_maps] = {
+#define MAP(name, title, file) title,
+#include "maps.h"
+};
 
 // The menu, over the first of the count maps, kept, not copied. False if its blob is rejected.
 bool init(const place * maps, int count);

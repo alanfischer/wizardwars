@@ -16,11 +16,11 @@ LITE      ?= ../extern/lite-godot
 HOP_GODOT ?= ../extern/hop-godot-native
 PMOVE     ?= ../extern/pmove-godot
 GAME      := ../native/wizardwars
-# The maps, in the order of game.h's map_names; src/gamedata.S names each one's files.
-MAPS_IN   := ww_wstland4 ww_chasm
+# The maps' files, from the game's list of them.
+MAPS_IN   := $(shell sed -n 's/^MAP(.*, \(.*\))$$/\1/p' $(GAME)/maps.h)
 MAPS       = $(MAPS_IN:%=$(B)/map_%.bin)
 HULLS      = $(MAPS_IN:%=$(B)/hulls_%.bin)
-# Neither map's textures, 164 and 180 KB, would fit in EWRAM.
+# No map's textures, 160 KB and more, would fit in EWRAM.
 TEX_RAM   := 0
 include $(LITE)/gba/gba.mk
 
@@ -30,10 +30,12 @@ CONVERT_ww_chasm := --style 42=f
 # The sprite sheets (../native/tools/render_sprites.gd), and their animations in anims.h's order.
 ANIMS     := idle,run,staff,cast,die
 SPRITES   := $(GAME)/sprites
-SHEETS    := red heldstaff heldfire
-# The sounds, by the names duel.h plays them by.
+SHEETS    := red grail heldstaff heldfire
+# The sounds, by the names duel.h plays them by; those the maps' chains play, by their files'.
+HG        := 1 2 3 4 5
 SOUNDS    := fireball_cast=spells/fireball_cast explode=ambience/explode3 staff_hit=spells/staff_hitbod1 staff_miss=spells/staff_miss1 pickup=items/smallmedkit2 \
-             door1=doors/doormove1 door2=doors/doormove2
+             door1=doors/doormove1 door2=doors/doormove2 \
+             $(foreach s,vox/doop $(HG:%=hgrunt/c2a2_hg_chat%a),$(notdir $(s))=$(s))
 SOUND_N   := $(foreach s,$(SOUNDS),$(word 1,$(subst =, ,$(s))))
 
 all: $(B)/wizardwars.gba
@@ -54,8 +56,8 @@ $(foreach s,$(SOUNDS),$(eval $(call sound_rule,$(s))))
 $(B)/resources.res: $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s).bin) $(foreach s,$(SOUND_N),$(B)/snd_$(s).bin)
 	$(PYTHON) $(NT)/resources.py $(foreach s,$(SHEETS),$(s)=$(B)/sheet_$(s).bin) $(foreach s,$(SOUND_N),$(s)=$(B)/snd_$(s).bin) -o $@
 
-$(B)/gamedata.o: src/gamedata.S $(MAPS) $(HULLS) $(B)/resources.res
-	$(CC) $(ARCH) -Wa,-I$(B) -c $< -o $@
+$(B)/gamedata.o: src/gamedata.S $(GAME)/maps.h $(MAPS) $(HULLS) $(B)/resources.res
+	$(CC) $(ARCH) -I$(GAME) -Wa,-I$(B) -c $< -o $@
 
 $(eval $(call gba_rom,wizardwars,WIZARDWARS,,WWAR))
 $(eval $(call gba_rom,check,WIZWARSCHK,-DGBA_CHECK))
@@ -66,8 +68,18 @@ $(B)/duel: ../native/tests/duel.cpp $(GAME)/game.cpp $(NE)/loop.cpp $(NE)/walk.c
 	$(HOSTCXX) -O2 -g -std=c++20 -Wall -Wextra -Wno-unused-parameter $(AXES) -I$(GAME) -I$(NE) -I$(B) -I$(HOP)/include \
 		-I$(HOP_GODOT)/src -I$(PMOVE)/src $(filter %.cpp,$^) -o $@
 MAP_FILES := $(foreach m,$(MAPS_IN),$(B)/map_$(m).bin $(B)/hulls_$(m).bin)
-play: $(B)/duel $(MAP_FILES) $(B)/resources.res
-	$(B)/duel $(B)/resources.res $(MAP_FILES) > $(B)/duel.txt
+# A leg of the check for each map, by its place in MAPS_IN: they are apart, so make -j runs them at once.
+LEGS      := $(shell seq 0 $$(($(words $(MAPS_IN)) - 1)))
+$(LEGS:%=$(B)/duel_%.txt): $(B)/duel_%.txt: $(B)/duel $(MAP_FILES) $(B)/resources.res
+	$(B)/duel $* $(B)/resources.res $(MAP_FILES) > $@.part
+	mv $@.part $@
+$(LEGS:%=$(B)/check_%.txt): $(B)/check_%.txt: $(B)/check.gba $(B)/mgba_run
+	mkdir -p $(B)/check/$*
+	$(B)/mgba_run --keys $* $(B)/check.gba $(B)/check/$* > $@.part
+	@grep -q '^CHECK DONE$$' $@.part || { echo "LEG $* DID NOT GET TO ITS END"; exit 1; }
+	mv $@.part $@
+play: $(LEGS:%=$(B)/duel_%.txt)
+	cat $^ > $(B)/duel.txt
 
 # The maps' brush entities, drawn in the right order (brush_rays.cpp).
 $(B)/brush_rays: $(NP)/brush_rays.cpp $(NE)/render.cpp $(NE)/ground.cpp $(NE)/hud.cpp $(NE)/*.h $(B)/tables.h
@@ -77,9 +89,8 @@ $(B)/%.rays: $(B)/brush_rays $(B)/map_%.bin
 	$^ > $@ || { cat $@; rm $@; exit 1; }
 	@cat $@
 
-check: $(B)/check.gba $(B)/mgba_run play rays
-	rm -rf $(B)/check && mkdir -p $(B)/check
-	$(B)/mgba_run $(B)/check.gba $(B)/check > $(B)/check.txt
+check: $(LEGS:%=$(B)/check_%.txt) play rays
+	cat $(LEGS:%=$(B)/check_%.txt) > $(B)/check.txt
 	@diff <(grep '^WALK_HASH' $(B)/check.txt) <(grep '^WALK_HASH' $(B)/duel.txt) > /dev/null && \
 		echo "the walk's hashes: the GBA and the PC agree" || { echo "WALK_HASH DIFFERS"; exit 1; }
 	@diff <(grep '^CLIMB' $(B)/check.txt) <(grep '^CLIMB' $(B)/duel.txt) && grep -q '^CLIMB' $(B)/duel.txt && \
@@ -89,9 +100,11 @@ check: $(B)/check.gba $(B)/mgba_run play rays
 		echo "the doors: they open to their team alone, turn back from whoever is in the way, and shut, on the GBA as on the PC" || { echo "THE DOORS DIFFER"; exit 1; }
 	@diff <(grep '^DUEL' $(B)/check.txt) <(grep '^DUEL' $(B)/duel.txt) && [ -s $(B)/duel.txt ] && \
 		echo "the duels: the GBA and the PC play the same ones" || { echo "THE DUELS DIFFER"; exit 1; }
-	@grep -q '^BRUSHES left out: 0$$' $(B)/check.txt || { echo "BRUSH ENTITIES WERE LEFT OUT"; exit 1; }
-	@grep '^FRAME\|^EWRAM\|^[A-Z]*$$' $(B)/check.txt
-	$(PYTHON) $(NT)/contact_sheet.py $(B)/check.png 8 $(B)/check/duel*.ppm
+	@for w in BRUSHES GOALS CHAINS; do \
+		[ $$(grep -c "^$$w left out: 0$$" $(B)/check.txt) = $(words $(LEGS)) ] || { echo "SOME OF THE MAPS' $$w WERE LEFT OUT"; exit 1; }; done
+	@awk '/^STACK free/ { n++; if ($$3 < 400) low = 1 } END { exit low || n != $(words $(LEGS)) }' $(B)/check.txt || { echo "THE STACK IS ALL BUT FULL"; exit 1; }
+	@grep '^FRAME\|^EWRAM\|^[0-9A-Z]\+$$' $(B)/check.txt
+	$(PYTHON) $(NT)/contact_sheet.py $(B)/check.png 8 $$(find $(LEGS:%=$(B)/check/%) -name 'duel*.ppm' -newer $(B)/check.gba | sort)
 
 # What the native ladders say round each of ww_wstland4's, for the game's test_ladder_points.gd.
 $(B)/ladder_points: ../native/tests/ladder_points.cpp $(NE)/walk.cpp $(NE)/*.h $(GAME)/player_config.h $(B)/tables.h

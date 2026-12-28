@@ -6,16 +6,16 @@ extends "goal_brain_host.gd"
 enum GoalState { INACTIVE, ACTIVE, REMOVED }  # INACTIVE is there to be taken
 
 var state := GoalState.INACTIVE
+var pending := false  # set off, and hasn't done it yet
+var resetting := false
 # The map's keys.
-var team_no := 0  # whom it is for; 0, anyone
 var by_touch := true  # walking into it sets it off
+var team_no := 0  # whom it is for; 0, anyone
 var delay := 0.0  # from being set off to doing what it is for
 var wait := 0.0  # till it is back; below 0, never
 var rest := 0.0  # from being set off to when it can be again
 
-var pending := false  # set off, and hasn't done it yet
 var delay_left := 0.0
-var resetting := false
 var reset_left := 0.0
 var rest_left := 0.0
 

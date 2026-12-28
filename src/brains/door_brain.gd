@@ -1,5 +1,5 @@
 extends "door_brain_host.gd"
-## A door: when it opens, how long it waits, when it shuts, and what it does when someone is in its way.
+## A door, or a button: when it opens, how long it waits, when it shuts, and what it does when someone is in its way.
 ## One copy for every build: Godot runs this (src/entities/func_door_base.gd), and the native builds its
 ## C++ (native/wizardwars/door_gen.h, made by extern/lite-godot/tools/gdsub.py). Metres and seconds.
 
@@ -15,6 +15,7 @@ var team_no := 0  # whom it opens to; 0, anyone
 var named := false  # it has a targetname: something else opens it
 var use_only := false
 var no_auto_return := false
+var always_returns := false  # a button: it comes back out after its wait, whatever no_auto_return says
 
 var waiting := false
 var wait_left := 0.0
@@ -83,7 +84,7 @@ func hit_top() -> void:
 	if pending_flip:
 		pending_flip = false
 		close()
-	elif wait >= 0.0 and not no_auto_return:
+	elif wait >= 0.0 and (always_returns or not no_auto_return):
 		waiting = true
 		wait_left = wait
 

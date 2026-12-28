@@ -1,8 +1,9 @@
-// The duels on the PC, with the autopilot (native/wizardwars/autopilot.h) at the keys and no screen: a
+// A duel on the PC, with the autopilot (native/wizardwars/autopilot.h) at the keys and no screen: a
 // line a second of how it goes, which a GBA's must equal (gba/Makefile's check).
 //
-//   duel RESOURCES.res MAP.bin HULLS.bin ...          (game.h's maps, in order)
+//   duel LEG RESOURCES.res MAP.bin HULLS.bin ...      (which of game.h's maps, and those in order)
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <vector>
 
@@ -39,7 +40,7 @@ void show_view(int) {}
 void sprites_ahead(const sprites::item *, int) {}
 void frame_drawn() {}
 void present() { clock_us += 33333; }
-uint32_t actions() { return tick_no >= autopilot::ticks ? act_quit : 0; }
+uint32_t actions() { return tick_no >= autopilot::ticks() ? act_quit : 0; }
 const char * help(int, bool) { return nullptr; }
 uint32_t ticks() { return clock_us; }
 uint32_t ticks_to_us(uint32_t t) { return t; }
@@ -59,34 +60,55 @@ void show_picture(const resources::image *, int) {}
 } // namespace platform
 
 int main(int argc, char ** argv) {
-	if (argc != 2 + 2 * game::num_maps) {
-		fprintf(stderr, "usage: %s RESOURCES.res (MAP.bin HULLS.bin) x %d\n", argv[0], game::num_maps);
+	if (argc != 3 + 2 * game::num_maps || (autopilot::leg = atoi(argv[1])) < 0 || autopilot::leg >= game::num_maps) {
+		fprintf(stderr, "usage: %s LEG RESOURCES.res (MAP.bin HULLS.bin) x %d\n", argv[0], game::num_maps);
 		return 2;
 	}
-	pack = host::read_file(argv[1]);
+	pack = host::read_file(argv[2]);
 	std::vector<uint8_t> blobs[2 * game::num_maps];
 	game::place places[game::num_maps];
 	for (int i = 0; i < game::num_maps; i++) {
-		blobs[2 * i] = host::read_file(argv[2 + 2 * i]);
-		blobs[2 * i + 1] = host::read_file(argv[3 + 2 * i]);
+		blobs[2 * i] = host::read_file(argv[3 + 2 * i]);
+		blobs[2 * i + 1] = host::read_file(argv[4 + 2 * i]);
 		places[i] = { game::map_names[i], { blobs[2 * i].data(), blobs[2 * i + 1].data() } };
 	}
 	// The walks before the game, as on the GBA (check_gba.h).
-	if (!climbs::on_each(places, game::num_maps, [](const char * line) { puts(line); }) || !game::init(places, game::num_maps)) {
+	if (!climbs::on(places[autopilot::leg], [](const char * line) { puts(line); }) || !game::init(places, game::num_maps)) {
 		fprintf(stderr, "duel: a map or hull blob was rejected, or has too many brush entities\n");
 		return 1;
 	}
 	loop::drive(drive);
 	while (loop::frame()) {
 	}
-	int failed = 0;
-	for (int i = 0; i < game::num_maps; i++) {
-		const autopilot::tried & t = autopilot::after_duel[i];
-		if (!t.took || (i == game::chasm && !t.fell)) { // the wasteland's are walls of its bases, not under anything
-			fprintf(stderr, "duel: on %s the pickup was %s, the fall %s\n", game::map_names[i], t.took ? "taken" : "not taken",
-			    !t.dropped ? "not tried" : t.fell ? "deadly" : "not deadly");
-			failed = 1;
-		}
+	int failed = tick_no < autopilot::ticks() || game::chosen() != (autopilot::leg + 1) % game::num_maps;
+	const autopilot::tried & t = autopilot::after_duel[autopilot::leg];
+	fprintf(stderr, "duel: %s:", game::map_names[autopilot::leg]);
+	switch (autopilot::leg) {
+	case game::wasteland:
+		fprintf(stderr, " its button set off %u,", t.chained);
+		failed |= t.chained != 5; // its five lines of talk
+		break;
+	case game::chasm:
+		fprintf(stderr, " its walls went at tick %u, its first point was %s, its guard's comet %s, the pit %s,", t.walls_gone, t.taken ? "taken" : "not taken",
+		    t.burnt ? "killed" : "missed", t.sent_back ? "sent you back" : "kept you");
+		// Half a second, then two of the walltimer's 15 s: the map's own script says so.
+		failed |= t.walls_gone < 600 || t.walls_gone > 620 || !t.taken || !t.burnt || !t.sent_back;
+		break;
+	case game::two_fort:
+		fprintf(stderr, " its lift took you up %d units,", t.ridden);
+		failed |= t.ridden < autopilot::a_climb;
+		break;
+	case game::checkmate:
+		fprintf(stderr, " a chess piece took you %d units, and pushed you %d,", t.ridden, t.shoved);
+		failed |= t.ridden < autopilot::a_ride || t.shoved < autopilot::a_shove;
+		break;
 	}
+	// Checkmate has no pickups; the wasteland's falls are walls of its bases, not under anything.
+	fprintf(stderr, " the pickup was %s, the fall %s, the flag got to step %d of %d\n", t.took ? "taken" : "not taken",
+	    !t.dropped ? "not tried" : t.fell ? "deadly" : "not deadly", t.flag, autopilot::scored);
+	failed |= !t.took && autopilot::leg != game::checkmate;
+	failed |= autopilot::leg == game::chasm ? !t.fell : t.flag != autopilot::scored;
+	if (failed)
+		fprintf(stderr, "duel: %s DID NOT GO AS IT SHOULD\n", game::map_names[autopilot::leg]);
 	return failed;
 }

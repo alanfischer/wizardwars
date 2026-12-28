@@ -75,9 +75,8 @@ func _read_potatoc_scripts() -> Dictionary:
 ## Stands in for PotatoCEntity's dispatch: records spawn-group calls, answers the
 ## golem-position queries from _golem, and lets everything else (TurnOn/Trigger/...)
 ## no-op — this is about spawn groups, not doors and gibs.
-func _handler(app, local_vars) -> int:
-	var a1: String = _interp.get_string_arg(app.app1, local_vars)
-	match app.str_val:
+func _handler(func_name: String, a1: String, _a2: String) -> int:
+	match func_name:
 		"RemSG":
 			_sg.append("Rem %s" % a1)
 		"ResSG":

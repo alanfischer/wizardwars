@@ -12,32 +12,18 @@ func _teardown_test() -> void:
 	TriggerSystem.reset()
 
 
-## Untyped on purpose: an AnimatableBody3D only becomes a mover once the script is attached.
 func _door(keys := {}):
-	var body = AnimatableBody3D.new()
-	var shape := ConcavePolygonShape3D.new()
-	shape.set_faces(PackedVector3Array([
-		Vector3.ZERO, Vector3(2, 2, 2), Vector3(2, 0, 0),
-		Vector3.ZERO, Vector3(0, 2, 2), Vector3(0, 0, 2),
-	]))
-	var col := CollisionShape3D.new()
-	col.shape = shape
-	body.add_child(col)
-	var e := {"classname": "func_door", "angles": "0 0 0", "speed": "800", "wait": "0.5"}
+	var e := {"classname": "func_door", "speed": "800", "wait": "0.5"}
 	e.merge(keys, true)
-	body.set_meta("entity", e)
-	body.set_script(FuncDoor)
-	_root().add_child(body)
-	_spawned.append(body)
-	return body
+	return _mover(FuncDoor, e)
 
 
 class Sided extends Node3D:
 	var team := 0
 
 
-func test_a_door_and_a_trigger_ask_the_same_of_a_team() -> void:
-	# A trigger asks Teams, a door its brain: a base's two ways in must not disagree about who may pass.
+func test_a_gate_is_for_its_team_and_for_what_has_none() -> void:
+	# Teams says whose side a body is on at a gate, a brain whether that side may pass.
 	var brain := DoorBrain.new()
 	var who := Sided.new()
 	var marked := Sided.new()
@@ -48,10 +34,9 @@ func test_a_door_and_a_trigger_ask_the_same_of_a_team() -> void:
 		for team in 6:
 			who.team = team
 			marked.team = team
-			for node: Node in [who, marked, nobody, null]:
-				assert_eq(brain.lets_in(Teams.side_at_gate(node)), Teams.may_pass_team_gate(node, req),
-					"team %d at a gate for %d" % [team, req])
-			assert_eq(brain.lets_in(team), req == 0 or team == req, "and it is the plain rule")
+			assert_eq(brain.lets_in(Teams.side_at_gate(who)), req == 0 or team == req, "team %d at a gate for %d" % [team, req])
+			for node: Node in [marked, nobody, null]:
+				assert_true(brain.lets_in(Teams.side_at_gate(node)), "no gate stops what has no side, for %d" % req)
 	who.free()
 	marked.free()
 	nobody.free()

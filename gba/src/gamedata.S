@@ -8,8 +8,6 @@
 \name:
     .incbin "\file"
     .endm
-    blob wasteland_map, map_ww_wstland4.bin
-    blob wasteland_hulls, hulls_ww_wstland4.bin
-    blob chasm_map, map_ww_chasm.bin
-    blob chasm_hulls, hulls_ww_chasm.bin
+#define MAP(name, title, file) blob name##_map, map_##file.bin; blob name##_hulls, hulls_##file.bin
+#include "maps.h"
     blob resource_pack, resources.res

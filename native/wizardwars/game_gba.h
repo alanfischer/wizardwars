@@ -3,19 +3,20 @@
 #pragma once
 #include "game.h"
 
-extern "C" const uint8_t wasteland_map[], wasteland_hulls[], chasm_map[], chasm_hulls[]; // little-endian
+#define MAP(name, title, file) extern "C" const uint8_t name##_map[], name##_hulls[]; // little-endian
+#include "maps.h"
 
 namespace game_gba {
 
 inline constexpr game::place places[game::num_maps] = {
-	{ game::map_names[game::wasteland], { wasteland_map, wasteland_hulls } },
-	{ game::map_names[game::chasm], { chasm_map, chasm_hulls } },
+#define MAP(name, title, file) { title, { name##_map, name##_hulls } },
+#include "maps.h"
 };
 inline bool start() { return game::init(places, game::num_maps); }
 inline bool frame() { return loop::frame(); }
 
 inline const char * const walking_help[] = { "PAD MOVE  SELECT UP DOWN LOOK", "L R STRAFE  A JUMP  B CAST",
-	                                         "SELECT LEFT RIGHT SPELL", nullptr };
+	                                         "SELECT LEFT RIGHT SPELL", "SELECT B USE" };
 inline const char * const flying_help[] = { "PAD MOVE  SELECT UP DOWN LOOK", "L R STRAFE  A UP  B DOWN",
 	                                        "START WALK  SELECT L R VIEW", nullptr };
 

@@ -1,6 +1,6 @@
 extends RefCounted
 ## What a goal (goal_brain.gd) asks of its body and has it do: TFGoalBase in Godot, a pickup in the native
-## builds (native/wizardwars/goods.h).
+## builds (native/wizardwars/goals.h).
 
 var body
 

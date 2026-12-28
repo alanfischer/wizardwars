@@ -1,9 +1,9 @@
 extends SceneTree
 ## The native builds' sprite sheets, rendered from the game's own models: the Fire Wizard of each
-## team, staff in hand, from 8 sides, and the player's own hand with the staff and with the fireball.
-## Run from the project's folder, with a display:
+## team, staff in hand, and the grail they carry off, from 8 sides, and the player's own hand with the staff and
+## with the fireball. Run from the project's folder, with a display; names after -- are the sheets to do, else all:
 ##
-##     godot --rendering-driver opengl3 --path . -s "$PWD/native/tools/render_sprites.gd"
+##     godot --rendering-driver opengl3 --path . -s "$PWD/native/tools/render_sprites.gd" -- grail
 ##
 ## It writes native/wizardwars/sprites/<name>.png and a .json beside it, as
 ## extern/lite-godot/tools/sprites.py describes them: a row for each eighth of a turn round the
@@ -34,6 +34,8 @@ const BODY := [
 const SHEETS := [
 	{"name": "blue", "team": 1, "anims": BODY},
 	{"name": "red", "team": 2, "anims": BODY},
+	# prop: a model that stands on its origin, alone; cell and span its own.
+	{"name": "grail", "prop": "res://models/flag.mdl", "cell": 48, "span": 1.3, "anims": [["idle", "on_ground", 1, 1000, false]]},
 	{"name": "heldstaff", "held": true, "anims": [["idle", "staffidle", 1, 1000, false], ["staff", "staffmiss1", 5, 0, true]]},
 	{"name": "heldfire", "held": true, "anims": [["idle", "fireballidle", 1, 1000, false], ["cast", "fireballshoot", 6, 0, true]]},
 ]
@@ -46,6 +48,7 @@ func _initialize() -> void:
 	viewport = SubViewport.new()
 	viewport.transparent_bg = true
 	viewport.own_world_3d = true
+	viewport.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF  # the camera is where it is put, at once
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(viewport)
 	var env := WorldEnvironment.new()
@@ -66,8 +69,10 @@ func _initialize() -> void:
 
 func _render_all() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+	var wanted := OS.get_cmdline_user_args()
 	for sheet: Dictionary in SHEETS:
-		await _render(sheet)
+		if wanted.is_empty() or wanted.has(sheet.name):
+			await _render(sheet)
 	quit()
 
 
@@ -91,10 +96,12 @@ func _skin(node: Node, team: int) -> void:
 func _render(sheet: Dictionary) -> void:
 	var held: bool = sheet.get("held", false)
 	var extra: Node3D = null  # the staff in a wizard's hand
-	var model := _model("res://models/hands/fire.mdl" if held else "res://models/player/fire.mdl")
+	var prop: String = sheet.get("prop", "")
+	var model := _model(prop if prop else "res://models/hands/fire.mdl" if held else "res://models/player/fire.mdl")
 	viewport.add_child(model)
 	_skin(model, sheet.get("team", 1))
-	var cell := HELD_CELL if held else CELL
+	var cell: int = HELD_CELL if held else sheet.get("cell", CELL)
+	var span: float = sheet.get("span", SPAN)
 	var dirs := 1 if held else 8
 	if held:
 		var h := 2.0 * 0.05 * tan(deg_to_rad(VIEW_FOV / 2.0))
@@ -103,6 +110,9 @@ func _render(sheet: Dictionary) -> void:
 		camera.size = h * HELD_REACH  # its bottom right corner the view's
 		camera.frustum_offset = Vector2(VIEW_ASPECT - HELD_REACH, HELD_REACH - 1.0) * h / 2.0
 		camera.transform = Transform3D.IDENTITY
+	elif prop:
+		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		camera.size = span
 	else:
 		model.rotation.y = MODEL_FRONT
 		model.position.y = MODEL_CENTRE
@@ -120,7 +130,7 @@ func _render(sheet: Dictionary) -> void:
 	for a: Array in sheet.anims:
 		columns += a[2]
 	var image := Image.create(cell * columns, cell * dirs, false, Image.FORMAT_RGBA8)
-	var info := {"cell": cell, "span": 0.0 if held else SPAN, "below": 0, "anims": []}
+	var info := {"cell": cell, "span": 0.0 if held else span, "below": 0, "anims": []}
 	if held:
 		info["dirs"] = 1
 		info["screen"] = true
@@ -138,7 +148,7 @@ func _render(sheet: Dictionary) -> void:
 			for d in dirs:
 				if not held:
 					var angle := TAU * d / 8.0
-					var middle := Vector3(0, SPAN / 2.0, 0)
+					var middle := Vector3(0, span / 2.0, 0)
 					camera.position = middle + Vector3(sin(angle), 0, cos(angle)) * 50.0
 					camera.look_at(middle)
 				await RenderingServer.frame_post_draw

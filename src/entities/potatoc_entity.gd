@@ -91,13 +91,9 @@ func _init_dispatch() -> void:
 	}
 
 
-func _on_function(app: PotatoC.App, local_vars: Dictionary) -> int:
-	var func_name: String = app.str_val
-	var arg1_str := _interpreter.get_string_arg(app.app1, local_vars)
-	var arg2_str := _interpreter.get_string_arg(app.app2, local_vars)
-
+func _on_function(func_name: String, arg1: String, arg2: String) -> int:
 	if _dispatch.has(func_name):
-		return _dispatch[func_name].call(arg1_str, arg2_str)
+		return _dispatch[func_name].call(arg1, arg2)
 
 	push_warning("PotatoC: unknown function '%s'" % func_name)
 	return 0

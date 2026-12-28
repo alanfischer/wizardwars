@@ -19,12 +19,21 @@ struct result {
 	uint64_t hash = 0xcbf29ce484222325ull;
 };
 
+// An eye clear units from the middle of a piece of the map, looking at it along yaw, its feet by the piece's; and how far
+// that is from one of its sides to its middle, yaw a quarter turn or more of them.
+inline void in_front(const map::brush & e, int yaw, int clear, int32_t eye[3]) {
+	middle_of(e.mins, e.maxs, eye);
+	eye[0] -= space::mul(clear << 16, space::way_x(yaw));
+	eye[1] = (e.mins[1] + 65) * 65536;
+	eye[2] -= space::mul(clear << 16, space::way_z(yaw));
+}
+inline int deep(const map::brush & e, int yaw) { return (yaw & 256 ? e.maxs[0] - e.mins[0] : e.maxs[2] - e.mins[2]) / 2; }
+
 // yaw: an eighth of a turn or more of them, the way the player looks, into the ladder. From a unit or
 // two clear of it: a panel is thin, and may stand across a corner.
 inline result up(const map::brush & e, int yaw) {
-	const int32_t clear = yaw % 256 ? 30 : 24 + ((yaw & 256 ? e.maxs[0] - e.mins[0] : e.maxs[2] - e.mins[2]) / 2);
-	const int32_t eye[3] = { (e.mins[0] + e.maxs[0]) * 32768 - space::mul(clear << 16, space::way_x(yaw)), (e.mins[1] + 65) * 65536,
-		                     (e.mins[2] + e.maxs[2]) * 32768 - space::mul(clear << 16, space::way_z(yaw)) };
+	int32_t eye[3];
+	in_front(e, yaw, yaw % 256 ? 30 : 24 + deep(e, yaw), eye);
 	result r;
 	r.fits = walk::place_eye(eye);
 	if (!r.fits)
@@ -62,9 +71,7 @@ template <class Say> void all(const uint8_t * map, Say say) {
 			p = hud::cat(hud::cat(p, r.caught ? " UP " : " MISSED "), hud::utoa(static_cast<uint32_t>(r.risen), num));
 			p = hud::cat(hud::cat(p, " OF "), hud::utoa(static_cast<uint32_t>(shape.maxs[1] - shape.mins[1]), num));
 			*p++ = ' ';
-			for (int k = 60; k >= 0; k -= 4)
-				*p++ = "0123456789abcdef"[(r.hash >> k) & 15];
-			*p = 0;
+			hud::hex(r.hash, p);
 			say(line);
 		}
 	}
@@ -77,9 +84,8 @@ inline doors::all tried EWRAM_INLINE; // the doors walked at
 // again after, or shut is false.
 inline int32_t through(int i, int yaw, uint8_t team, uint64_t & hash, bool & shut) {
 	const map::brush & e = *tried.at(i).shape;
-	const int32_t half = (yaw & 256 ? e.maxs[0] - e.mins[0] : e.maxs[2] - e.mins[2]) / 2 + 17; // a unit clear of it
-	const int32_t eye[3] = { (e.mins[0] + e.maxs[0]) * 32768 - space::mul(half << 16, space::way_x(yaw)), (e.mins[1] + 65) * 65536,
-		                     (e.mins[2] + e.maxs[2]) * 32768 - space::mul(half << 16, space::way_z(yaw)) };
+	int32_t eye[3];
+	in_front(e, yaw, deep(e, yaw) + 17, eye); // a unit clear of it
 	if (!walk::place_eye(eye))
 		return -1;
 	int32_t from[3], at[3];
@@ -87,6 +93,7 @@ inline int32_t through(int i, int yaw, uint8_t team, uint64_t & hash, bool & shu
 	walk::origin(at);
 	for (int t = 0; t < 60; t++) {
 		visitor there[] = { { at, team } };
+		there[0].moves = { &walk::body(), walk::world() };
 		tried.tick(50, there);
 		walk::tick(yaw, 0, t < 20 ? 0 : 1, 0, false, false); // it waits for it to open
 		walk::origin(at);
@@ -95,9 +102,9 @@ inline int32_t through(int i, int yaw, uint8_t team, uint64_t & hash, bool & shu
 		hulls::mix(hash, tried.opened(i));
 	}
 	const int32_t gone = static_cast<int32_t>(space::distance(at, from, true) >> 16);
-	visitor nobody[] = { { at, 0 } };
-	for (int t = 0; t < 100; t++) // and is gone
-		tried.tick(50, nobody);
+	visitor gone_away[] = { { at, 0 } };
+	for (int t = 0; t < 100; t++)
+		tried.tick(50, gone_away);
 	shut = tried.opened(i) == 0;
 	return gone;
 }
@@ -106,17 +113,26 @@ inline int32_t through(int i, int yaw, uint8_t team, uint64_t & hash, bool & shu
 // the way is clear.
 inline bool turns_back(int i, uint8_t team) {
 	const map::brush & e = *tried.at(i).shape;
-	const int32_t in_it[3] = { (e.mins[0] + e.maxs[0]) * 32768, (e.mins[1] + e.maxs[1]) * 32768, (e.mins[2] + e.maxs[2]) * 32768 };
+	int32_t in_it[3];
+	middle_of(e.mins, e.maxs, in_it);
 	const int thin = e.maxs[0] - e.mins[0] < e.maxs[2] - e.mins[2] ? 0 : 2;
 	int32_t by_it[3] = { in_it[0], in_it[1], in_it[2] };
 	by_it[thin] = (e.maxs[thin] + 17) * 65536;
-	visitor at_it[] = { { by_it, team } }, in_way[] = { { in_it, team } }, nobody[] = { { in_it, 0 } };
+	visitor at_it[] = { { by_it, team } }, away[] = { { in_it, 0 } };
 	tried.tick(50, at_it);
 	int t = 0;
 	for (; t < 200 && tried.opened(i) < 1000; t++)
-		tried.tick(50, nobody);
+		tried.tick(50, away);
 	for (; t < 200 && tried.opened(i) == 1000; t++) // it waits
-		tried.tick(50, nobody);
+		tried.tick(50, away);
+	const int32_t eye[3] = { in_it[0], (e.mins[1] + 65) * 65536, in_it[2] };
+	int32_t there[3];
+	if (!walk::place_eye(eye))
+		return false;
+	walk::origin(there);
+	visitor in_way[] = { { there, team } }; // in the doorway, where it can push but not past the frame, or the floor
+	in_way[0].moves = { &walk::body(), walk::world() };
+	in_way[0].put = there;
 	int32_t least = 1000;
 	bool back = false;
 	for (; t < 300 && !back; t++) {
@@ -126,14 +142,16 @@ inline bool turns_back(int i, uint8_t team) {
 		least = now < least ? now : least;
 	}
 	for (t = 0; t < 100; t++)
-		tried.tick(50, nobody);
+		tried.tick(50, away);
 	return back && least > 0 && tried.opened(i) == 0;
 }
 
-// The map's doors in turn, a line of each side with room to stand, to say.
+// The map's doors in turn, but for its buttons and what only a trigger opens, a line of each side with room to stand, to say.
 template <class Say> void doorways(Say say) {
 	tried.find();
-	for (int i = 0; i < tried.count(); i++)
+	for (int i = 0; i < tried.count(); i++) {
+		if (!tried.touched(i))
+			continue;
 		for (int yaw = 0; yaw < 1024; yaw += 256) {
 			const uint8_t team = tried.team(i) == 2 ? 2 : 1;
 			uint64_t hash = 0xcbf29ce484222325ull;
@@ -149,30 +167,24 @@ template <class Say> void doorways(Say say) {
 			p = hud::cat(hud::cat(p, " THE OTHER "), hud::utoa(static_cast<uint32_t>(kept < 0 ? 0 : kept), num));
 			p = hud::cat(p, shut && still ? " SHUT " : " LEFT OPEN ");
 			p = hud::cat(p, turns_back(i, team) ? "TURNS BACK " : "CRUSHES ");
-			for (int k = 60; k >= 0; k -= 4)
-				*p++ = "0123456789abcdef"[(hash >> k) & 15];
-			*p = 0;
+			hud::hex(hash, p);
 			say(line);
 		}
+	}
 }
 
-// All of them on each of the count maps, a line of each to say. False if one's hulls are rejected, or it has
-// more brush entities than brushes::max.
-template <class Say> bool on_each(const game::place * maps, int count, Say say) {
-	for (int i = 0; i < count; i++) {
-		if (!walk::init(maps[i].level.map, maps[i].level.hulls))
-			return false;
-		const uint64_t h = walk::script_hash(1200);
-		char line[80], * p = hud::cat(hud::cat(hud::cat(line, "WALK_HASH "), maps[i].name), " ");
-		for (int k = 60; k >= 0; k -= 4)
-			*p++ = "0123456789abcdef"[(h >> k) & 15];
-		*p = 0;
-		say(line);
-		if (brushes::now.left_out) // more brush entities than there is room for
-			return false;
-		all(maps[i].level.map, say);
-		doorways(say);
-	}
+// All of them on map, a line of each to say. False if its hulls are rejected, or it has more brush entities than
+// brushes::max.
+template <class Say> bool on(const game::place & map, Say say) {
+	if (!walk::init(map.level.map, map.level.hulls))
+		return false;
+	char line[80];
+	hud::hex(walk::script_hash(1200), hud::cat(hud::cat(hud::cat(line, "WALK_HASH "), map.name), " "));
+	say(line);
+	if (brushes::now.left_out) // more brush entities than there is room for
+		return false;
+	all(map.level.map, say);
+	doorways(say);
 	return true;
 }
 

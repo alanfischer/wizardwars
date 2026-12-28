@@ -3,6 +3,12 @@ extends Node
 # for control point maps: goals can remove/restore individual spawns (by goal_no) or
 # groups (by group_no) to progressively move spawn locations as points are captured.
 # Spawn nodes must have team_no, goal_no, group_no properties and get_spawn_position().
+# Which are in use as a round begins, and which one a wizard gets, is src/brains/spawns_brain.gd's, which the native
+# builds share; this is its body.
+
+const SpawnsBrain = preload("res://src/brains/spawns_brain.gd")
+
+var brain := SpawnsBrain.new()
 
 # All registered spawn points
 var _spawns: Array[Node3D] = []
@@ -21,6 +27,10 @@ var _disabled_goals: Dictionary = {}
 
 # Last spawn picked per team (team_no -> Node3D) to avoid back-to-back repeats
 var _last_spawn: Dictionary = {}
+
+
+func _init() -> void:
+	brain.body = self
 
 
 func register(spawn: Node3D, goal_no: int, group_no: int) -> void:
@@ -107,29 +117,41 @@ func is_active(spawn: Node3D) -> bool:
 ## Returns a random active spawn point for the given team, or null.
 ## Falls back to team_no=0 (deathmatch/generic) spawns if no team-specific ones exist.
 func get_spawn_for_team(team: int) -> Node3D:
-	var candidates: Array[Node3D] = []
-	for spawn in _spawns:
-		if spawn.team_no == team and is_active(spawn):
-			candidates.append(spawn)
-	# Deathmatch fallback: use generic (team_no=0) spawns
-	if candidates.is_empty():
-		for spawn in _spawns:
-			if spawn.team_no == 0 and is_active(spawn):
-				candidates.append(spawn)
-	if candidates.is_empty():
+	var last: int = _spawns.find(_last_spawn[team]) if _last_spawn.has(team) else -1
+	var at := brain.pick(team, last)
+	if at < 0:
 		Log.info("SpawnSystem: no active spawns for team %d (total %d)" % [team, _spawns.size()])
 		return null
-	# Avoid repeating the last spawn picked for this team
-	var pick: Node3D
-	if candidates.size() > 1 and _last_spawn.has(team):
-		var filtered := candidates.filter(func(s): return s != _last_spawn[team])
-		if not filtered.is_empty():
-			candidates = filtered
-	pick = candidates[randi() % candidates.size()]
-	_last_spawn[team] = pick
-	Log.info("SpawnSystem: team %d picked group %d (%d candidates)" % [
-		team, pick.group_no, candidates.size()])
-	return pick
+	_last_spawn[team] = _spawns[at]
+	Log.info("SpawnSystem: team %d picked group %d" % [team, _spawns[at].group_no])
+	return _spawns[at]
+
+
+## The map's spawns are all there: only each team's home ones are in use.
+func begin_round() -> void:
+	brain.begin()
+
+
+# --- The brain's body (spawns_brain_host.gd) ---
+
+func count() -> int:
+	return _spawns.size()
+
+
+func side(spawn: int) -> int:
+	return _spawns[spawn].team_no
+
+
+func group(spawn: int) -> int:
+	return _spawns[spawn].group_no
+
+
+func active(spawn: int) -> bool:
+	return is_active(_spawns[spawn])
+
+
+func roll(n: int) -> int:
+	return randi() % n
 
 
 ## True if the team has spawns and every one is a dragonrider start

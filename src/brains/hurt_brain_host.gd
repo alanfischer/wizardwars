@@ -1,6 +1,6 @@
 extends RefCounted
 ## What a volume that hurts (hurt_brain.gd) asks of its body and has it do: TriggerHurt in Godot, a
-## trigger_hurt in the native builds (native/wizardwars/goods.h). Whoever is inside goes by a number, from 0.
+## trigger_hurt in the native builds (native/wizardwars/hurts.h). Whoever is inside goes by a number, from 0.
 
 var body
 

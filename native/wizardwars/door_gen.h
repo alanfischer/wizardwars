@@ -1,7 +1,7 @@
 // Made by lite-godot's tools/gdsub.py from src/brains/door_brain.gd, whose host is src/brains/door_brain_host.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
-// A door: when it opens, how long it waits, when it shuts, and what it does when someone is in its way.
+// A door, or a button: when it opens, how long it waits, when it shuts, and what it does when someone is in its way.
 // One copy for every build: Godot runs this (src/entities/func_door_base.gd), and the native builds its
 // C++ (native/wizardwars/door_gen.h, made by extern/lite-godot/tools/gdsub.py). Metres and seconds.
 #pragma once
@@ -31,6 +31,7 @@ template <typename Host> struct DoorBrain : Host {
 	bool named = false; // it has a targetname: something else opens it
 	bool use_only = false;
 	bool no_auto_return = false;
+	bool always_returns = false; // a button: it comes back out after its wait, whatever no_auto_return says
 	bool waiting = false;
 	real wait_left = Host::lit(0.0);
 	bool pending_flip = false; // a toggle that landed mid-move; applied once the door settles
@@ -102,7 +103,7 @@ template <typename Host> struct DoorBrain : Host {
 		if (pending_flip) {
 			pending_flip = false;
 			close();
-		} else if (wait >= Host::lit(0.0) && !no_auto_return) {
+		} else if (wait >= Host::lit(0.0) && (always_returns || !no_auto_return)) {
 			waiting = true;
 			wait_left = wait;
 		}
