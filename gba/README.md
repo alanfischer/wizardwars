@@ -53,6 +53,12 @@ Where the ladders are is each build's own to find, through hop: `func_ladder.gd`
 lite-godot's `ladders.h` here. `make -C gba ladder_points` writes what `ladders.h` says all round each of
 `ww_wstland4`'s, and the game's `test_ladder_points.gd` asks the game the same.
 
+## The sky
+
+The map's own skybox, `night`, made into one picture all the way round by lite-godot's converter
+(`convert.py --panorama`). It is exact at the middle of a level view; looking well up, the stars at the
+sides are a little out of place.
+
 ## What is not here yet
 
 - The other seven classes, the Fire Wizard's other spells, satchels, items and goals.
