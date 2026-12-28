@@ -1,0 +1,173 @@
+extends SceneTree
+## The native builds' sprite sheets, rendered from the game's own models: the Fire Wizard of each
+## team, staff in hand, from 8 sides, and the player's own hand with the staff and with the fireball.
+## Run from the project's folder, with a display:
+##
+##     godot --rendering-driver opengl3 --path . -s "$PWD/native/tools/render_sprites.gd"
+##
+## It writes native/wizardwars/sprites/<name>.png and a .json beside it, as
+## extern/lite-godot/tools/sprites.py describes them: a row for each eighth of a turn round the
+## model from its front, a column for each frame of its animations.
+
+const BoneMerge = preload("res://src/bone_merge.gd")
+
+const OUT := "res://native/wizardwars/sprites"
+const SS := 4  # rendered this many times finer each way, then averaged down
+const CELL := 80  # a wizard's cell, SPAN metres of it
+const SPAN := 2.4
+const HELD_CELL := 168  # the hand's cell: HELD_REACH times the view's height, so as wide as the view
+const HELD_REACH := 1.5
+const VIEW_FOV := 75.0  # local_player.tscn's camera, top to bottom
+const VIEW_ASPECT := 1.5  # the GBA's screen
+const MODEL_CENTRE := 0.9  # a model's origin is this far over its feet
+const MODEL_FRONT := -PI / 2.0  # turns a model's front, its +X, to +Z
+
+## An animation: its name in the native builds, the model's, how many frames taken evenly over it,
+## ms a frame shows (0: the animation's own length over them), and true if it plays once.
+const BODY := [
+	["idle", "ref_aim_staff", 1, 1000, false],
+	["run", "run2", 4, 0, false],
+	["staff", "ref_shoot_staff", 3, 0, true],
+	["cast", "ref_shoot_fireball", 3, 0, true],
+	["die", "die_simple", 4, 0, true],
+]
+const SHEETS := [
+	{"name": "blue", "team": 1, "anims": BODY},
+	{"name": "red", "team": 2, "anims": BODY},
+	{"name": "heldstaff", "held": true, "anims": [["idle", "staffidle", 1, 1000, false], ["staff", "staffmiss1", 5, 0, true]]},
+	{"name": "heldfire", "held": true, "anims": [["idle", "fireballidle", 1, 1000, false], ["cast", "fireballshoot", 6, 0, true]]},
+]
+
+var viewport: SubViewport
+var camera: Camera3D
+
+
+func _initialize() -> void:
+	viewport = SubViewport.new()
+	viewport.transparent_bg = true
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_CLEAR_COLOR
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color.WHITE
+	env.environment.ambient_light_energy = 0.7
+	viewport.add_child(env)
+	camera = Camera3D.new()
+	viewport.add_child(camera)
+	var light := DirectionalLight3D.new()
+	light.light_energy = 0.9
+	camera.add_child(light)
+	light.rotation_degrees = Vector3(-35, 30, 0)
+	_render_all.call_deferred()
+
+
+func _render_all() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+	for sheet: Dictionary in SHEETS:
+		await _render(sheet)
+	quit()
+
+
+func _model(path: String) -> Node3D:
+	return (load(path) as PackedScene).instantiate()
+
+
+## AssetLoader.set_model_skin, which needs the game running.
+func _skin(node: Node, team: int) -> void:
+	var skins = node.get_meta("skin_%d" % team) if node.has_meta("skin_%d" % team) else null
+	if skins is Array:
+		for i in skins.size():
+			if skins[i]:
+				(node as MeshInstance3D).set_surface_override_material(i, skins[i])
+	elif skins:
+		(node as MeshInstance3D).set_surface_override_material(0, skins)
+	for child in node.get_children():
+		_skin(child, team)
+
+
+func _render(sheet: Dictionary) -> void:
+	var held: bool = sheet.get("held", false)
+	var extra: Node3D = null  # the staff in a wizard's hand
+	var model := _model("res://models/hands/fire.mdl" if held else "res://models/player/fire.mdl")
+	viewport.add_child(model)
+	_skin(model, sheet.get("team", 1))
+	var cell := HELD_CELL if held else CELL
+	var dirs := 1 if held else 8
+	if held:
+		var h := 2.0 * 0.05 * tan(deg_to_rad(VIEW_FOV / 2.0))
+		camera.projection = Camera3D.PROJECTION_FRUSTUM
+		camera.near = 0.05
+		camera.size = h * HELD_REACH  # its bottom right corner the view's
+		camera.frustum_offset = Vector2(VIEW_ASPECT - HELD_REACH, HELD_REACH - 1.0) * h / 2.0
+		camera.transform = Transform3D.IDENTITY
+	else:
+		model.rotation.y = MODEL_FRONT
+		model.position.y = MODEL_CENTRE
+		var staff := _model("res://models/staves/fire.mdl")
+		viewport.add_child(staff)
+		staff.rotation.y = MODEL_FRONT
+		staff.position.y = MODEL_CENTRE
+		BoneMerge.attach(staff.find_child("Skeleton3D"), model.find_child("Skeleton3D"))
+		extra = staff
+		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		camera.size = SPAN
+	viewport.size = Vector2i(cell * SS, cell * SS)
+	var player: AnimationPlayer = model.find_child("AnimationPlayer")
+	var columns := 0
+	for a: Array in sheet.anims:
+		columns += a[2]
+	var image := Image.create(cell * columns, cell * dirs, false, Image.FORMAT_RGBA8)
+	var info := {"cell": cell, "span": 0.0 if held else SPAN, "below": 0, "anims": []}
+	if held:
+		info["dirs"] = 1
+		info["screen"] = true
+		info["reach"] = HELD_REACH
+	var column := 0
+	for a: Array in sheet.anims:
+		var length := player.get_animation(a[1]).length
+		info.anims.append([a[0], a[2], a[3] if a[3] > 0 else roundi(length * 1000.0 / a[2])])
+		for f: int in a[2]:
+			player.play(a[1])
+			player.seek(length * (float(f + 1) if a[4] else float(f)) / a[2] * 0.999, true)
+			player.pause()
+			for settle in 4:  # the staff follows the hand a frame behind
+				await process_frame
+			for d in dirs:
+				if not held:
+					var angle := TAU * d / 8.0
+					var middle := Vector3(0, SPAN / 2.0, 0)
+					camera.position = middle + Vector3(sin(angle), 0, cos(angle)) * 50.0
+					camera.look_at(middle)
+				await RenderingServer.frame_post_draw
+				await RenderingServer.frame_post_draw
+				image.blit_rect(_shrink(viewport.get_texture().get_image(), cell), Rect2i(0, 0, cell, cell),
+						Vector2i(column * cell, d * cell))
+			column += 1
+	model.queue_free()
+	if extra:
+		extra.queue_free()
+	await process_frame
+	var base := ProjectSettings.globalize_path("%s/%s" % [OUT, sheet.name])
+	image.save_png(base + ".png")
+	FileAccess.open(base + ".json", FileAccess.WRITE).store_string(JSON.stringify(info, "\t") + "\n")
+	print("wrote ", base, ".png ", image.get_size())
+
+
+## SS x SS pixels to one, weighted by how solid each is.
+func _shrink(image: Image, cell: int) -> Image:
+	var out := Image.create(cell, cell, false, Image.FORMAT_RGBA8)
+	for y in cell:
+		for x in cell:
+			var sum := Vector3.ZERO
+			var cover := 0.0
+			for j in SS:
+				for i in SS:
+					var c := image.get_pixel(x * SS + i, y * SS + j)
+					sum += Vector3(c.r, c.g, c.b) * c.a
+					cover += c.a
+			if cover > 0.0:
+				out.set_pixel(x, y, Color(sum.x / cover, sum.y / cover, sum.z / cover, cover / (SS * SS)))
+	return out

@@ -1,16 +1,24 @@
 class_name Staff
 extends Weapon
 
+## A blow's rules, which the native builds share; the staff is its body while it swings.
+const StaffBrain = preload("res://src/brains/staff_brain.gd")
+
 @export var staff_model_path := ""
 ## The hand model's surfaces that are the bare hand and arm, not the staff it holds. Set, the
 ## staff can be taken out of the hand (ELA Edition): every other surface is hidden, and no staff
 ## model goes on the third-person body. Empty: the staff can't be separated from this hand.
 @export var bare_hand_surfaces: Array[int] = []
-@export var melee_damage := 30.0
-@export var melee_range := 64.0 * GameConsts.SCALE_FACTOR  # 1.6m — GoldSrc units * scale
+@export var melee_damage := StaffBrain.DAMAGE
+@export var melee_range := StaffBrain.REACH
 
 const COMBO_HITS := 5  # clashes each partner must land before the spell drops
 const CLASH_SOUNDS := ["spells/staff_combo1.wav", "spells/staff_combo2.wav"]
+
+# The swing under way, for the brain's questions.
+var _swinger: Node3D
+var _aim := {}
+var _met := {}
 
 
 func precache() -> void:
@@ -25,23 +33,24 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 	var anim_player: AnimationPlayer = attacker.get("_hand_anim_player")
 	var aim := Combat.get_aim(attacker, aim_from, aim_dir)
 	# all peers trace for hit anim; only authority deals damage
-	var hit := false
-	var ray := Combat.raycast_world(attacker, aim.from, aim.aim_dir, melee_range, attacker.get_rid(), GameConsts.MASK_MELEE)
-	if not ray.result.is_empty():
-		hit = true
-		if NetworkManager.is_authoritative_fire(attacker):
-			var target := Combat.find_damageable(ray.result.collider)
-			if target != null and not _combo_swing(attacker, target):
-				target.take_damage(melee_damage, GameConsts.DamageType.PHYSICAL, attacker)
+	_swinger = attacker
+	_aim = aim
+	var brain := StaffBrain.new()  # one a swing: kept, it and the staff would hold each other
+	brain.body = self
+	var hit := brain.swing(melee_range, melee_damage)
+	var met := _met
+	_swinger = null
+	_aim = {}
+	_met = {}
 	# Port-only, by choice: 1.2.9 commented out CStaff::Smack's DecalGunshot, but WW leaves a mark.
 	# Authority-only, to avoid each peer spawning its own copy.
-	if hit and not ray.result.is_empty() and NetworkManager.is_authoritative_fire(attacker):
-		var collider = ray.result.collider
+	if hit and NetworkManager.is_authoritative_fire(attacker):
+		var collider = met.collider
 		# Not on a holiday prop: it pops at this very blow and the mark would hang in the air.
 		if collider is StaticBody3D and not (Combat.find_damageable(collider) is HolidayProp):
 			if Game.decal_system:
 				var decal_name := "{shot%d" % (randi() % 4 + 1)
-				Game.decal_system.place_rpc.rpc(decal_name, ray.result.position, ray.result.normal, 1.0, collider.get_path())
+				Game.decal_system.place_rpc.rpc(decal_name, met.position, met.normal, 1.0, collider.get_path())
 	# Swing cosmetics are the LocalPlayer view's job (it traced its own hit); the host's own body
 	# puppet fires the real swing but stays silent, or every hit is heard twice.
 	if _fire_cosmetics(attacker):
@@ -62,6 +71,21 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 				anim_player.stop()
 				anim_player.play(anim)
 	return true
+
+
+# --- The brain's body (staff_brain_host.gd) ---
+
+func meets(reach: float) -> bool:
+	_met = Combat.raycast_world(_swinger, _aim.from, _aim.aim_dir, reach, _swinger.get_rid(), GameConsts.MASK_MELEE).result
+	return not _met.is_empty()
+
+
+func strike(damage: float) -> void:
+	if not NetworkManager.is_authoritative_fire(_swinger):
+		return
+	var target := Combat.find_damageable(_met.collider)
+	if target != null and not _combo_swing(_swinger, target):
+		target.take_damage(damage, GameConsts.DamageType.PHYSICAL, _swinger)
 
 
 ## Host only. Two allied wizards beating their staves together, the way the original mod did it:

@@ -13,3 +13,9 @@
 [submodule "extern/overcast-godot"]
 	path = extern/overcast-godot
 	url = ssh://git@github.com/alanfischer/overcast-godot
+[submodule "extern/lite-godot"]
+	path = extern/lite-godot
+	url = ssh://git@github.com/alanfischer/lite-godot
+[submodule "extern/hop-godot-native"]
+	path = extern/hop-godot-native
+	url = ssh://git@github.com/alanfischer/hop-godot

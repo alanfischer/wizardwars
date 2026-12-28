@@ -1,8 +1,9 @@
 class_name FireballWeapon
 extends Weapon
 
-const COOLDOWN := 1.7
-const MANA_COST := 20.0
+const FireballBrain = preload("res://src/brains/fireball_brain.gd")
+const COOLDOWN := FireballBrain.COOLDOWN
+const MANA_COST := FireballBrain.MANA_COST
 
 
 func _init() -> void:

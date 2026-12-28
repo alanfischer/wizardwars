@@ -141,10 +141,11 @@ http (`python3 -m http.server -d build/web`).
 | Path | Contents |
 |---|---|
 | `src/` | The game. `main.gd` is the entry point; `systems/` holds the autoloads (networking, goals, spawning, sound, bots…), `wizards/` the classes, `weapons/`, `projectiles/`, `entities/` (GoldSrc entity behaviours), `bot/`, `tests/` |
-| `extern/` | The five library submodules |
+| `extern/` | The five library submodules, and two for the GBA build: [lite-godot](https://github.com/alanfischer/lite-godot) and the hop-godot it needs |
 | `addons/` | Godot plugins: symlinks into `extern/`, plus TwoVoIP and OpenXR |
 | `maps/`, `models/`, `sounds/`, `sprites/`, `sky/`, `*.wad` | Game assets in their GoldSrc formats |
 | `tools/` | Asset tools (`mdl.py`, `spr.py`, `wad.py`, `bsp.py`), the `*_art.py` generators that made the replacement art, one-off map patches (`ww_*.py`), `probe_*.gd` debug scenes, the terminal renderer (`ascii_view`), and the screenshot scenes behind the README (`readme_shots`) and the player docs (`doc_shots`) |
+| `native/`, `gba/` | The Game Boy Advance build ([gba/README.md](gba/README.md)): the wizards' bodies in C++, running the scripts in `src/brains/`, which the game runs too |
 | `web/` | The browser build: `build.sh`, the page (`shell.html`) and the map packer (`pack_maps.gd`) |
 | `plans/`, `TODO.md` | Design notes and open work |
 
@@ -215,6 +216,9 @@ Or set `GODOT` to override the binary path:
 ```bash
 GODOT=/path/to/Godot ./run_tests.sh
 ```
+
+`native/tests/run.sh` checks that the scripts in `src/brains/` do the same in GDScript and in the C++ the
+GBA build makes of them. Run it, and `make -C gba check`, after changing one.
 
 Each `extern/*-godot` submodule is its own project and tests itself, so its suite runs in its
 own repo (`extern/pmove-godot/run_tests.sh`, and likewise for hop, goldnet, goldsrc and overcast) rather
