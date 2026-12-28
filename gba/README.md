@@ -21,7 +21,7 @@ make -C gba -j8 check    # plays each map in mGBA, all at once, and on the PC, w
 | Select + left or right | the other spell |
 | Select + up or down | look up or down |
 | Select + B | use what you look at: a button |
-| Select + L or R | the view: half the rows (the fastest), more, the whole screen |
+| Select, then L or R | the view: half the rows (the fastest), more, the whole screen |
 | Start | fly, for looking round the map |
 | Select + Start | back to the menu |
 
