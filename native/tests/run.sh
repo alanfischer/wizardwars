@@ -3,7 +3,7 @@
 #
 # src/brains/*_brain.gd are one copy: Godot runs them, and the native builds the C++ lite-godot's
 # gdsub.py makes of them (native/wizardwars/*_gen.h). This checks that each *_gen.h is up to date, the
-# maps' words (../tools/messages.py) with them, and
+# maps' words (../tools/messages.py) and the wizards (../tools/wizards.py) with them, and
 # that FUZZ (400) random scenarios (brain_fuzz.py) play out the same through both. Without Godot
 # (GODOT=path, or godot on the path) it only checks that the C++ is up to date and runs.
 set -euo pipefail
@@ -21,6 +21,7 @@ for b in $brains; do
 done
 
 python3 "$root/native/tools/messages.py" --check
+python3 "$root/native/tools/wizards.py" --check
 
 "${CXX:-g++}" -std=c++17 -O1 -Wall -Wextra -Werror -I"$root/native/wizardwars" "$here/brain_trace.cpp" -o "$out/brain_trace"
 mkdir "$out/in" "$out/cpp" "$out/gd" "$out/empty"

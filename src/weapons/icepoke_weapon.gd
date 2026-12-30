@@ -3,13 +3,12 @@ extends Weapon
 
 ## Ice Poke — burst of 6 ice shard projectiles in a ring pattern.
 
-const SHARD_SPEED := 25.0       # 1000 GS * 0.025
-const SHARD_DAMAGE := 10.0
-const SHARD_LIFETIME := 5.0
-const SHARD_COUNT := 6
-const RING_RADIUS := 0.4
-const COOLDOWN := 0.9
-const MANA_COST := 5.0
+const BoltBrain = preload("res://src/brains/bolt_brain.gd")
+const SHARD_SPEED := BoltBrain.SHARD_SPEED
+const SHARD_COUNT := BoltBrain.SHARDS
+const RING_RADIUS := BoltBrain.SHARD_RING
+const COOLDOWN := BoltBrain.SHARD_COOLDOWN
+const MANA_COST := BoltBrain.SHARD_MANA
 
 
 func _init() -> void:
@@ -47,9 +46,6 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 			NetworkManager.spawn_projectile("res://src/projectiles/ice_shard.gd", {
 				"position": shard_pos,
 				"direction": aim.aim_dir,
-				"speed": SHARD_SPEED,
-				"damage": SHARD_DAMAGE,
-				"lifetime": SHARD_LIFETIME,
 			}, attacker, attacker.get_rid())
 
 	_fire_tail(attacker)

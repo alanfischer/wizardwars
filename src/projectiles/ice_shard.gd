@@ -1,5 +1,5 @@
 class_name IceShard
-extends Projectile
+extends Bolt
 
 ## Ice shard — straight-line flight, direct hit damage (no splash). ICE damage
 ## auto-applies frost via StatusSystem.
@@ -7,16 +7,12 @@ extends Projectile
 ## The wet ground a shard freezes over round where it lands.
 const GROUND_FREEZE_RADIUS := 1.5
 
-var damage := 10.0
-
 var _model: Node3D
+var _met_body := false  # it met a body, not a wall
 
 
 func setup(data: Dictionary, is_host := true) -> void:
-	speed = 25.0
-	contact_radius = 0.5
-	super(data, is_host)
-	damage = data.get("damage", damage)
+	_setup_bolt(BoltBrain.Kind.SHARD, data, is_host)
 
 
 func _ready() -> void:
@@ -47,26 +43,27 @@ func _ready() -> void:
 		})
 
 
-func _on_expired() -> void:
-	_hit()
-
-
 func _on_world_hit(result: Dictionary) -> void:
-	Combat.damage_chain(result.collider, damage, GameConsts.DamageType.ICE, owner_node,
-		global_position)
-	_hit()
+	super(result)
+	_met_body = false
 
 
 func _on_actor_hit(victim) -> void:
-	victim.take_damage(damage, GameConsts.DamageType.ICE, owner_node)
-	_hit()
+	super(victim)
+	_met_body = true
 
 
-## _fly_step has already put us at the impact point, so the shatter goes where we are.
-func _hit() -> void:
+func strike(damage: float) -> void:
+	if _met_body:
+		_met.take_damage(damage, GameConsts.DamageType.ICE, owner_node)
+	else:
+		Combat.damage_chain(_met, damage, GameConsts.DamageType.ICE, owner_node, global_position)
+
+
+## Its flight has already put it at the impact point, so the shatter goes where it is.
+func show_hit() -> void:
 	_spawn_hit_effect(global_position)
 	WeatherSystem.heat_ground(global_position, GROUND_FREEZE_RADIUS, -1.0)
-	_die()
 
 
 func _spawn_hit_effect(pos: Vector3) -> void:

@@ -3,9 +3,10 @@ extends Weapon
 
 ## Single Magic Missile — straight-line projectile, direct hit damage (ww_missile.cpp).
 
-const COOLDOWN := 0.6
-const MANA_COST := 5.0
-const LEFT_OFFSET := 0.3
+const BoltBrain = preload("res://src/brains/bolt_brain.gd")
+const COOLDOWN := BoltBrain.MAGIC_COOLDOWN
+const MANA_COST := BoltBrain.MAGIC_MANA
+const LEFT_OFFSET := BoltBrain.SIDE
 
 ## What the missiles this weapon fires hit for. PHYSICAL is the plain bolt every class gets; a
 ## class that sets something else (the necromancer's poison) colours the missile to match and

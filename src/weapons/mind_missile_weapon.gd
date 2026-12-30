@@ -4,9 +4,10 @@ extends Weapon
 ## Mind Missile — Ice and Wind's opening spell. Half the magic missile's rate for twice its
 ## damage and twice its cost, and it presses what it hits (mindmisslespell.cpp).
 
-const COOLDOWN := 1.2
-const MANA_COST := 10.0
-const LEFT_OFFSET := 0.3
+const BoltBrain = preload("res://src/brains/bolt_brain.gd")
+const COOLDOWN := BoltBrain.MIND_COOLDOWN
+const MANA_COST := BoltBrain.MIND_MANA
+const LEFT_OFFSET := BoltBrain.SIDE
 
 
 func _init() -> void:

@@ -3,9 +3,10 @@ extends Weapon
 
 ## Double Magic Missile — alternating left/right missiles, 50 dmg direct hit, 0.3s between shots (ww_doublemissile.cpp).
 
-const COOLDOWN := 0.3
-const MANA_COST := 5.0
-const LEFT_OFFSET := 0.3     # visible left/right alternation from each hand
+const BoltBrain = preload("res://src/brains/bolt_brain.gd")
+const COOLDOWN := BoltBrain.PAIR_COOLDOWN
+const MANA_COST := BoltBrain.MAGIC_MANA
+const LEFT_OFFSET := BoltBrain.SIDE     # visible left/right alternation from each hand
 
 var _fire_state := 0  # alternates 0/1 for left/right
 

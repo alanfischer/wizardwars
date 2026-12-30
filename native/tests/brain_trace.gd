@@ -35,6 +35,16 @@ class FakeBody:
 	func push_out(speed: float, radius: float) -> void: _note("push_out %.3f %.3f" % [speed, radius])
 	func hurt_near(damage: float, radius: float) -> void: _note("hurt_near %.3f %.3f" % [damage, radius])
 	func gone() -> void: _note("gone")
+	# The bolt's.
+	func rock() -> void: _note("rock")
+	func press() -> void: _note("press")
+	func show_hit() -> void: _note("show_hit")
+	# The pellets'.
+	func stray(most: float) -> float: return most * _num("stray")
+	func pellet(right: float, up: float, reach: float, damage: float) -> bool:
+		_note("pellet %.3f %.3f %.3f %.3f" % [right, up, reach, damage])
+		return _on("met")
+	func splash(radius: float, damage: float) -> void: _note("splash %.3f %.3f" % [radius, damage])
 	# The staff's.
 	func meets(reach: float) -> bool:
 		_note("meets %.3f" % reach)
@@ -44,6 +54,8 @@ class FakeBody:
 	func foe_seen() -> bool: return _on("seen")
 	func foe_distance() -> float: return _num("distance")
 	func can_cast() -> bool: return _on("mana")
+	func bursts() -> bool: return _on("bursts")
+	func spell_range() -> float: return _num("range")
 	func face(dt: float) -> void: _note("face %.3f" % dt)
 	func faced() -> bool: return _on("faced")
 	func go(ahead: int, side: int) -> void: _note("go %d %d" % [ahead, side])
@@ -212,8 +224,11 @@ func _play(path: String) -> Variant:
 			"trigger reset": brain.reset()
 			"trigger clear": brain.clear()
 			"trigger let_go": brain.let_go()
-			"fireball think", "duel_bot think", "door think", "goal think", "hurt think", "item think", "touch think", "comet think", "train think": brain.think(float(w[1]))
+			"fireball think", "bolt think", "duel_bot think", "door think", "goal think", "hurt think", "item think", "touch think", "comet think", "train think": brain.think(float(w[1]))
 			"fireball burst", "comet burst": brain.burst()
+			"bolt kind": brain.kind = int(w[1])
+			"bolt hit": brain.hit()
+			"pellets cast": brain.cast(int(w[1]))
 			"staff swing": said = " -> %d" % int(brain.swing(float(w[1]), float(w[2])))
 			"door wait", "goal wait", "item wait": brain.wait = float(w[1])
 			"door damage": brain.damage = float(w[1])
@@ -299,6 +314,8 @@ func _play(path: String) -> Variant:
 			"trigger": state = "down %d %d cooldown %d auto %d charging %d" % [int(brain.fire_down), int(brain.alt_down),
 					brain.cooldown_ms, int(brain.auto_firing), int(brain.charging)]
 			"fireball": state = "flying %d age %.3f" % [int(brain.flying), brain.age]
+			"bolt": state = "flying %d age %.3f speed %.3f" % [int(brain.flying), brain.age, brain.speed()]
+			"pellets": state = "-"
 			"staff": state = "%.3f %.3f %.3f" % [brain.COOLDOWN, brain.DAMAGE, brain.REACH]
 			"door": state = "state %d waiting %d flip %d touch %d" % [brain.state, int(brain.waiting), int(brain.pending_flip), int(brain.opens_on_touch())]
 			"goal": state = "state %d pending %d resetting %d" % [brain.state, int(brain.pending), int(brain.resetting)]

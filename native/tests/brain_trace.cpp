@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "bolt_gen.h"
 #include "comet_gen.h"
 #include "door_gen.h"
 #include "duel_bot_gen.h"
@@ -22,6 +23,7 @@
 #include "goal_rules_gen.h"
 #include "hurt_gen.h"
 #include "item_gen.h"
+#include "pellets_gen.h"
 #include "potatoc_gen.h"
 #include "relay_gen.h"
 #include "spawns_gen.h"
@@ -73,6 +75,15 @@ struct body {
 	void push_out(real speed, real radius) { note(text("push_out %.3f %.3f", speed / 1000.0, radius / 1000.0)); }
 	void hurt_near(real damage, real radius) { note(text("hurt_near %.3f %.3f", damage / 1000.0, radius / 1000.0)); }
 	void gone() { note("gone"); }
+	void rock() { note("rock"); }
+	void press() { note("press"); }
+	void show_hit() { note("show_hit"); }
+	real stray(real most) { return static_cast<real>(static_cast<int64_t>(most) * sense["stray"] / 1000); }
+	bool pellet(real right, real up, real reach, real damage) {
+		note(text("pellet %.3f %.3f %.3f %.3f", right / 1000.0, up / 1000.0, reach / 1000.0, damage / 1000.0));
+		return on("met");
+	}
+	void splash(real radius, real damage) { note(text("splash %.3f %.3f", radius / 1000.0, damage / 1000.0)); }
 	bool meets(real reach) {
 		note(text("meets %.3f", reach / 1000.0));
 		return on("met");
@@ -81,6 +92,8 @@ struct body {
 	bool foe_seen() { return on("seen"); }
 	real foe_distance() { return sense["distance"]; }
 	bool can_cast() { return on("mana"); }
+	bool bursts() { return on("bursts"); }
+	real spell_range() { return sense["range"]; }
 	void face(real dt) { note(text("face %.3f", dt / 1000.0)); }
 	bool faced() { return on("faced"); }
 	void go(int32_t ahead, int32_t side) { note(text("go %d %d", ahead, side)); }
@@ -247,6 +260,8 @@ bool play(const std::string & path, std::string & trace) {
 	trigger::brain<body> trig;
 	fireball::brain<body> ball;
 	staff::brain<body> blow;
+	bolt::brain<body> blt;
+	pellets::brain<body> pel;
 	duel_bot::brain<body> bot;
 	door::brain<body> dr;
 	goal::brain<body> gl;
@@ -262,7 +277,7 @@ bool play(const std::string & path, std::string & trace) {
 	tch.body = rel.body = spn.body = com.body = pot.body = &b;
 	tr.body = &b;
 	b.relay = &rel;
-	trig.body = ball.body = blow.body = bot.body = dr.body = gl.body = vol.body = it.body = rules.body = &b;
+	trig.body = ball.body = blow.body = blt.body = pel.body = bot.body = dr.body = gl.body = vol.body = it.body = rules.body = &b;
 	std::ifstream in(path);
 	while (std::getline(in, line)) {
 		std::istringstream words(line);
@@ -300,6 +315,14 @@ bool play(const std::string & path, std::string & trace) {
 			bot.think(thousandths(w[1]));
 		else if (what == "fireball burst")
 			ball.burst();
+		else if (what == "bolt think")
+			blt.think(thousandths(w[1]));
+		else if (what == "bolt kind")
+			blt.kind = static_cast<bolt::Kind>(atoi(w[1].c_str()));
+		else if (what == "bolt hit")
+			blt.hit();
+		else if (what == "pellets cast")
+			pel.cast(static_cast<pellets::Kind>(atoi(w[1].c_str())));
 		else if (what == "staff swing")
 			said = text(" -> %d", blow.swing(thousandths(w[1]), thousandths(w[2])));
 		else if (what == "door wait")
@@ -489,6 +512,10 @@ bool play(const std::string & path, std::string & trace) {
 			state = text("down %d %d cooldown %d auto %d charging %d", trig.fire_down, trig.alt_down, trig.cooldown_ms, trig.auto_firing, trig.charging);
 		else if (kind == "fireball")
 			state = text("flying %d age %.3f", ball.flying, ball.age / 1000.0);
+		else if (kind == "bolt")
+			state = text("flying %d age %.3f speed %.3f", blt.flying, blt.age / 1000.0, blt.speed() / 1000.0);
+		else if (kind == "pellets")
+			state = "-";
 		else if (kind == "staff")
 			state = text("%.3f %.3f %.3f", blow.COOLDOWN / 1000.0, blow.DAMAGE / 1000.0, blow.REACH / 1000.0);
 		else if (kind == "door")

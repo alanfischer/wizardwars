@@ -1,10 +1,11 @@
 extends SceneTree
-## The native builds' sprite sheets, rendered from the game's own models: the Fire Wizard of each
-## team, staff in hand, and the grail they carry off, from 8 sides, and the player's own hand with the staff and
-## with the fireball. Run from the project's folder, with a display; names after -- are the sheets to do, else all:
+## The native builds' sprite sheets, rendered from the game's own models: a wizard of each class, staff in hand, in red,
+## and the grail they carry off, from 8 sides, and the player's own hand with each class's staff and spells. Run from the
+## project's folder, with a display; names after -- are the sheets to do, else all:
 ##
-##     godot --rendering-driver opengl3 --path . -s "$PWD/native/tools/render_sprites.gd" -- grail
+##     godot --rendering-driver opengl3 --path . -s "$PWD/native/tools/render_sprites.gd" -- ice ice2
 ##
+## A wizard's sheet has its element's name, and a hand's that and the number of its slot, the staff's 1 (Wizard.weapons).
 ## It writes native/wizardwars/sprites/<name>.png and a .json beside it, as
 ## extern/lite-godot/tools/sprites.py describes them: a row for each eighth of a turn round the
 ## model from its front, a column for each frame of its animations.
@@ -23,21 +24,30 @@ const MODEL_CENTRE := 0.9  # a model's origin is this far over its feet
 const MODEL_FRONT := -PI / 2.0  # turns a model's front, its +X, to +Z
 
 ## An animation: its name in the native builds, the model's, how many frames taken evenly over it,
-## ms a frame shows (0: the animation's own length over them), and true if it plays once.
+## ms a frame shows (0: the animation's own length over them), and true if it plays once. A wizard's: %s is its class's cast.
 const BODY := [
 	["idle", "ref_aim_staff", 1, 1000, false],
 	["run", "run2", 4, 0, false],
 	["staff", "ref_shoot_staff", 3, 0, true],
-	["cast", "ref_shoot_fireball", 3, 0, true],
+	["cast", "ref_shoot_%s", 3, 0, true],
 	["die", "die_simple", 4, 0, true],
 ]
-const SHEETS := [
-	{"name": "blue", "team": 1, "anims": BODY},
-	{"name": "red", "team": 2, "anims": BODY},
-	# prop: a model that stands on its origin, alone; cell and span its own.
+## Each class's: how its body casts, and by slot, what its hand does with a spell the native builds have: <it>idle, the
+## animation that casts, and in how many frames.
+const CLASSES := {
+	"fire": ["fireball", {2: ["magicmissile", "magicmissileshoot", 4], 4: ["fireball", "fireballshoot", 6]}],
+	"ice": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["icepoke", "icepokeshoot", 6]}],
+	"lightning": ["zap", {}],
+	"earth": ["thornblast", {3: ["thornblast", "thornblastshoot", 5]}],
+	"wind": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4]}],
+	"nature": ["thornblast", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["thornblast", "thornblastshoot", 5]}],
+	"life": ["dualmagicmissile", {2: ["doublemagicmissile", "doublemagicmissileshoot", 4]}],
+	"death": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4]}],
+	"archmage": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4]}],
+}
+# prop: a model that stands on its origin, alone; cell and span its own.
+const PROPS := [
 	{"name": "grail", "prop": "res://models/flag.mdl", "cell": 48, "span": 1.3, "anims": [["idle", "on_ground", 1, 1000, false]]},
-	{"name": "heldstaff", "held": true, "anims": [["idle", "staffidle", 1, 1000, false], ["staff", "staffmiss1", 5, 0, true]]},
-	{"name": "heldfire", "held": true, "anims": [["idle", "fireballidle", 1, 1000, false], ["cast", "fireballshoot", 6, 0, true]]},
 ]
 
 var viewport: SubViewport
@@ -70,10 +80,25 @@ func _initialize() -> void:
 func _render_all() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	var wanted := OS.get_cmdline_user_args()
-	for sheet: Dictionary in SHEETS:
+	for sheet: Dictionary in _sheets():
 		if wanted.is_empty() or wanted.has(sheet.name):
 			await _render(sheet)
 	quit()
+
+
+func _sheets() -> Array:
+	var all := PROPS.duplicate()
+	for element: String in CLASSES:
+		var body := BODY.map(func(a: Array) -> Array: return [a[0], a[1].replace("%s", CLASSES[element][0])] + a.slice(2))
+		all.append({"name": element, "element": element, "team": 2, "anims": body})
+		all.append({"name": element + "1", "element": element, "held": true,
+				"anims": [["idle", "staffidle", 1, 1000, false], ["staff", "staffmiss1", 5, 0, true]]})
+		var spells: Dictionary = CLASSES[element][1]
+		for slot: int in spells:
+			var spell: Array = spells[slot]
+			all.append({"name": element + str(slot), "element": element, "held": true,
+					"anims": [["idle", spell[0] + "idle", 1, 1000, false], ["cast", spell[1], spell[2], 0, true]]})
+	return all
 
 
 func _model(path: String) -> Node3D:
@@ -97,7 +122,7 @@ func _render(sheet: Dictionary) -> void:
 	var held: bool = sheet.get("held", false)
 	var extra: Node3D = null  # the staff in a wizard's hand
 	var prop: String = sheet.get("prop", "")
-	var model := _model(prop if prop else "res://models/hands/fire.mdl" if held else "res://models/player/fire.mdl")
+	var model := _model(prop if prop else "res://models/%s/%s.mdl" % ["hands" if held else "player", sheet.element])
 	viewport.add_child(model)
 	_skin(model, sheet.get("team", 1))
 	var cell: int = HELD_CELL if held else sheet.get("cell", CELL)
@@ -116,7 +141,7 @@ func _render(sheet: Dictionary) -> void:
 	else:
 		model.rotation.y = MODEL_FRONT
 		model.position.y = MODEL_CENTRE
-		var staff := _model("res://models/staves/fire.mdl")
+		var staff := _model("res://models/staves/%s.mdl" % sheet.element)
 		viewport.add_child(staff)
 		staff.rotation.y = MODEL_FRONT
 		staff.position.y = MODEL_CENTRE

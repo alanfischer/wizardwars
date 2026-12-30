@@ -3,10 +3,6 @@ extends Resource
 
 const Movement = preload("res://addons/pmove/movement.gd")
 
-## How far off a wall a pellet still reaches a body, for the shotgun's second pass at a shot
-## that hit geometry instead of a hitbox.
-const SPLASH_REACH := 0.8
-
 @export var element: int = GameConsts.Element.FIRE
 @export var hand_model_path := ""
 @export var hand_idle_anim := ""
@@ -159,57 +155,6 @@ func _fire_tail(attacker: Node3D) -> void:
 	var anim_player: AnimationPlayer = attacker.get("_hand_anim_player")
 	if anim_player:
 		play_attack_anim(anim_player)
-
-
-## Spread-cone hitscan pellets with tracer beams, used by thornblast/pebbleblast/etc.
-func _fire_shotgun_blast(attacker: Node3D, aim_from: Vector3, aim_dir: Vector3,
-		pellet_count: int, spread: float, fire_range: float,
-		pellet_damage: float, beam_color: Color, hand_offset: float = 0.3) -> void:
-	var aim := Combat.get_aim(attacker, aim_from, aim_dir)
-
-	var axes := GeomUtil.perpendicular_axes(aim.aim_dir)
-	var right: Vector3 = axes[0]
-	var up: Vector3 = axes[1]
-
-	var scene_root := attacker.get_tree().current_scene
-
-	var hand_right: Vector3 = aim.aim_dir.cross(Vector3.UP).normalized()
-	var hand_pos: Vector3 = aim.from + aim.aim_dir * 1.0 - hand_right * hand_offset + Vector3(0, -0.3, 0)
-
-	var excludes := Combat.collect_hitscan_excludes(attacker)
-	var cosmetics := _fire_cosmetics(attacker)
-	for i in pellet_count:
-		var spread_r := randf_range(-spread, spread)
-		var spread_u := randf_range(-spread, spread)
-		var pellet_dir = (aim.aim_dir + right * spread_r + up * spread_u).normalized()
-
-		var ray := Combat.hitscan(attacker, aim.from, pellet_dir, fire_range, RID(),
-			GameConsts.MASK_HITSCAN, true, excludes)
-
-		if scene_root and cosmetics:
-			BeamSystem.create_oneshot(scene_root, hand_pos, ray.impact_pos, {
-				"color": beam_color,
-				"width": 0.06,
-				"fade_time": 0.3,
-			})
-
-		if NetworkManager.is_authoritative_fire(attacker) and not ray.result.is_empty():
-			var hit := Combat.apply_hitscan_damage(ray, pellet_damage, GameConsts.DamageType.PHYSICAL, attacker)
-			if not hit:
-				# Nudge off the wall along its normal — an embedded LOS ray reports blocked even past it.
-				var los_from: Vector3 = ray.impact_pos + ray.impact_norm * 0.05
-				for node in SpatialQuery.nodes_near(&"damageable", ray.impact_pos, SPLASH_REACH):
-					if node == attacker:
-						continue
-					var center: Vector3 = SpatialQuery.collision_center(node)
-					if ray.impact_pos.distance_to(center) > SPLASH_REACH:
-						continue
-					if Combat.los_blocked(ray.space, los_from, node):
-						continue
-					node.take_damage(pellet_damage, GameConsts.DamageType.PHYSICAL, attacker)
-					break
-
-	_fire_tail(attacker)
 
 
 func fire(_attacker: Node3D, _aim_from: Vector3 = Vector3.INF, _aim_dir: Vector3 = Vector3.ZERO, _charge_percent: float = 0.0, _secondary: bool = false) -> bool:
