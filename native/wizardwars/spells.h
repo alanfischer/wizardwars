@@ -1,5 +1,5 @@
 // The spells the native builds have, of those the wizards carry (wizards_gen.h): what a trigger, a bot and the screen want of
-// each. What a spell does is its script's (src/shared/), and duel.h's. A slot whose spell isn't here is passed over.
+// each. What a spell does is its script's (src/shared/), and arena.h's. A slot whose spell isn't here is passed over.
 #pragma once
 #include <stdint.h>
 

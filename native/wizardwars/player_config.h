@@ -1,6 +1,6 @@
 // The Fire Wizard, for the engine's walk (lite-godot's walk_player.h includes this from whichever game
 // it is built with): how fast they go, in pmove's terms. The other classes' speeds are put in its place
-// as a match begins (duel.h's gait_of).
+// as a match begins (player.h's gait_of).
 #pragma once
 #include <pmove.h>
 

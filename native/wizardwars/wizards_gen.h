@@ -11,7 +11,7 @@ enum class harm : uint8_t { PHYSICAL, FIRE, ICE, LIGHTNING, DEATH, RAISING };
 enum spell : uint8_t { STAFF, MISSILE, COMET, DOUBLE_MISSILE, LIFE_RAY, FORCE_BLAST, SACRIFICE, DEATH_RAY, SKULL, GRIMFEAST, FLAMELICK, FIREBALL, FISSURE, MIND_MISSILE, ICE_POKE, FREEZE_RAY, INVISIBILITY, LIGHTNINGBOLT, SPOTBOLT, THORNBLAST, BEANSTALK, THORNPLANT, ROLLING_STONE, PEBBLEBLAST, BIRD, BEAR_SPELL, UPDRAFT, LEVITATE, CLONE, BEAR_BITE, spells };
 struct weapon {
 	spell is;
-	harm missile; // what it hurts with, if it is one: any other spell's is its own (duel.h's cast)
+	harm missile; // what it hurts with, if it is one: any other spell's is its own (arena.h's cast)
 	int32_t bot_range; // 0: the bots don't fight with it
 };
 struct wizard {

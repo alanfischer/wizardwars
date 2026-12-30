@@ -77,7 +77,7 @@ template <class Say> void all(const uint8_t * map, Say say) {
 	}
 }
 
-// The doors walked at: the duel's own, which finds them anew as it begins.
+// The doors walked at: the match's own, which finds them anew as it begins.
 inline doors::all & tried() { return const_cast<doors::all &>(game::arena().doors()); }
 
 // How far a wizard of team gets, whole map units, from in front of door i of the map's and walking at it, yaw a

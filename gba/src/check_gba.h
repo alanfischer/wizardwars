@@ -1,5 +1,5 @@
 // The check ROM's side of lite-godot's platform_gba.cpp (GBA_CHECK, `make check`): the autopilot's
-// keys, a clock that moves 1/30 s a frame, the duels logged once a second, and some frames saved
+// keys, a clock that moves 1/30 s a frame, the matches logged once a second, and some frames saved
 // ("SHOT name", for lite-godot's mgba_run.c). Included by platform_gba.cpp alone.
 #pragma once
 #include "autopilot.h"
@@ -17,7 +17,7 @@ uint32_t tick_began;
 int goals_left_out;
 int chains_left_out;
 int left_out; // brush entities, or parts of them, there was no room for
-// What the frames of the leg's own map cost, but for the menu's and the one that sets the duel up.
+// What the frames of the leg's own map cost, but for the menu's and the one that sets the match up.
 struct {
 	uint32_t frame_most, frames;
 	uint32_t slowest, slowest_sprites, over_100ms;
@@ -112,7 +112,7 @@ void present() {
 	keep_most(chains_left_out, game::arena().chains().left_out());
 	keep_most(left_out, brushes::now.left_out);
 	if (frame_no % 30 == 20) {
-		log_number("SHOT duel", 10000 + frame_no);
+		log_number("SHOT match", 10000 + frame_no);
 		for (int i = 0; i < 2; i++) // shown for two whole frames more, so that mgba_run saves this one
 			wait_vblank();
 	}
