@@ -90,8 +90,10 @@ int main(int argc, char ** argv) {
 			    b.seen & 1 << status::BURNING ? ", burnt" : "", b.seen & 1 << status::FROSTED ? ", froze" : "");
 			fprintf(stderr, "%s%s%s%s", b.seen & autopilot::a_bear ? ", was a bear" : "", b.seen & autopilot::bit ? ", bit" : "", b.seen & autopilot::ate ? ", ate" : "",
 			    b.seen & autopilot::rose ? ", rose" : "");
-			// Poison, fire and frost; a feast, a bear and its bite, a rise; nobody else's spells do any such thing.
-			const int should = e == wizards::DEATH ? 1 << status::POISON | autopilot::ate : e == wizards::EARTH ? autopilot::a_bear | autopilot::bit : e == wizards::WIND ? autopilot::rose : e == wizards::FIRE ? 1 << status::BURNING : e == wizards::ICE ? 1 << status::FROSTED : 0;
+			fprintf(stderr, "%s%s%s%s", b.seen & autopilot::cracked ? ", cracked the air" : "", b.seen & autopilot::doubled ? ", was two" : "", b.seen & autopilot::climbed ? ", climbed" : "",
+			    b.seen & autopilot::stung ? ", stung" : "");
+			// Poison, fire and frost; a feast, a bear and its bite, a rise, a fissure, a clone, a stalk and a thornplant; nobody else's spells do any such thing.
+			const int should = e == wizards::DEATH ? 1 << status::POISON | autopilot::ate : e == wizards::EARTH ? autopilot::a_bear | autopilot::bit : e == wizards::WIND ? autopilot::rose | autopilot::doubled : e == wizards::NATURE ? autopilot::climbed | autopilot::stung : e == wizards::FIRE ? 1 << status::BURNING | autopilot::cracked : e == wizards::ICE ? 1 << status::FROSTED : 0;
 			failed |= !b.harm || b.seen != should;
 			for (int i = 1; i < w.slots; i++)
 				if (spells::here(w.carries[i])) {

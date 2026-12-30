@@ -25,9 +25,10 @@ constexpr uint32_t after_ticks[game::num_maps] = { 1300, 800, 600, 1000 }; // th
 constexpr uint32_t next_ticks = 100; // on the next map
 inline int leg = 0; // the map it is here for, or bouts_leg
 constexpr int bouts_leg = game::num_maps, legs = bouts_leg + 1;
-constexpr uint32_t bout_ticks = 240; // with its menu
+constexpr uint32_t bout_ticks = 240, grows_ticks = 260; // with its menu, and how much longer the wizard has whose plant has to grow first
+constexpr uint32_t bout_from(int n) { return static_cast<uint32_t>(n) * bout_ticks + (n > wizards::NATURE ? grows_ticks : 0); }
 constexpr int home_of(int leg) { return leg == bouts_leg ? 0 : leg; } // the map it is played on
-inline uint32_t leg_ticks() { return leg == bouts_leg ? wizards::elements * bout_ticks : menu_ticks + duels[leg] + after_ticks[leg]; } // till it leaves that
+inline uint32_t leg_ticks() { return leg == bouts_leg ? bout_from(wizards::elements) : menu_ticks + duels[leg] + after_ticks[leg]; } // till it leaves that
 inline uint32_t ticks() { return leg_ticks() + (leg == bouts_leg ? 0 : menu_ticks + next_ticks); }
 
 // What came of the pickup and the fall, for the check on the PC to insist on.
@@ -53,9 +54,9 @@ inline tried after_duel[game::num_maps];
 struct bout {
 	uint8_t casts[5];
 	int32_t harm;
-	uint8_t seen; // what it left the other with, a bit for each status::Status; and what became of itself, one of these
+	uint16_t seen; // what it left the other with, a bit for each status::Status; and what became of itself and its own, some of these
 };
-enum marks : uint8_t { a_bear = 1 << 4, bit = 1 << 5, ate = 1 << 6, rose = 1 << 7 };
+enum marks : uint16_t { a_bear = 1 << 4, bit = 1 << 5, ate = 1 << 6, rose = 1 << 7, cracked = 1 << 8, doubled = 1 << 9, climbed = 1 << 10, stung = 1 << 11 };
 inline bout bouts[wizards::elements];
 
 // A line of how wizard w does: where (whole map units, from the map's corner so that none is below
@@ -337,7 +338,10 @@ inline uint32_t at_button(const duel::arena & a) {
 inline uint32_t bout_keys(uint32_t ticks_so_far) {
 	using namespace platform;
 	const duel::arena & a = game::arena();
-	const uint32_t n = ticks_so_far / bout_ticks, into = ticks_so_far % bout_ticks;
+	static int n;
+	while (n + 1 < wizards::elements && ticks_so_far >= bout_from(n + 1))
+		n++;
+	const uint32_t into = ticks_so_far - bout_from(n);
 	const wizards::element yours = static_cast<wizards::element>(n % wizards::elements), theirs = static_cast<wizards::element>((n + 1) % wizards::elements);
 	if (game::choosing()) {
 		if (into % 2 == 0)
@@ -360,6 +364,8 @@ inline uint32_t bout_keys(uint32_t ticks_so_far) {
 			b.seen |= bear ? bit : 0;
 		}
 		b.seen |= (you.beast.is_bear ? a_bear : 0) | (remains && !bot.remains && bot.dead ? ate : 0) | (you.levitates() && walk::body().velocity[1].raw > duel::metre ? rose : 0);
+		b.seen |= (a.fissure().flying && a.fissure().mind.phase != fissure::LENGTHENS ? cracked : 0) | (a.clone().there ? doubled : 0) | (a.thornplant().mind.shooting ? stung : 0);
+		b.seen |= a.beanstalk().there && walk::on_ladder() && you.pos[1] - mover::body_feet > a.beanstalk().foot[1] + duel::metre ? climbed : 0; // the map has no other ladder where they are
 	}
 	mana = you.mana, health = bot.health, held = static_cast<int8_t>(you.held), clock = a.clock(), bear = you.beast.is_bear, remains = bot.remains;
 	if (you.dead)
@@ -380,6 +386,30 @@ inline uint32_t bout_keys(uint32_t ticks_so_far) {
 	}
 	for (int s = status::POISON; s <= status::FROSTED; s++)
 		b.seen |= bot.ailing(s) << s;
+	// What needs all their mana, or a run, or time: before anything else.
+	const uint32_t since = into - menu_ticks;
+	for (int i = 1; i < you.is->slots; i++) {
+		const wizards::spell is = you.is->carries[i].is;
+		const uint32_t gets = is == wizards::FISSURE ? 20 : is == wizards::CLONE ? 30 : is == wizards::BEANSTALK ? 55 : is == wizards::THORNPLANT ? 90 : 0;
+		if (since >= gets || (is != wizards::BEANSTALK && b.casts[i]))
+			continue;
+		if (you.held != i)
+			return into % 2 ? uint32_t(act_item_next) : 0u;
+		const uint32_t now_and_then = since % 2 ? uint32_t(act_attack) : 0u;
+		if (is == wizards::BEANSTALK) // two segments or so, and up them
+			return since < 28 ? uint32_t(act_attack) : uint32_t(act_forward | act_look_up);
+		if (is == wizards::CLONE)
+			return act_forward | (space::length(walk::body().velocity[0].raw, walk::body().velocity[2].raw) > 6 * duel::metre ? now_and_then : 0u);
+		return now_and_then;
+	}
+	if (const duel::thorns & t = a.thornplant(); t.there && !t.mind.growing && !(b.seen & stung)) { // by it, for the bot to come there
+		if (into % 20 == 0) {
+			const int turn = static_cast<int>(into / 20 % 8) * 128; // a side of it, for where there is room
+			const int32_t by[3] = { t.foot[0] + space::way_x(turn) * 320, t.foot[1] + mover::body_feet + duel::eye_height + duel::unit, t.foot[2] + space::way_z(turn) * 320 };
+			loop::place(by, 0);
+		}
+		return 0;
+	}
 	int32_t eye[3];
 	you.eye(eye);
 	bool casts = false;

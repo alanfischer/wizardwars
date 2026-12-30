@@ -33,15 +33,20 @@ const BODY := [
 	["die", "die_simple", 4, 0, true],
 ]
 ## Each class's: how its body casts, and by slot, what its hand does with a spell the native builds have: <it>idle, the
-## animation that casts, and in how many frames: one of a ray's, which is cast anew four times a second while it is held.
+## animation that casts, and in how many frames: one of a ray's, which is cast anew four times a second while it is held. And
+## then what more there is: a charge as it grows is its "run", and a whole one its "staff".
 const CLASSES := {
-	"fire": ["fireball", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["flamelick", "flamelickshoot", 4], 4: ["fireball", "fireballshoot", 6]}],
+	"fire": ["fireball", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["flamelick", "flamelickshoot", 4], 4: ["fireball", "fireballshoot", 6],
+			5: ["fireball", "fireballshoot", 5]}],
 	"ice": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["icepoke", "icepokeshoot", 6], 4: ["iceray", "icerayshoot", 1], 5: ["iceray", "icerayidle", 1]}],
-	"lightning": ["zap", {2: ["lightningbolt", "lightningboltshoot", 2]}],
+	"lightning": ["zap", {2: ["lightningbolt", "lightningboltshoot", 2],
+			3: ["spotbolt", "spotboltshoot", 4, [["run", "spotboltcharge", 4, 350, false], ["staff", "spotboltchargefull", 4, 0, false]]]}],
 	"earth": ["thornblast", {2: ["rollingstone", "rollingstoneshoot", 5], 3: ["thornblast", "thornblastshoot", 5], 4: ["bird", "birdshoot", 5],
 			5: ["staff", "staffidle", 1]}],
-	"wind": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["updraft", "updraftshoot", 4], 4: ["fly", "flyidle", 1]}],
-	"nature": ["thornblast", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["thornblast", "thornblastshoot", 5]}],
+	"wind": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["updraft", "updraftshoot", 4], 4: ["fly", "flyidle", 1],
+			5: ["updraft", "updraftshoot", 4]}],
+	"nature": ["thornblast", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["thornblast", "thornblastshoot", 5],
+			4: ["beanstalk", "beanstalkidle", 1], 5: ["beanstalk", "beanstalkidle", 1]}],
 	"life": ["dualmagicmissile", {2: ["doublemagicmissile", "doublemagicmissileshoot", 4], 3: ["liferay", "liferayshoot", 1],
 			4: ["forceblast", "forceblastshoot", 5], 5: ["forceblast", "forceblastshoot", 3]}],
 	"death": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["deathray", "deathrayshoot", 1], 4: ["skull", "skullshoot", 5], 5: ["staff", "staffmiss1", 3]}],
@@ -56,6 +61,14 @@ const PROPS := [
 	{"name": "stone", "prop": "res://models/rollingstone.mdl", "cell": 28, "span": 0.65, "middle": 0.0, "anims": [["idle", "roll1", 4, 0, false]]},
 	{"name": "bear1", "element": "bear", "held": true, "anims": [["idle", "biteidle", 1, 1000, false], ["staff", "biteattack", 5, 0, true],
 			["cast", "biteidle", 1, 1000, true]]},
+	{"name": "stalk", "prop": "res://models/beanstalk.mdl", "cell": 40, "span": 1.2, "turned": PI / 2.0, "anims": [["idle", "idle", 1, 1000, false]]},
+	# How it grows is its "run", and its shot its "cast": half as fast again as the models have them (thornplant.gd).
+	{"name": "thorn1", "prop": "res://models/npc/thornbush1.mdl", "cell": 72, "span": 2.2, "anims": [["idle", "thornplant2_idle1", 2, 740, false],
+			["run", "thornplant2_grow", 5, 2000, true], ["cast", "thornplant2_attack", 3, 267, true]]},
+	{"name": "thorn2", "prop": "res://models/npc/thornbush2.mdl", "cell": 72, "span": 2.2, "anims": [["idle", "thornplant2_2_idle1", 2, 740, false],
+			["run", "thornplant2_2_grow", 5, 2000, true], ["cast", "thornplant2_2_attack", 3, 267, true]]},
+	{"name": "thorn3", "prop": "res://models/npc/thornbush3.mdl", "cell": 96, "span": 3.2, "anims": [["idle", "thornplant2_3_idle1", 2, 740, false],
+			["run", "thornplant2_3_grow", 5, 2000, true], ["cast", "thornplant2_3_attack", 3, 267, true]]},
 	{"name": "grail", "prop": "res://models/flag.mdl", "cell": 48, "span": 1.3, "anims": [["idle", "on_ground", 1, 1000, false]]},
 ]
 
@@ -106,7 +119,7 @@ func _sheets() -> Array:
 		for slot: int in spells:
 			var spell: Array = spells[slot]
 			all.append({"name": element + str(slot), "element": element, "held": true,
-					"anims": [["idle", spell[0] + "idle", 1, 1000, false], ["cast", spell[1], spell[2], 0, true]]})
+					"anims": [["idle", spell[0] + "idle", 1, 1000, false], ["cast", spell[1], spell[2], 0, true]] + (spell[3] if spell.size() > 3 else [])})
 	return all
 
 

@@ -17,10 +17,13 @@
 #include "bear_gen.h"
 #include "bolt_gen.h"
 #include "burst_gen.h"
+#include "charge_gen.h"
+#include "clone_gen.h"
 #include "comet_gen.h"
 #include "door_gen.h"
 #include "duel_bot_gen.h"
 #include "fireball_gen.h"
+#include "fissure_gen.h"
 #include "goal_gen.h"
 #include "goal_rules_gen.h"
 #include "hold_gen.h"
@@ -28,6 +31,7 @@
 #include "hurt_gen.h"
 #include "item_gen.h"
 #include "pellets_gen.h"
+#include "planter_gen.h"
 #include "potatoc_gen.h"
 #include "ray_gen.h"
 #include "relay_gen.h"
@@ -37,9 +41,11 @@
 #include "staff_gen.h"
 #include "status_gen.h"
 #include "stone_gen.h"
+#include "thornplant_gen.h"
 #include "touch_gen.h"
 #include "train_gen.h"
 #include "trigger_gen.h"
+#include "vitals_gen.h"
 
 namespace {
 
@@ -173,8 +179,9 @@ struct body {
 	void blow(real speed, real radius, real damage) { note(text("blow %.3f %.3f %.3f", speed / 1000.0, radius / 1000.0, damage / 1000.0)); }
 	// The comet's spell's: how each foe is, turned about by what is sensed.
 	int32_t foes() { return whole("foes"); }
+	real how_far() { return sense["distance"]; }
 	real how_far(int32_t i) { return (i * 37 + whole("far")) % 120 * 1000; }
-	real facing(int32_t i) { return ((i * 29 + whole("faces")) % 200 - 100) * 10; }
+	real facing(int32_t i = 0) { return ((i * 29 + whole("faces")) % 200 - 100) * 10; }
 	bool in_sight(int32_t i) { return (i * 5 + whole("hides")) % 3 != 0; }
 	// What seeks.
 	bool prey_lives() { return on("lives"); }
@@ -183,7 +190,7 @@ struct body {
 		return on("there");
 	}
 	void found() { note("found"); }
-	void turn(real degrees, real dt) { note(text("turn %.3f %.3f", degrees / 1000.0, dt / 1000.0)); }
+	void turn(real degrees, real dt = 0) { note(text("turn %.3f %.3f", degrees / 1000.0, dt / 1000.0)); }
 	void steer(real dt) { note(text("steer %.3f", dt / 1000.0)); }
 	void drop(bool struck) { note(text("drop %d", struck)); }
 	void show_leaving(real seconds) { note(text("show_leaving %.3f", seconds / 1000.0)); }
@@ -204,6 +211,42 @@ struct body {
 	}
 	void ran_dry() { note("ran_dry"); }
 	void change(bool bear) { note(text("change %d", bear)); }
+	// What has health; a fissure, a charge and a clone.
+	void felled() { note("felled"); }
+	void show_widening() { note("show_widening"); }
+	void go_off(real damage, real radius) { note(text("go_off %.3f %.3f", damage / 1000.0, radius / 1000.0)); }
+	void backfire() { note("backfire"); }
+	bool on_ground() { return on("ground"); }
+	real speed() { return sense["speed"]; }
+	void send(real degrees) { note(text("send %.3f", degrees / 1000.0)); }
+	void drift(real dt) { note(text("drift %.3f", dt / 1000.0)); }
+	// A planter's, and a thornplant's.
+	real now() { return sense["clock"]; }
+	bool stands() { return on("stands"); }
+	void warn() { note("warn"); }
+	void take_down() {
+		note("take_down");
+		sense["stands"] = 0;
+	}
+	bool plant() {
+		note("plant");
+		return on("planted");
+	}
+	void stand_still(bool still) { note(text("stand_still %d", still)); }
+	bool top_stands() { return on("top"); }
+	bool roof_within(real height) {
+		note(text("roof_within %.3f", height / 1000.0));
+		return on("roof");
+	}
+	void grow() { note("grow"); }
+	bool wants_nothing() { return on("nothing"); }
+	bool mendable() { return on("mendable"); }
+	real tend(real cost) {
+		note(text("tend %.3f", cost / 1000.0));
+		return sense["took"];
+	}
+	void shoot(real harm, real speed, bool spits) { note(text("shoot %.3f %.3f %d", harm / 1000.0, speed / 1000.0, spits)); }
+	real missing() { return sense["missing"]; }
 	// The spells' about a death.
 	void show_ring() { note("show_ring"); }
 	int32_t foes_near(real radius) {
@@ -355,6 +398,13 @@ bool play(const std::string & path, std::string & trace) {
 	hold::brain<body> hld;
 	bear::brain<body> br;
 	rite::brain<body> rit;
+	vitals::brain<body> vit;
+	fissure::brain<body> fis;
+	charge::brain<body> chg;
+	clone::brain<body> cln;
+	planter::brain<body> pla;
+	thornplant::brain<body> tho;
+	vit.body = fis.body = chg.body = cln.body = pla.body = tho.body = &b;
 	nose.body = seek.body = stn.body = hld.body = br.body = rit.body = &b;
 	potatoc::brain<body> pot;
 	train::brain<body> tr;
@@ -516,6 +566,60 @@ bool play(const std::string & path, std::string & trace) {
 			hld.let_go();
 		else if (what == "hold think")
 			hld.think(thousandths(w[1]), thousandths(w[2]));
+		else if (what == "vitals begin")
+			vit.begin(thousandths(w[1]));
+		else if (what == "vitals mends") {
+			vit.regen_amount = thousandths(w[1]);
+			vit.regen_interval = thousandths(w[2]);
+		} else if (what == "vitals hurt")
+			vit.hurt(thousandths(w[1]));
+		else if (what == "vitals mend")
+			vit.mend(thousandths(w[1]));
+		else if (what == "vitals fell")
+			vit.fell();
+		else if (what == "vitals think")
+			vit.think(thousandths(w[1]));
+		else if (what == "fissure think")
+			fis.think(thousandths(w[1]));
+		else if (what == "charge begin")
+			chg.begin();
+		else if (what == "charge clear")
+			chg.clear();
+		else if (what == "charge think")
+			chg.think(thousandths(w[1]), thousandths(w[2]));
+		else if (what == "charge share")
+			said = text(" -> %.3f %.3f", chg.share_at(chg.time) / 1000.0, chg.harm_of(chg.share_at(chg.time)) / 1000.0);
+		else if (what == "clone ready")
+			said = text(" -> %d", cln.ready());
+		else if (what == "clone cast")
+			cln.cast(w[1] == "1");
+		else if (what == "clone think")
+			cln.think(thousandths(w[1]));
+		else if (what == "planter stalk_ready")
+			said = text(" -> %d", pla.stalk_ready());
+		else if (what == "planter cast_stalk")
+			pla.cast_stalk();
+		else if (what == "planter let_go")
+			pla.let_go();
+		else if (what == "planter thorn_ready")
+			said = text(" -> %d", pla.thorn_ready());
+		else if (what == "planter thorn_price")
+			said = text(" -> %.3f", pla.thorn_price() / 1000.0);
+		else if (what == "planter cast_thorn")
+			said = text(" -> %.3f", pla.cast_thorn() / 1000.0);
+		else if (what == "thornplant grown")
+			tho.grown();
+		else if (what == "thornplant shot")
+			tho.shot();
+		else if (what == "thornplant is")
+			said = text(" -> %.3f %.3f %.3f %.3f %.3f %.3f", tho.whole() / 1000.0, tho.damage() / 1000.0, tho.rests() / 1000.0, tho.reach() / 1000.0,
+			    tho.prick() / 1000.0, tho.push() / 1000.0);
+		else if (what == "thornplant nothing")
+			said = text(" -> %d", tho.wants_nothing());
+		else if (what == "thornplant tend")
+			said = text(" -> %.3f", tho.tend(thousandths(w[1]), thousandths(w[2])) / 1000.0);
+		else if (what == "thornplant think")
+			tho.think(thousandths(w[1]));
 		else if (what == "bear turn")
 			br.turn();
 		else if (what == "bear clear")
@@ -677,6 +781,19 @@ bool play(const std::string & path, std::string & trace) {
 			state = text("paid %d left %.3f", hld.paid, b.sense["left"] / 1000.0);
 		else if (kind == "bear")
 			state = text("bear %d wait %.3f left %.3f", br.is_bear, br.wait / 1000.0, b.sense["left"] / 1000.0);
+		else if (kind == "vitals")
+			state = text("health %.3f of %.3f dead %d last %.3f wait %.3f", vit.health / 1000.0, vit.max_health / 1000.0, vit.is_dead, vit.last_damage / 1000.0,
+			    vit.regen_wait / 1000.0);
+		else if (kind == "fissure")
+			state = text("phase %d age %.3f", static_cast<int>(fis.phase), fis.age / 1000.0);
+		else if (kind == "charge")
+			state = text("charging %d %.3f", chg.charging, chg.time / 1000.0);
+		else if (kind == "clone")
+			state = text("age %.3f", cln.age / 1000.0);
+		else if (kind == "planter")
+			state = text("building %d warned %.3f", pla.building, pla.warned_at / 1000.0);
+		else if (kind == "thornplant")
+			state = text("level %d growing %d shooting %d wait %.3f", tho.level, tho.growing, tho.shooting, tho.wait / 1000.0);
 		else if (kind == "touch")
 			state = text("fired %d rest %.3f", tch.fired, tch.rest_left / 1000.0);
 		else if (kind == "train")

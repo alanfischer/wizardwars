@@ -1,5 +1,5 @@
 // The spells the native builds have, of those the wizards carry (wizards_gen.h): what a trigger, a bot and the screen want of
-// each. What a spell does is its brain's, and its body in duel.h. A slot whose spell isn't here yet is passed over.
+// each. What a spell does is its brain's, and its body in duel.h. A slot whose spell isn't here is passed over.
 #pragma once
 #include <stdint.h>
 
@@ -7,10 +7,14 @@
 #include "bolt_gen.h"
 #include "burst_gen.h"
 #include "caption.h"
+#include "charge_gen.h"
+#include "clone_gen.h"
 #include "comet_gen.h"
 #include "fireball_gen.h"
+#include "fissure_gen.h"
 #include "hold_gen.h"
 #include "pellets_gen.h"
+#include "planter_gen.h"
 #include "ray_gen.h"
 #include "rite_gen.h"
 #include "seeker_gen.h"
@@ -44,6 +48,10 @@ using comets = comet::brain<nothing>;
 using holds = hold::brain<nothing>;
 using rites = rite::brain<nothing>;
 using bears = bear::brain<nothing>;
+using rifts = fissure::brain<nothing>;
+using charges = charge::brain<nothing>;
+using clones = clone::brain<nothing>;
+using planters = planter::brain<nothing>;
 constexpr uint32_t once = 1u << 30; // heard as it begins, and no more
 constexpr uint32_t pulse_ms = rays::COOLDOWN + 50; // a ray's hand stays out from one pulse to the next
 
@@ -74,6 +82,11 @@ struct table {
 		of[wizards::SACRIFICE] = { "SACRIFICE", "sacrifice", rites::SACRIFICE_COOLDOWN, rites::SACRIFICE_MANA, 480, false, false };
 		of[wizards::GRIMFEAST] = { "GRIMFEAST", nullptr, rites::GRIMFEAST_COOLDOWN, rites::GRIMFEAST_MANA, 540, false, false };
 		of[wizards::BEAR_SPELL] = { "BEAR FORM", nullptr, bears::COOLDOWN, bears::MANA, 480, false, false };
+		of[wizards::FISSURE] = { "FISSURE", "fissure_cast", rifts::COOLDOWN, rifts::MANA, 720, false, false };
+		of[wizards::SPOTBOLT] = { "SPOT BOLT", "spotbolt", charges::COOLDOWN, charges::MANA, 600, false, false };
+		of[wizards::CLONE] = { "CLONE", "updraft_cast", clones::COOLDOWN, clones::MANA, 480, false, false };
+		of[wizards::BEANSTALK] = { "BEANSTALK", nullptr, planters::STALK_COOLDOWN, planters::STALK_MANA, pulse_ms, true, false };
+		of[wizards::THORNPLANT] = { "THORNPLANT", nullptr, planters::THORN_COOLDOWN, planters::THORN_MANA, 480, false, false };
 		of[wizards::BEAR_BITE] = { "BITE", nullptr, bears::BITE_COOLDOWN, 0, 540, false, false };
 	}
 };

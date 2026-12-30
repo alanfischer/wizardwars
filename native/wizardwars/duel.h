@@ -16,12 +16,15 @@
 #include "brushes.h"
 #include "burst_gen.h"
 #include "caption.h"
+#include "charge_gen.h"
 #include "chains.h"
+#include "clone_gen.h"
 #include "comet_gen.h"
 #include "doors.h"
 #include "draw_list.h"
 #include "duel_bot_gen.h"
 #include "fireball_gen.h"
+#include "fissure_gen.h"
 #include "goals.h"
 #include "hold_gen.h"
 #include "homing_gen.h"
@@ -30,6 +33,7 @@
 #include "loop.h"
 #include "mover.h"
 #include "pellets_gen.h"
+#include "planter_gen.h"
 #include "platform.h"
 #include "ray_gen.h"
 #include "rite_gen.h"
@@ -40,8 +44,10 @@
 #include "staff_gen.h"
 #include "status_gen.h"
 #include "stone_gen.h"
+#include "thornplant_gen.h"
 #include "trains.h"
 #include "trigger_gen.h"
+#include "vitals_gen.h"
 #include "walk.h"
 #include "wizards_gen.h"
 #include "words.h"
@@ -58,6 +64,8 @@ constexpr uint32_t respawn_ms = 5000; // player.gd's RESPAWN_DELAY
 constexpr int32_t eye_height = pmove::eye_above_origin << 16; // over the centre of a wizard's box
 constexpr int32_t unit = 1 << 16; // a map unit
 enum { you = 0, bot = 1, wizards = 2 };
+// What else a line can meet (arena::trace): your thornplant, and the segments of your beanstalk from the lowest up.
+enum { the_thorns = wizards, the_stalk };
 enum team : uint8_t { none = 0, blue = 1, red = 2 }; // GameConsts.Team, the map's team_no
 
 // v thousandths of a metre (of a metre a second) along dir (Q14).
@@ -82,7 +90,8 @@ inline pmove::config gait_of(const wizards::wizard & w, int32_t grip = 1000, int
 struct missile : shots::shot {
 	using real = int32_t;
 	int8_t owner = nobody; // whose the harm is
-	int8_t met = nobody; // the wizard its last flight ended at, if it did at one
+	int8_t met = nobody; // the wizard its last flight ended at, or the plant, if it did at one
+	bool met_wizard() const { return met != nobody && met < wizards; }
 	arena * world = nullptr;
 
 	bool advance(real dt); // Projectile._sweep_and_advance
@@ -101,11 +110,11 @@ struct ball : missile {
 };
 constexpr int max_balls = 6; // a caster's 1.7 s apart, and none flies longer than 5 s
 
-// A bolt, as src/projectiles/bolt.gd is in Godot: a missile or a shard of ice. And a pellet, which has hit already as it is cast:
+// A bolt, as src/projectiles/bolt.gd is in Godot: a missile, a shard of ice or a thornplant's spore. And a pellet, which has hit already as it is cast:
 // only the light of it is still on its way.
 struct dart : missile {
 	static constexpr uint32_t burst_for = 300;
-	enum look : uint8_t { plain, poison, violet, ice, thorn, pebble, flame, gust, halo, gore, dust };
+	enum look : uint8_t { plain, poison, violet, ice, thorn, pebble, spore, flame, gust, halo, gore, dust };
 	bolt::brain<dart> mind;
 	look as = plain;
 	harm does = harm::PHYSICAL;
@@ -124,6 +133,7 @@ constexpr int max_darts = 24; // two casters' shards, and more; past that the ol
 // What shows of a beam: one of a wizard's, from their hand. A ray's end goes where they aim for as long as they hold it.
 struct beam {
 	static constexpr uint32_t zap_for = 200; // LightningboltWeapon.BEAM_FADE_TIME
+	static constexpr uint32_t strike_for = 500; // SpotBoltStrike.FADE_TIME
 	wizards::spell of = wizards::STAFF;
 	bool met = false; // something, at its end
 	uint32_t left_ms = 0; // that it has still to show
@@ -192,6 +202,124 @@ struct boulder : missile {
 	void show_fading(real) {}
 };
 constexpr int max_boulders = 6; // a caster's a second apart, for 2.6
+
+// A fissure, as src/monsters/fissure.gd is in Godot: a crack in the air along its caster's aim.
+struct rift : missile {
+	static constexpr uint32_t burst_for = 0;
+	fissure::brain<rift> mind;
+	int32_t way[3] {}; // Q14
+
+	void show_widening() {}
+	void go_off(real damage, real radius);
+};
+
+// The likeness of an aeromancer that runs on as they turn aside: yours, as the bots don't cast it. The spell's body as well.
+struct likeness {
+	using real = int32_t;
+	arena * world = nullptr;
+	bool there = false;
+	int32_t pos[3] {}, was[3] {}, vel[3] {};
+	int yaw = 0;
+	clone::brain<likeness> mind;
+
+	bool on_ground();
+	real speed();
+	void send(real degrees);
+	void turn(real degrees);
+	void drift(real dt);
+	void gone() { there = false; }
+
+private:
+	void turned(real degrees, int32_t out[3]); // your way, level, turned to the left
+};
+
+// What the two plants have in common, yours both, as the bots plant none: where one stands, and what of planting it is the same
+// (planter_brain_host.gd).
+struct plant_root {
+	using real = int32_t;
+	arena * world = nullptr;
+	bool there = false;
+	int32_t foot[3] {};
+
+	real now() const;
+	bool stands() const { return there; }
+	void warn() { platform::play_voice("talk"); }
+
+protected:
+	bool root(); // before you, if there is ground
+	bool ride(); // on with what it stands on: whether that has moved
+	void end(const char * said); // and tells you, if it wasn't your doing
+
+private:
+	const brushes::one * on = nullptr; // the map's brush it stands on, and where that was
+	int32_t on_at[3] {};
+};
+using solid = walk_player::sim_t::solid_ptr;
+
+// A beanstalk, whose segments are each a node in Godot (src/monsters/beanstalk.gd). A body of hop's can neither grow nor go, so there
+// are five, of 1, 2, 4, 8 and 16 segments: those that add up to it stand one on another, and the rest are out of the way.
+struct stalk : plant_root {
+	static constexpr int most = 24, bodies = 5; // your mana is good for 20
+	using rules = planter::brain<stalk>;
+	rules hands;
+	vitals::brain<stalk> parts[most];
+	int tall = 0; // segments
+
+	void add(walk_player::sim_t & sim);
+	void think(real ms);
+	void fall(const char * said = nullptr);
+	// The planter's.
+	void take_down() { fall(); }
+	bool plant();
+	void stand_still(bool still);
+	bool top_stands() const { return there; }
+	bool roof_within(real height);
+	void grow();
+	// Its parts' (vitals_brain_host.gd).
+	void felled() { fall("Your beanstalk was destroyed!"); }
+	real weakest() const;
+
+private:
+	solid body[bodies] {};
+	void stack();
+};
+
+// A thornplant, as src/monsters/thornplant.gd is in Godot.
+struct thorns : plant_root {
+	using rules = planter::brain<thorns>;
+	using plants = thornplant::brain<thorns>;
+	rules hands;
+	plants mind;
+	vitals::brain<thorns> health;
+	int yaw = 0;
+	int32_t shows_ms = 0, pricks_in = 0;
+
+	void add(walk_player::sim_t & sim);
+	void think(real ms);
+	void fall(const char * said = nullptr);
+	anims::anim shows() const { return mind.growing ? anims::run : mind.shooting ? anims::cast : anims::idle; }
+	// The planter's.
+	void take_down() { fall(); }
+	bool plant();
+	real how_far();
+	real facing();
+	bool wants_nothing() { return mind.wants_nothing(); }
+	bool mendable() { return !mind.growing && missing() > 0; }
+	real tend(real cost);
+	// Its own mind's (thornplant_brain_host.gd).
+	bool find(real within);
+	void shoot(real harm, real speed, bool spits);
+	void grow();
+	real missing() { return health.max_health - health.health; }
+	void mend(real amount) { health.mend(amount); }
+	// Its health's.
+	void felled() { fall("Your thornplant was destroyed!"); }
+
+private:
+	solid body {};
+	void stand();
+	void from(int32_t at[3]) const;
+};
 constexpr int32_t use_range = 64 << 16; // local_player.gd's USE_RANGE
 
 struct wizard {
@@ -217,6 +345,10 @@ struct wizard {
 	staff_brain blow;
 	ailments ails;
 	beam ray;
+	charge::brain<wizard> power; // of what it holds, if that is charged
+	bool still = false; // it plants, and stands where it is
+	uint32_t rooted_ms = 0; // and by a fissure of its own
+	bool rooted() const { return still || rooted_ms; }
 	bool holds_ray() const { return !dead && trigger_down && ray.left_ms && ray.of == weapon().is && spell().drain; }
 	hold::brain<wizard> lasting; // the spell it holds, if that is one that lasts
 	uint32_t sung_ms = 0; // that that is still to be heard
@@ -227,8 +359,10 @@ struct wizard {
 	bool levitates() const { return !dead && lasting.paid && weapon().is == wizards::LEVITATE; }
 	bool hidden() const { return !dead && lasting.paid && weapon().is == wizards::INVISIBILITY; }
 	// What casting what it holds costs now. The bots pay for each pulse, and drink nothing besides (bot_brain.gd).
+	int32_t thorn_price();
+	int32_t spends = 0; // on this cast: what it costs, unless that turns out less
 	int32_t price() {
-		const int32_t whole = beast.is_bear ? 0 : spell().mana; // a bear's way back is free
+		const int32_t whole = beast.is_bear ? 0 : weapon().is == wizards::THORNPLANT ? thorn_price() : spell().mana; // a bear's way back is free
 		return id == you ? lasting.price(whole, spell().drain) : whole;
 	}
 	anims::anim anim = anims::idle; // its body's, and for you the hand's
@@ -271,10 +405,7 @@ struct wizard {
 		over();
 		show(anims::idle);
 	}
-	void over() { // the spell it held
-		lasting.let_go();
-		sung_ms = 0;
-	}
+	void over(); // the spell it held
 	void born_again() { // as it was before anything became of it
 		is = born;
 		beast.clear();
@@ -304,12 +435,23 @@ struct wizard {
 	void ended(int32_t) {}
 	// The trigger's (trigger_brain_host.gd).
 	bool armed() const { return !dead; }
-	bool charges() const { return false; }
+	bool charges() const { return id == you && weapon().is == wizards::SPOTBOLT; } // the bots let go at once (bot_brain.gd)
 	bool repeats() const { return spell().repeats; }
 	int32_t rest_ms() const { return rests; }
-	int32_t pull(bool secondary, real);
-	bool charge_up() { return false; }
-	real charge_down() { return -1; }
+	int32_t pull(bool secondary, real charge);
+	bool charge_up() {
+		if (mana < price())
+			return false;
+		power.begin();
+		return true;
+	}
+	real charge_down() {
+		const real share = power.charging ? power.share_at(power.time) : -1;
+		power.clear();
+		return share;
+	}
+	void backfire(); // charge_brain_host.gd's
+	real charged = 0; // the share this cast has
 	void hold_over() {
 		right_hand = false;
 		over();
@@ -330,7 +472,7 @@ struct wizard {
 	// The staff's (staff_brain_host.gd).
 	bool meets(real reach);
 	void strike(real damage);
-	int struck = nobody; // the wizard the staff met, or it was the map
+	int struck = nobody; // whom the staff met, or it was the map
 };
 
 // The bot: a wizard with a mind, walking by pmove as the player does.
@@ -344,6 +486,8 @@ struct rival : wizard {
 	space::dice luck;
 
 	const wizard & foe() const;
+	bool fooled = false; // it goes for your likeness, for as long as there is one, or till you hurt it
+	const int32_t * foe_pos() const;
 	bool foe_seen();
 	bool foe_hidden() { return foe().hidden(); }
 	real foe_distance();
@@ -362,6 +506,9 @@ struct rival : wizard {
 };
 
 constexpr int32_t skulls_middle = metre / 5, birds_middle = metre * 9 / 10, stones_middle = metre * 13 / 40; // over the bottom of their sprites (render_sprites.gd)
+
+using rift_rules = fissure::brain<rift>;
+using likeness_rules = clone::brain<likeness>;
 
 class arena : public chains::game {
 public:
@@ -394,6 +541,8 @@ public:
 			h = hunter {};
 		for (boulder & b : boulders_)
 			b = boulder {};
+		rifts_[0] = rift {};
+		clear_yours();
 		respawn_all_ = false;
 		starts_ = 0;
 		clock_ms_ = said_ms_ = quiet_ms_ = told_ms_ = 0;
@@ -405,7 +554,7 @@ public:
 		rival_.is = &wizards::all[theirs < wizards::elements ? theirs : wizards::FIRE];
 		for (wizard * w : { &player_, static_cast<wizard *>(&rival_) }) {
 			w->world = this;
-			w->trig.body = w->blow.body = w->ails.body = w->lasting.body = w->beast.body = w;
+			w->trig.body = w->blow.body = w->ails.body = w->lasting.body = w->beast.body = w->power.body = w;
 			w->born = w->is;
 		}
 		rival_.mind.body = &rival_;
@@ -415,6 +564,13 @@ public:
 		bird_ = sprites::sheet_of("Bird");
 		stone_ = sprites::sheet_of("Stone");
 		bears_hand_ = sprites::sheet_of("Bear1");
+		double_ = sprites::sheet_of(player_.is->sheet);
+		stalks_ = sprites::sheet_of("Stalk");
+		for (int i = 0; i < thornplant::LEVELS; i++) {
+			char name[] = "Thorn1";
+			name[5] = static_cast<char>(name[5] + i);
+			thorns_sheet_[i] = sprites::sheet_of(name);
+		}
 		for (int i = 0; i < player_.is->slots; i++) {
 			char name[16], num[12];
 			hud::cat(hud::cat(name, player_.is->sheet), hud::itoa(i + 1, num));
@@ -440,6 +596,7 @@ public:
 			generation_ = walk::generation();
 			add_rival();
 		}
+		add_plants();
 		// You: where the engine walked you, and the keys.
 		memcpy(player_.was, player_.pos, sizeof player_.pos);
 		memcpy(rival_.was, rival_.pos, sizeof rival_.pos);
@@ -483,9 +640,11 @@ public:
 			if (w.health > w.is->health) // GameConsts.OVERHEAL_DRAIN, 1 a second
 				w.health = w.health - static_cast<int32_t>(ms) > w.is->health ? w.health - static_cast<int32_t>(ms) : w.is->health;
 			w.sung_ms = w.sung_ms > ms ? w.sung_ms - ms : 0;
+			w.rooted_ms = w.rooted_ms > ms ? w.rooted_ms - ms : 0;
 			w.trig.think(w.trigger_down, false, static_cast<int32_t>(ms));
 			hold_ray(w, ms);
 			w.lasting.think(static_cast<int32_t>(ms), w.spell().drain);
+			charge_on(w, ms);
 			if (!w.dead)
 				w.beast.think(static_cast<int32_t>(ms));
 			if (w.dead && (w.dead_ms += ms) >= respawn_ms)
@@ -496,7 +655,14 @@ public:
 		fly(comets_, ms);
 		fly(hunters_, ms);
 		fly(boulders_, ms);
+		fly(rifts_, ms);
+		if (double_of_you_.there)
+			double_of_you_.mind.think(static_cast<int32_t>(ms));
+		stalk_.think(static_cast<int32_t>(ms));
+		thorns_.think(static_cast<int32_t>(ms));
 		walk::how() = gait_of(*player_.is, player_.ails.grip(), player_.levitates() ? hold::brain<wizard>::LEVITATE_GRAVITY : 1000);
+		if (player_.rooted())
+			walk::how().max_speed = walk::how().walk_speed = pmove::F {};
 		rival_.gait = gait_of(*rival_.is, rival_.ails.grip());
 	}
 
@@ -540,6 +706,10 @@ public:
 	const doors::all & doors() const { return doors_; }
 	const trains::all & trains() const { return trains_; }
 	const chains::all & chains() const { return chains_; }
+	const stalk & beanstalk() const { return stalk_; }
+	const thorns & thornplant() const { return thorns_; }
+	const likeness & clone() const { return double_of_you_; }
+	const rift & fissure() const { return rifts_[0]; }
 	int starts() const { return starts_; } // how often you have been put somewhere to start
 	// Whether the map has each side start from its own base.
 	bool bases() const { return spawns_.has(blue) && spawns_.has(red); }
@@ -548,13 +718,77 @@ public:
 
 	// The world as wizard i's traces see it: with everyone but i.
 	// The line of wizard i's from a toward b, one trace of hop's through the map and the bodies alike: whether it met something,
-	// where, into b, and whom, or nobody for the map. The other wizard is the only body there is; the dead are in nobody's way.
+	// where, into b, and whom, or nobody for the map: the other wizard, or a plant of yours. The dead are in nobody's way.
 	bool trace(int i, const int32_t a[3], int32_t b[3], int & whom, int32_t * normal = nullptr) { // and the way out of it, Q14
 		bool body = false;
-		const bool met = who(1 - i).dead ? mover::probe_level(seen_by(i), a, b, normal) : mover::probe(seen_by(i), a, b, &body, normal);
-		whom = body ? 1 - i : nobody;
+		const bool planted = i == you && (stalk_.there || thorns_.there); // the bot's body is out of the way as it is, dead
+		const bool met = who(1 - i).dead && !planted ? mover::probe_level(seen_by(i), a, b, normal) : mover::probe(seen_by(i), a, b, &body, normal);
+		whom = body ? body_at(b, 1 - i) : nobody;
 		return met;
 	}
+	// Whose body a line has just met at at: hop doesn't say, but it stops a line a hair off what it meets. A plant's, or other.
+	int body_at(const int32_t at[3], int other) const {
+		const auto in = [&](const plant_root & p, int32_t wide, int32_t tall) {
+			const int32_t half = along(1 << 14, wide) / 2 + unit / 8, up = at[1] - p.foot[1];
+			return p.there && abs(at[0] - p.foot[0]) <= half && abs(at[2] - p.foot[2]) <= half && up >= -unit / 8 && up <= along(1 << 14, tall) + unit / 8;
+		};
+		if (in(thorns_, thorns::plants::SIZE, thorns::plants::HEIGHT))
+			return the_thorns;
+		if (in(stalk_, stalk::rules::TRUNK, stalk_.tall * stalk::rules::SEGMENT)) {
+			const int part = (at[1] - stalk_.foot[1]) / along(1 << 14, stalk::rules::SEGMENT);
+			return the_stalk + (part < stalk_.tall ? part : stalk_.tall - 1);
+		}
+		return other;
+	}
+	// What a line met, hurt: a wizard, unless they are by's friend; a plant, whosever.
+	void wound(int whom, int32_t damage, wizard & by, harm does = harm::PHYSICAL) {
+		if (whom < wizards)
+			hurt(who(whom), damage, by, does);
+		else if (whom == the_thorns)
+			thorns_.health.hurt(damage);
+		else
+			stalk_.parts[whom - the_stalk].hurt(damage);
+	}
+	// Whether what w holds can be cast now (Weapon.can_fire). If not it has said so.
+	bool ready(const wizard & w) {
+		switch (w.weapon().is) {
+		case wizards::CLONE:
+			return double_of_you_.mind.ready();
+		case wizards::BEANSTALK:
+			return stalk_.hands.stalk_ready();
+		case wizards::THORNPLANT:
+			return thorns_.hands.thorn_ready();
+		default:
+			return true;
+		}
+	}
+	int32_t thorn_price() { return thorns_.hands.thorn_price(); }
+	void let_go() { stalk_.hands.let_go(); }
+	bool rooted_in_this() const { return planted_in_ == walk::generation(); } // the simulator is still the one the plants' bodies are in
+	void tell(const char * said) { say(said, you); }
+	// A shot of a thornplant's at the bot: the light of it, and perhaps a spore.
+	void show_thorn(const int32_t from[3], const int32_t at[3]) { show_shot(from, at, dart::thorn); }
+	void spit(const int32_t from[3], const int32_t dir[3]) {
+		dart & d = shots::free_of(darts_);
+		d.world = this;
+		d.owner = you;
+		d.mind.body = &d;
+		d.mind.kind = bolt::SPORE;
+		d.as = dart::spore;
+		d.does = harm::DEATH;
+		for (int i = 0; i < 3; i++) {
+			d.was[i] = d.pos[i] = from[i] + along(dir[i], 900); // clear of the plant
+			d.vel[i] = along(dir[i], d.mind.speed());
+		}
+	}
+	// How fast w goes along dir (Q14), thousandths of a metre a second.
+	int32_t so_fast(wizard & w, const int32_t dir[3]) {
+		int64_t so = 0;
+		for (int k = 0; k < 3; k++)
+			so += int64_t(moving(w).velocity[k].raw) * dir[k] >> 14;
+		return static_cast<int32_t>(so * 1000 / metre);
+	}
+	void fool(bool now) { rival_.fooled = now && !rival_.dead && !alone_; }
 	walk_player::player_world & seen_by(int i) { return i == you ? *walk::world() : rival_.body.world; }
 
 	// w casts what it holds, which it has paid for.
@@ -662,31 +896,63 @@ public:
 		case wizards::BEAR_SPELL:
 			w.beast.turn();
 			break;
-		default: // not here yet (spells.h), so not held
+		case wizards::FISSURE: {
+			rift & r = shots::free_of(rifts_);
+			r.world = this;
+			r.owner = static_cast<int8_t>(w.id);
+			r.mind.body = &r;
+			memcpy(r.way, dir, sizeof r.way);
+			for (int i = 0; i < 3; i++)
+				r.was[i] = r.pos[i] = w.pos[i] + along(dir[i], rift_rules::BEFORE);
+			w.rooted_ms = rift_rules::STOPS_FOR;
+			break;
+		}
+		case wizards::SPOTBOLT: {
+			using charges = charge::brain<wizard>;
+			const int met = aim_beam(w, charges::RANGE);
+			w.ray.of = wizards::SPOTBOLT;
+			w.ray.left_ms = beam::strike_for;
+			if (met != nobody)
+				wound(met, w.power.harm_of(w.charged), w, harm::LIGHTNING);
+			for (int i = 0; i < 3; i++)
+				w.ray.end[i] -= along(dir[i], 800); // it shows this side of what it struck, crooked as it is
+			platform::play_voice("thunder");
+			break;
+		}
+		case wizards::CLONE:
+			double_of_you_.mind.cast(false);
+			break;
+		case wizards::BEANSTALK:
+			stalk_.hands.cast_stalk();
+			break;
+		case wizards::THORNPLANT:
+			w.spends = thorns_.hands.cast_thorn();
+			break;
+		default: // not here (spells.h), so not held
 			break;
 		}
 	}
 
 	// The light of a pellet of w's, which has met something at at already.
 	void show_pellet(const wizard & w, const int32_t at[3]) {
-		int32_t dir[3], right[3], up[3];
-		dart & d = shots::free_of(darts_);
-		d.flying = false;
-		d.burst = true;
-		d.as = w.weapon().is == wizards::THORNBLAST ? dart::thorn : dart::pebble;
-		w.eye(d.hand);
+		int32_t dir[3], right[3], up[3], hand[3];
+		w.eye(hand);
 		w.aim(dir);
 		w.across(right, up);
 		for (int i = 0; i < 3; i++)
-			d.hand[i] += along(dir[i], 1000) - along(right[i], 300);
-		d.hand[1] -= metre * 3 / 10;
-		memcpy(d.pos, at, sizeof d.pos);
-		memcpy(d.was, at, sizeof d.was);
+			hand[i] += along(dir[i], 1000) - along(right[i], 300);
+		hand[1] -= metre * 3 / 10;
+		show_shot(hand, at, w.weapon().is == wizards::THORNBLAST ? dart::thorn : dart::pebble);
+	}
+	void show_shot(const int32_t from[3], const int32_t at[3], dart::look as) {
+		show_puff(at, as);
+		memcpy(last_puff_->hand, from, sizeof last_puff_->hand);
 	}
 
 	// A burst's light at at.
 	void show_puff(const int32_t at[3], dart::look as) {
 		dart & d = shots::free_of(darts_);
+		last_puff_ = &d;
 		d.flying = false;
 		d.burst = true;
 		d.as = as;
@@ -700,6 +966,16 @@ public:
 			wizard & w = who(i);
 			if (i != spared && !w.dead && space::distance(at, w.pos, false) <= int64_t(radius) * metre / 1000 && open(at, w))
 				hurt(w, damage, by == nobody ? w : who(by), does);
+		}
+		const auto reaches = [&](const int32_t p[3]) { return space::distance(at, p, false) <= int64_t(radius) * metre / 1000 && mover::clear_line(*walk::world(), at, p); };
+		int32_t p[3] = { thorns_.foot[0], thorns_.foot[1] + along(1 << 14, thorns::plants::FROM), thorns_.foot[2] };
+		if (thorns_.there && reaches(p))
+			wound(the_thorns, damage, player_);
+		for (int i = 0; stalk_.there && i < stalk_.tall; i++) {
+			memcpy(p, stalk_.foot, sizeof p);
+			p[1] += along(1 << 14, stalk::rules::SEGMENT * i + stalk::rules::SEGMENT / 2);
+			if (reaches(p))
+				wound(the_stalk + i, damage, player_);
 		}
 	}
 
@@ -718,10 +994,7 @@ public:
 			const int32_t len = static_cast<int32_t>(space::isqrt(int64_t(dir[0]) * dir[0] + int64_t(up) * up + int64_t(dir[2]) * dir[2]));
 			if (len > 1 << 7) {
 				dir[0] = (dir[0] << 14) / len, dir[1] = (up << 14) / len, dir[2] = (dir[2] << 14) / len;
-				int64_t so = 0; // how fast it goes that way
-				for (int k = 0; k < 3; k++)
-					so += int64_t(moving(w).velocity[k].raw) * dir[k] >> 14;
-				give -= static_cast<int32_t>(so * 1000 / metre);
+				give -= so_fast(w, dir);
 			}
 		}
 		for (int k = 0; k < 3; k++)
@@ -785,6 +1058,8 @@ public:
 		if (w.dead || (by.side == w.side && &by != &w))
 			return;
 		quiet_ms_ = 0;
+		if (w.id == bot)
+			fool(false);
 		if (does == harm::DEATH) // StatusSystem.on_damage_dealt
 			w.ails.poison();
 		else if (does == harm::FIRE)
@@ -838,7 +1113,7 @@ public:
 			n = light_of(at, t.owned_by, 0xFE60, 0xFFF4, out, n);
 		}
 		// The bodies, by how far they are.
-		sprites::draw_list<wizards + goals::all::max_items + max_hunters + max_boulders> list(eye);
+		sprites::draw_list<wizards + goals::all::max_items + max_hunters + max_boulders + 3> list(eye); // and your plants, and your likeness
 		for (int i = 0; i < goals_.num_items(); i++)
 			if (goals_.item_at(i).shown && is_grail(goals_.item_at(i)))
 				list.add(grail_, 0, 0, foot[i]);
@@ -862,7 +1137,32 @@ public:
 			feet[1] -= mover::body_feet;
 			list.add(sheet_, sprites::column_of(sheet_, rival_.anim, rival_.anim_ms, rival_.anim >= anims::staff), rival_.yaw8 >> 8, feet);
 		}
-		n += list.onto(out + n);
+		if (const likeness & l = double_of_you_; l.there && double_ >= 0 && (l.mind.age < likeness_rules::WHOLE_FOR || clock_ms_ / 50 % 2)) { // it flickers as it goes
+			int32_t feet[3];
+			space::between(l.was, l.pos, a, feet);
+			feet[1] -= mover::body_feet;
+			list.add(double_, [&] { return sprites::column_of(double_, anims::run, static_cast<uint32_t>(l.mind.age)); }, l.yaw, feet);
+		}
+		if (const int sheet = thorns_sheet_[thorns_.mind.level]; thorns_.there && sheet >= 0)
+			list.add(sheet, [&] { return sprites::column_of(sheet, thorns_.shows(), static_cast<uint32_t>(thorns_.shows_ms), thorns_.shows() != anims::idle); }, thorns_.yaw, thorns_.foot);
+		if (stalk_.there && stalks_ >= 0)
+			list.add(stalks_, 0, 0, stalk_.foot);
+		const int listed = list.onto(out + n);
+		n += listed;
+		// The stalk is as good as at one distance from bottom to top: its segments go where it does.
+		for (int i = n - listed; i < n; i++)
+			if (stalk_.there && out[i].sheet == stalks_) {
+				memmove(out + i + stalk_.tall, out + i + 1, sizeof *out * static_cast<unsigned>(n - i - 1));
+				const sprites::item one = out[i];
+				for (int k = 0; k < stalk_.tall; k++) {
+					sprites::item & o = out[i + k] = one;
+					o.feet[1] += along(1 << 14, k * stalk::rules::SEGMENT);
+					o.dir = static_cast<uint8_t>((one.dir + 3 * k) % sprites::dirs); // each turned another way
+				}
+				n += stalk_.tall - 1;
+				break;
+			}
+		n = rift_of(rifts_[0], a, out, n);
 		for (int i = 0; i < wizards; i++)
 			n = beam_of(who(i), eye, a, out, n);
 		// What ails the bot, a light on it: fire's, poison's, frost's.
@@ -894,7 +1194,10 @@ public:
 			o = sprites::item {};
 			o.sheet = static_cast<int16_t>(hand);
 			const bool busy = player_.acting();
-			o.column = static_cast<int16_t>(sprites::column_of(hand, busy ? player_.anim : anims::idle, busy ? player_.anim_ms : 0, busy));
+			const bool charging = player_.power.charging; // (render_sprites.gd)
+			const anims::anim charge = player_.power.time < charge::brain<wizard>::WHOLE_AT ? anims::run : anims::staff;
+			o.column = static_cast<int16_t>(sprites::column_of(hand, charging ? charge : busy ? player_.anim : anims::idle,
+			    charging ? static_cast<uint32_t>(player_.power.time) : busy ? player_.anim_ms : 0, busy && !charging));
 		}
 		return n;
 	}
@@ -912,7 +1215,7 @@ public:
 				p = hud::cat(p, hud::itoa(player_.kills, num)); // below 0, for a fall
 				hud::cat(hud::cat(p, " - "), hud::itoa(rival_.kills, num));
 			}
-		} else if (const bool scored = goals_.flags() || chains_.scores(); (scored || player_.ailing() || player_.hidden()) && rows_max > 1) {
+		} else if (const bool scored = goals_.flags() || chains_.scores(); (scored || player_.ailing() || player_.hidden() || stalk_.there || thorns_.there) && rows_max > 1) {
 			// The score; and what ails you, and whether you carry, so far as there is room.
 			char * p = out[n++];
 			*p = 0;
@@ -930,6 +1233,11 @@ public:
 			add(player_.ailing(status::FROSTED), "FROZEN");
 			add(player_.ailing(status::POISON), "POISONED");
 			add(goals_.carried_by(you), "CARRYING");
+			char plant[16];
+			hud::cat(hud::cat(plant, "THORNS "), hud::itoa((thorns_.health.health + 999) / 1000, num));
+			add(thorns_.there, plant);
+			hud::cat(hud::cat(plant, "STALK "), hud::itoa((stalk_.weakest() + 999) / 1000, num));
+			add(stalk_.there, plant);
 		}
 		char * p = hud::cat(out[n++], "HP ");
 		p = hud::cat(p, hud::utoa(static_cast<uint32_t>((player_.health + 999) / 1000), num));
@@ -993,6 +1301,16 @@ public:
 		for (const boulder & b : boulders_)
 			if (b.flying)
 				mix(b.pos[0]), mix(b.pos[1]), mix(b.pos[2]), mix(b.vel[1]), mix(b.age_ms);
+		if (const rift & r = rifts_[0]; r.flying)
+			mix(r.pos[0]), mix(r.pos[1]), mix(r.pos[2]), mix(r.age_ms);
+		if (const likeness & l = double_of_you_; l.there)
+			mix(l.pos[0]), mix(l.pos[2]), mix(l.mind.age), mix(rival_.fooled);
+		if (player_.power.charging)
+			mix(player_.power.time);
+		if (stalk_.there)
+			mix(stalk_.foot[0]), mix(stalk_.foot[1]), mix(stalk_.foot[2]), mix(stalk_.tall), mix(stalk_.weakest());
+		if (thorns_.there)
+			mix(thorns_.foot[0]), mix(thorns_.foot[1]), mix(thorns_.foot[2]), mix(thorns_.mind.level), mix(thorns_.health.health), mix(thorns_.shows_ms);
 		return h;
 	}
 
@@ -1000,7 +1318,7 @@ private:
 	uint32_t clock_ms_ = 0, said_ms_ = 0, quiet_ms_ = 0, generation_ = 0;
 	uint32_t told_ms_ = 0;
 	char told_[80] {}; // the map's last words to you
-	int sheet_ = -1, grail_ = -1, skull_ = -1, bird_ = -1, stone_ = -1, bears_hand_ = -1, hand_[sizeof wizards::wizard::carries / sizeof(wizards::weapon)] {};
+	int sheet_ = -1, grail_ = -1, skull_ = -1, bird_ = -1, stone_ = -1, bears_hand_ = -1, double_ = -1, stalks_ = -1, thorns_sheet_[thornplant::LEVELS] {}, hand_[sizeof wizards::wizard::carries / sizeof(wizards::weapon)] {};
 	wizard player_;
 	rival rival_;
 	ball balls_[max_balls];
@@ -1014,6 +1332,12 @@ private:
 	meteor comets_[max_comets];
 	hunter hunters_[max_hunters];
 	boulder boulders_[max_boulders];
+	rift rifts_[1]; // it is over before its caster can cast another
+	likeness double_of_you_;
+	stalk stalk_;
+	thorns thorns_;
+	dart * last_puff_ = nullptr;
+	uint32_t planted_in_ = 0; // the generation of the simulator the plants' bodies are in
 	bool respawn_all_ = false;
 	int starts_ = 0;
 
@@ -1050,6 +1374,10 @@ private:
 		memcpy(m.pos, who(on).pos, sizeof m.pos);
 		m.pos[1] += static_cast<int32_t>(int64_t(comet::brain<meteor>::SKY) * metre / 1000);
 		memcpy(m.was, m.pos, sizeof m.was);
+	}
+	void remove_plants() override {
+		stalk_.felled();
+		thorns_.fall();
 	}
 	void respawn_all() override { respawn_all_ = true; } // once the tick is over: a script asks for each player
 	void score(int whom, int32_t points) override { who(whom).kills += points; }
@@ -1090,15 +1418,57 @@ private:
 		loose(d, w, from, dir, d.mind.speed());
 	}
 
+	// Nothing of yours stands or runs about.
+	void clear_yours() {
+		player_.still = false;
+		double_of_you_ = likeness {};
+		stalk_ = stalk {};
+		thorns_ = thorns {};
+		double_of_you_.world = stalk_.world = thorns_.world = this;
+		double_of_you_.mind.body = &double_of_you_;
+		stalk_.hands.body = &stalk_;
+		thorns_.hands.body = &thorns_;
+		thorns_.mind.body = &thorns_;
+		thorns_.health.body = &thorns_;
+		planted_in_ = walk::generation() - 1;
+		walk::pole() = ladders::pole {};
+	}
+	// The plants' bodies into the simulator, if you are one who plants, each time it is made anew.
+	void add_plants() {
+		if (planted_in_ == walk::generation() || player_.born->sheet != wizards::all[wizards::NATURE].sheet)
+			return;
+		planted_in_ = walk::generation();
+		stalk_.add(*walk::world()->sim);
+		thorns_.add(*walk::world()->sim);
+	}
+
+	// w's spot bolt as it charges, and where it would strike now.
+	void charge_on(wizard & w, uint32_t ms) {
+		using charges = charge::brain<wizard>;
+		w.power.think(static_cast<int32_t>(ms), charges::BACKFIRES_AT);
+		if (!w.power.charging)
+			return;
+		memcpy(w.ray.was, w.ray.end, sizeof w.ray.was);
+		w.take_aim(INT32_MAX);
+		aim_beam(w, charges::RANGE);
+		if (w.power.time <= static_cast<int32_t>(ms))
+			memcpy(w.ray.was, w.ray.end, sizeof w.ray.was);
+		if (w.power.time >= charges::CRACKLES_AT && !w.sung_ms) {
+			platform::play_voice("lightningzap");
+			w.sung_ms = 500;
+		}
+	}
+
 	// One pulse of a ray of w's, or a bolt of lightning: there at once.
 	void pulse(wizard & w, ray::Kind kind, harm does) {
 		struct body {
 			using real = int32_t;
 			arena & world;
-			wizard & by, & on;
+			wizard & by;
+			int on;
 			harm does;
-			void strike(real damage) { world.hurt(on, damage, by, does); }
-			void mend(real health) { on.heal(health, true); }
+			void strike(real damage) { world.wound(on, damage, by, does); }
+			void mend(real health) { world.who(on).heal(health, true); } // a friend
 			void feed(real health) { by.heal(health, true); }
 		};
 		using rays = ray::brain<body>;
@@ -1109,10 +1479,10 @@ private:
 		w.ray.left_ms = kind == ray::LIGHTNING ? beam::zap_for : w.spell().show_ms;
 		if (met == nobody)
 			return;
-		body on { *this, w, who(met), does };
+		body on { *this, w, met, does };
 		rays beam;
 		beam.body = &on;
-		beam.land(kind, w.side == on.on.side, false); // it is all one box: there is no head to it
+		beam.land(kind, met < wizards && w.side == who(met).side, false); // it is all one box: there is no head to it
 	}
 	// Where w's aim meets something, reach off at most: there w's beam ends. Whom it met.
 	int aim_beam(wizard & w, int32_t reach) {
@@ -1131,7 +1501,7 @@ private:
 		if (!r.left_ms)
 			return;
 		const bool held = w.holds_ray();
-		r.left_ms = r.left_ms > ms && (held || r.of == wizards::LIGHTNINGBOLT) ? r.left_ms - ms : 0;
+		r.left_ms = r.left_ms > ms && (held || r.of == wizards::LIGHTNINGBOLT || r.of == wizards::SPOTBOLT) ? r.left_ms - ms : 0;
 		if (!held)
 			return;
 		using rays = ray::brain<wizard>;
@@ -1243,8 +1613,18 @@ private:
 	// w's beam, from its hand: yours is in your view's lower half.
 	int beam_of(const wizard & w, const int32_t eye[3], int32_t a, sprites::item * out, int n) const {
 		const beam & r = w.ray;
+		if (w.power.charging && r.met) { // where it would strike: from yellow to red, and at the end it flashes
+			using charges = charge::brain<wizard>;
+			int32_t at[3];
+			space::between(r.was, r.end, a, at);
+			const int32_t t = w.power.time, left = t < charges::BACKFIRES_AT ? charges::BACKFIRES_AT - t : 0;
+			const uint16_t green = static_cast<uint16_t>((t >= charges::FLASHES_AT && t / 100 % 2 ? 0 : 57) * left / charges::BACKFIRES_AT);
+			out[n++] = sprites::spot_item(at, metre / 5, static_cast<uint16_t>(0xF800 | green << 5 | green / 19));
+		}
 		if (!r.left_ms)
 			return n;
+		if (r.of == wizards::SPOTBOLT)
+			return strike_of(r, out, n);
 		const bool zap = r.of == wizards::LIGHTNINGBOLT;
 		const uint16_t colour = zap ? 0xFFEC : r.of == wizards::FREEZE_RAY ? 0x841F : r.of == wizards::LIFE_RAY ? 0x033F : 0xC800; // as each weapon has it
 		const int level = zap ? static_cast<int>(r.left_ms * 256 / beam::zap_for) : 256;
@@ -1283,10 +1663,46 @@ private:
 		return n;
 	}
 
+	// A spot bolt's, from the sky.
+	static int strike_of(const beam & r, sprites::item * out, int n) {
+		constexpr int parts = 8;
+		const int level = static_cast<int>(r.left_ms * 256 / beam::strike_for);
+		uint32_t dice = static_cast<uint32_t>(r.end[0] ^ r.end[2]);
+		for (int k = 0; k <= parts; k++) {
+			int32_t at[3] = { r.end[0], r.end[1] + metre * 50 / parts * k, r.end[2] };
+			for (int i = 0; k && i < 3; i += 2) {
+				dice = dice * 1664525 + 1013904223;
+				at[i] += static_cast<int32_t>(dice >> 16) % 1600 * (metre / 1000) - 800 * (metre / 1000); // BEAM_JITTER, 0.8 m
+			}
+			out[n++] = k < parts ? sprites::beam_item(at, metre / 10, 0xFFEC, level) : sprites::beam_end_item(at);
+		}
+		out[n++] = sprites::spot_item(r.end, metre, 0xFFEC, true, level);
+		return n;
+	}
+
+	// A fissure: a crooked line of the dark, that grows long and then wide.
+	static int rift_of(const rift & r, int32_t a, sprites::item * out, int n) {
+		if (!r.flying)
+			return n;
+		const int32_t now = r.mind.age + a / 1311; // 50 ms a tick
+		const bool widens = r.mind.phase != fissure::LENGTHENS;
+		const int32_t in = now < 1000 ? now : 1000;
+		const int32_t far = widens ? 1000 : 350 + in * 65 / 100, wide = widens ? 60 + in * 240 / 1000 : 60;
+		const int32_t right[3] = { -r.way[2], 0, r.way[0] };
+		static constexpr int8_t crook[] = { 0, 4, -10, 6, 10, -4, 0 };
+		for (int k = 0; k < 7; k++) {
+			int32_t at[3];
+			for (int i = 0; i < 3; i++)
+				at[i] = r.pos[i] + along(r.way[i], far * (k - 3) / 3) + along(right[i], crook[k] * 10);
+			out[n++] = sprites::spot_item(at, along(1 << 14, k % 6 ? wide : wide / 2), 0);
+		}
+		return n;
+	}
+
 	// A dart's light and the trail behind it, or where it hit.
 	static int light_of(const dart & d, int32_t a, sprites::item * out, int n) {
 		// Its glow's colour, and its middle's: the sprites' and the beams' in the game.
-		static constexpr uint16_t colours[][2] = { { 0x5C9F, 0xFFFF }, { 0x26C6, 0xCFF9 }, { 0x91FF, 0xFFFF }, { 0x033F, 0xAEFF }, { 0x4622, 0xCFEB }, { 0x9BE5, 0xDE12 },
+		static constexpr uint16_t colours[][2] = { { 0x5C9F, 0xFFFF }, { 0x26C6, 0xCFF9 }, { 0x91FF, 0xFFFF }, { 0x033F, 0xAEFF }, { 0x4622, 0xCFEB }, { 0x9BE5, 0xDE12 }, { 0x2642, 0x47E6 },
 			                                         { 0xFC00, 0xFF2C }, { 0x7E9F, 0xDF7F }, { 0xFFFF, 0xFFFF }, { 0xB000, 0xF9A6 }, { 0x9BE5, 0xDE12 } };
 		const uint16_t glow = colours[d.as][0], core = colours[d.as][1];
 		const int size = d.as == dart::ice || d.pellet() ? 1 : 2;
@@ -1368,7 +1784,7 @@ private:
 		visitor at[wizards];
 		for (int i = 0; i < wizards; i++) {
 			wizard & w = who(i);
-			at[i] = visitor { w.pos, static_cast<uint8_t>(w.dead || (i == you && loop::flying()) ? none : w.side), w.side, w.yaw8 >> 8 };
+			at[i] = visitor { w.pos, static_cast<uint8_t>(w.dead || (i == you && loop::flying()) ? none : w.side), w.side, static_cast<uint8_t>(w.born - wizards::all + 1), w.yaw8 >> 8 };
 			at[i].moves = i == you ? pushers::pushed { &walk::body(), walk::world() } : pushers::pushed { &rival_.body.mover, &rival_.body.world };
 			at[i].put = w.pos;
 		}
@@ -1400,6 +1816,8 @@ private:
 				h.flying = h.burst = false;
 			for (boulder & b : boulders_)
 				b.flying = false;
+			rifts_[0].flying = false;
+			clear_yours();
 			spawn(player_);
 			spawn(rival_);
 		}
@@ -1457,6 +1875,7 @@ private:
 		w.mana = full;
 		w.held = 0;
 		w.right_hand = false;
+		w.rooted_ms = 0;
 		w.trig.clear();
 		w.show(anims::idle);
 		if (at < 0 && home)
@@ -1521,7 +1940,23 @@ private:
 
 inline void wizard::hurt(real damage) { world->hurt(*this, damage, *this); }
 
-inline int32_t wizard::pull(bool secondary, real) {
+inline int32_t wizard::thorn_price() { return world->thorn_price(); }
+inline void wizard::over() {
+	lasting.let_go();
+	power.clear();
+	sung_ms = 0;
+	if (id == you)
+		world->let_go();
+}
+// Held too long, it goes off in the hand.
+inline void wizard::backfire() {
+	trig.charging = false;
+	trig.cooldown_ms = spell().cooldown;
+	platform::play_voice("spotbolt");
+	world->hurt(*this, charge::brain<wizard>::SELF_DAMAGE, *this, harm::LIGHTNING);
+}
+
+inline int32_t wizard::pull(bool secondary, real charge) {
 	if (secondary)
 		return trigger::REFUSED;
 	const spells::spell & what = spell(); // it may hold another once it is cast
@@ -1531,12 +1966,16 @@ inline int32_t wizard::pull(bool secondary, real) {
 	const int32_t costs = price();
 	if (mana < costs)
 		return trigger::DENIED;
-	mana -= costs;
+	if (!world->ready(*this))
+		return trigger::WARNED;
+	spends = costs;
+	charged = charge;
 	begins = !lasting.paid;
 	if (id == you)
 		lasting.cast(what.drain);
 	take_aim(INT32_MAX);
 	world->cast(*this);
+	mana -= spends;
 	if (!sung_ms && what.sound) {
 		platform::play_voice(what.sound);
 		sung_ms = what.sung_ms;
@@ -1581,8 +2020,8 @@ inline bool wizard::meets(real reach) {
 }
 
 inline void wizard::strike(real damage) {
-	if (struck >= 0)
-		world->hurt(world->who(struck), damage, *this);
+	if (struck != nobody)
+		world->wound(struck, damage, *this);
 }
 
 // Its right and its up as it aims, Q14 (GeomUtil.perpendicular_axes).
@@ -1654,7 +2093,7 @@ inline bool wizard::pellet(real right, real up, real reach, real damage) {
 		return false;
 	world->show_pellet(*this, to);
 	if (on != nobody)
-		world->hurt(world->who(on), damage, *this);
+		world->wound(on, damage, *this);
 	for (int i = 0; i < 3; i++)
 		hole[i] = to[i] - along(dir[i], 50);
 	return on != nobody;
@@ -1670,7 +2109,7 @@ inline bool ball::fly(real dt) { return advance(dt); }
 
 inline void dart::strike(real damage) {
 	if (met != nobody)
-		world->hurt(world->who(met), damage, world->who(owner), does);
+		world->wound(met, damage, world->who(owner), does);
 }
 inline void dart::press() {
 	if (met == nobody)
@@ -1679,7 +2118,7 @@ inline void dart::press() {
 inline void dart::show_hit() {
 	burst = true;
 	age_ms = 0;
-	platform::play_voice("bolt_hit");
+	platform::play_voice(as == spore ? "sporehit" : "bolt_hit");
 }
 
 inline bool missile::advance(real dt) {
@@ -1689,7 +2128,7 @@ inline bool missile::advance(real dt) {
 	int whom;
 	const bool stopped = world->trace(owner, pos, to, whom);
 	met = static_cast<int8_t>(whom);
-	memcpy(pos, met == nobody ? to : world->who(met).pos, sizeof pos); // Projectile's: at a body's middle
+	memcpy(pos, met_wizard() ? world->who(met).pos : to, sizeof pos); // Projectile's: at a body's middle
 	return stopped;
 }
 
@@ -1801,7 +2240,7 @@ inline int32_t hunter::fly(real dt) {
 			memcpy(pos, w.pos, sizeof pos);
 		}
 	}
-	return met != nobody ? seeker::SOMEONE : stopped ? seeker::MAP : seeker::NOTHING;
+	return met_wizard() ? seeker::SOMEONE : stopped ? seeker::MAP : seeker::NOTHING;
 }
 inline void hunter::strike(real damage) {
 	world->hurt(world->who(met), damage, world->who(owner));
@@ -1882,19 +2321,303 @@ inline void boulder::roll(real dt) {
 inline void boulder::show_bounce() { platform::play_voice("stone_bounce"); }
 // By how fast it is as it leaves whom it hit, as Godot has it by the time it says so.
 inline void boulder::smash(real whole, real impact, real full) {
-	world->hurt(world->who(met), static_cast<int32_t>(int64_t(whole) * impact / full), world->who(owner));
+	world->wound(met, static_cast<int32_t>(int64_t(whole) * impact / full), world->who(owner));
+}
+
+// --- A fissure's body, and a likeness's ---
+
+// It is at nobody's but its caster's foes, wherever they are within it, walls or none.
+inline void rift::go_off(real damage, real radius) {
+	flying = false;
+	platform::play_voice("fissure_boom");
+	wizard & w = world->who(1 - owner);
+	if (space::distance(pos, w.pos, false) <= int64_t(radius) * metre / 1000)
+		world->hurt(w, damage, world->who(owner), harm::FIRE);
+}
+
+inline bool likeness::on_ground() { return world->moving(world->who(you)).on_ground; }
+inline int32_t likeness::speed() {
+	const pmove::player & p = world->moving(world->who(you));
+	return space::thousandths(space::length(p.velocity[0].raw, p.velocity[2].raw));
+}
+inline void likeness::turned(real degrees, int32_t out[3]) {
+	const pmove::player & p = world->moving(world->who(you));
+	const int by = static_cast<int>(degrees / 1000 * 1024 / 360) & 1023;
+	const int32_t c = space::cos1024(by), s = space::sin1024(by), x = p.velocity[0].raw, z = p.velocity[2].raw;
+	out[0] = space::mul(x, c) + space::mul(z, s);
+	out[1] = 0;
+	out[2] = space::mul(z, c) - space::mul(x, s);
+}
+inline void likeness::send(real degrees) {
+	there = true;
+	mind.age = 0;
+	memcpy(pos, world->who(you).pos, sizeof pos);
+	memcpy(was, pos, sizeof was);
+	turned(degrees, vel);
+	yaw = yaw_of(vel[0], vel[2]);
+	world->fool(world->luck(0, 1)); // the bot can't tell which of you is you
+}
+inline void likeness::turn(real degrees) {
+	int32_t to[3];
+	turned(degrees, to);
+	pmove::player & p = world->moving(world->who(you));
+	p.velocity[0] = pmove::F::from_raw(to[0]);
+	p.velocity[2] = pmove::F::from_raw(to[2]);
+}
+inline void likeness::drift(real dt) {
+	memcpy(was, pos, sizeof was);
+	for (int i = 0; i < 3; i++)
+		pos[i] += static_cast<int32_t>(int64_t(vel[i]) * dt / 1000);
+}
+
+// --- The plants' bodies ---
+
+inline int32_t plant_root::now() const { return static_cast<int32_t>(world->clock()); }
+
+inline bool plant_root::root() {
+	using rules = planter::brain<stalk>;
+	const wizard & by = world->who(you);
+	const int yaw = by.yaw8 >> 8;
+	int32_t top[3] = { by.pos[0] + along(space::way_x(yaw), rules::BEFORE), by.pos[1] - mover::body_feet + along(1 << 14, rules::GROUND), by.pos[2] + along(space::way_z(yaw), rules::BEFORE) };
+	int32_t at[3] = { top[0], top[1] - 2 * along(1 << 14, rules::GROUND), top[2] };
+	if (!mover::probe_level(*walk::world(), top, at))
+		return false;
+	memcpy(foot, at, sizeof foot);
+	there = true;
+	on = nullptr;
+	for (int i = 0; i < brushes::now.count; i++) {
+		const brushes::one & b = brushes::now.list[i];
+		const int x = at[0] >> 16, y = at[1] >> 16, z = at[2] >> 16;
+		if (b.solid && x >= b.mins[0] && x <= b.maxs[0] && z >= b.mins[2] && z <= b.maxs[2] && y >= b.mins[1] && y <= b.maxs[1] + 1) {
+			on = &b;
+			memcpy(on_at, b.at, sizeof on_at);
+		}
+	}
+	return true;
+}
+inline bool plant_root::ride() {
+	if (!there || !on || !memcmp(on_at, on->at, sizeof on_at))
+		return false;
+	for (int i = 0; i < 3; i++)
+		foot[i] += on->at[i] - on_at[i];
+	memcpy(on_at, on->at, sizeof on_at);
+	return true;
+}
+inline void plant_root::end(const char * said) {
+	there = false;
+	const int32_t at[3] = { foot[0], foot[1] + metre / 2, foot[2] };
+	world->show_puff(at, dart::dust);
+	if (said)
+		world->tell(said);
+}
+
+// A box of hop's, out of the way till it is wanted: so wide and so tall, thousandths of a metre. Then with its foot at foot.
+inline solid box_of(walk_player::sim_t & sim, int32_t wide, int32_t tall) {
+	using F = walk_player::F;
+	const F half = F::from_raw(wide * 8192 / 250), up = F::from_raw(tall * 8192 / 250);
+	return sim.add_body(hop::rounded_box<F>::box({ half, up, half }), { F {}, F::from_int(-700), F {} }, F {}, hop::body_static);
+}
+inline void put_box(const solid & b, const int32_t * foot, int32_t tall) {
+	using F = walk_player::F;
+	if (!b) // the simulator had no room for it
+		return;
+	if (!foot) {
+		b.set_position({ F {}, F::from_int(-700), F {} });
+		return;
+	}
+	const F at[3] = { F::from_raw(foot[0]), F::from_raw(foot[1] + along(1 << 14, tall) / 2), F::from_raw(foot[2]) };
+	b.set_position(lite_world::to_metres(at));
+}
+
+inline void stalk::add(walk_player::sim_t & sim) {
+	for (int k = 0; k < bodies; k++)
+		body[k] = box_of(sim, rules::TRUNK, rules::SEGMENT << k);
+	stack();
+}
+inline void stalk::stack() {
+	int32_t at[3] = { foot[0], foot[1], foot[2] };
+	for (int k = 0; k < bodies; k++) {
+		const int32_t high = rules::SEGMENT << k;
+		const bool in = there && tall >> k & 1;
+		if (world->rooted_in_this()) // or they are added anew before anything more is
+			put_box(body[k], in ? at : nullptr, high);
+		if (in)
+			at[1] += along(1 << 14, high);
+	}
+	ladders::pole & p = walk::pole();
+	memcpy(p.foot, foot, sizeof foot);
+	p.tall = there ? along(1 << 14, tall * rules::SEGMENT - rules::SEGMENT / 10) : 0; // a little short of the top, to stand on (beanstalk.gd)
+	p.reach = along(1 << 14, rules::REACH) / 2;
+}
+inline bool stalk::plant() {
+	if (!root())
+		return false;
+	tall = 0;
+	grow();
+	platform::play_voice("beanstalk_grow");
+	return true;
+}
+inline void stalk::grow() {
+	if (tall == most)
+		return;
+	vitals::brain<stalk> & p = parts[tall++];
+	p.body = this;
+	p.begin(rules::STALK_HEALTH);
+	p.regen_amount = rules::STALK_MENDS;
+	p.regen_interval = rules::STALK_MENDS_EVERY;
+	stack();
+}
+inline void stalk::stand_still(bool still) { world->who(you).still = still; }
+inline bool stalk::roof_within(real height) {
+	const int32_t from[3] = { foot[0], foot[1] + along(1 << 14, tall * rules::SEGMENT), foot[2] };
+	int32_t to[3] = { from[0], from[1] + along(1 << 14, height), from[2] };
+	return mover::probe_level(*walk::world(), from, to);
+}
+inline void stalk::think(real ms) {
+	if (ride())
+		stack();
+	for (int i = 0; there && i < tall; i++)
+		parts[i].think(ms);
+}
+inline int32_t stalk::weakest() const {
+	int32_t least = rules::STALK_HEALTH;
+	for (int i = 0; i < tall; i++)
+		least = parts[i].health < least ? parts[i].health : least;
+	return least;
+}
+inline void stalk::fall(const char * said) {
+	if (!there)
+		return;
+	end(said);
+	stack();
+}
+
+inline void thorns::add(walk_player::sim_t & sim) {
+	body = box_of(sim, plants::SIZE, plants::HEIGHT);
+	stand();
+}
+inline void thorns::stand() {
+	if (world->rooted_in_this())
+		put_box(body, there ? foot : nullptr, plants::HEIGHT);
+}
+inline void thorns::from(int32_t at[3]) const {
+	memcpy(at, foot, sizeof foot);
+	at[1] += along(1 << 14, plants::FROM);
+}
+inline bool thorns::plant() {
+	if (!root())
+		return false;
+	mind.level = 0;
+	mind.wait = 0;
+	mind.growing = true;
+	mind.shooting = false;
+	health.begin(mind.whole());
+	health.regen_amount = plants::MENDS;
+	health.regen_interval = plants::MENDS_EVERY;
+	yaw = world->luck(0, 1023);
+	shows_ms = pricks_in = 0;
+	stand();
+	platform::play_voice("beanstalk_grow");
+	return true;
+}
+inline void thorns::grow() {
+	health.max_health = health.health = mind.whole();
+	shows_ms = 0;
+}
+inline int32_t thorns::how_far() {
+	const wizard & by = world->who(you);
+	const int32_t feet[3] = { by.pos[0], by.pos[1] - mover::body_feet, by.pos[2] };
+	return space::thousandths(space::distance(feet, foot, false));
+}
+inline int32_t thorns::facing() {
+	const wizard & by = world->who(you);
+	const int32_t to[3] = { foot[0] - by.pos[0], foot[1] - by.pos[1] + mover::body_feet, foot[2] - by.pos[2] };
+	const int64_t far = space::length(to[0], to[1], to[2]);
+	int32_t dir[3];
+	by.look(dir);
+	int64_t so = 0;
+	for (int i = 0; i < 3; i++)
+		so += int64_t(to[i]) * dir[i];
+	return far ? static_cast<int32_t>((so / far * 1000) >> 14) : 0;
+}
+inline int32_t thorns::tend(real cost) { return mind.tend(cost, world->who(you).mana); }
+inline bool thorns::find(real within) {
+	const wizard & w = world->who(bot);
+	int32_t at[3];
+	from(at);
+	return !w.dead && space::distance(at, w.pos, false) < int64_t(within) * metre / 1000 && world->open(at, w);
+}
+inline void thorns::shoot(real harm, real speed, bool spits) {
+	wizard & w = world->who(bot);
+	int32_t at[3], dir[3], up[3];
+	from(at);
+	const int32_t to[3] = { w.pos[0], w.pos[1], w.pos[2] };
+	const int64_t far = space::distance(at, to, false);
+	for (int i = 0; i < 3; i++)
+		up[i] = dir[i] = far ? static_cast<int32_t>(((int64_t(to[i]) - at[i]) << 14) / far) : 0;
+	yaw = yaw_of(dir[0], dir[2]);
+	shows_ms = 0;
+	platform::play_voice("thornshoot");
+	world->show_thorn(at, to);
+	world->hurt(w, harm, world->who(you));
+	if (speed > 0 && far && !w.dead) { // so fast away from it and up, however it was going that way before
+		up[1] += (1 << 14) * plants::LIFT / 1000;
+		const int64_t len = space::isqrt(int64_t(up[0]) * up[0] + int64_t(up[1]) * up[1] + int64_t(up[2]) * up[2]);
+		int32_t vel[3];
+		for (int i = 0; i < 3; i++)
+			up[i] = static_cast<int32_t>((int64_t(up[i]) << 14) / len);
+		const int32_t give = speed - world->so_fast(w, up);
+		for (int i = 0; i < 3; i++)
+			vel[i] = along(up[i], give);
+		world->push(w, vel);
+	}
+	if (spits)
+		world->spit(at, dir);
+}
+inline void thorns::think(real ms) {
+	if (!there)
+		return;
+	if (ride())
+		stand();
+	health.think(ms);
+	shows_ms += ms;
+	if (mind.growing && shows_ms >= plants::GROWS_FOR)
+		mind.grown();
+	if (mind.shooting && shows_ms >= plants::SHOOTS_FOR)
+		mind.shot();
+	mind.think(ms);
+	pricks_in = pricks_in > ms ? pricks_in - ms : 0;
+	wizard & w = world->who(bot);
+	const int32_t wide = metre * 6 / 10 + 16 * unit, up = w.pos[1] - foot[1]; // thornplant.gd's touch area, 1.2 m across and 1.4 up
+	if (!pricks_in && !w.dead && abs(w.pos[0] - foot[0]) <= wide && abs(w.pos[2] - foot[2]) <= wide && up >= -mover::body_feet && up <= metre * 14 / 10 + mover::body_feet) {
+		pricks_in = plants::TOUCH_EVERY;
+		world->hurt(w, mind.prick(), world->who(you));
+	}
+}
+inline void thorns::fall(const char * said) {
+	if (!there)
+		return;
+	end(said);
+	stand();
+	if (said)
+		platform::play_voice("beanstalk_grow");
 }
 
 inline const wizard & rival::foe() const { return static_cast<const arena *>(world)->who(you); }
+
+inline const int32_t * rival::foe_pos() const {
+	const likeness & l = static_cast<const arena *>(world)->clone();
+	return fooled && l.there ? l.pos : foe().pos;
+}
 
 inline bool rival::foe_seen() {
 	if (foe().dead)
 		return false;
 	int32_t from[3];
 	eye(from);
-	if (!mover::clear_line(body.world, from, foe().pos))
+	if (!mover::clear_line(body.world, from, foe_pos()))
 		return false;
-	memcpy(foe_at, foe().pos, sizeof foe_at);
+	memcpy(foe_at, foe_pos(), sizeof foe_at);
 	return true;
 }
 
@@ -1915,7 +2638,7 @@ inline bool rival::can_cast() {
 	return casts && mana >= spells::of(is->carries[casts]).mana;
 }
 
-inline int32_t rival::foe_distance() { return space::thousandths(space::distance(pos, foe().pos, false)); }
+inline int32_t rival::foe_distance() { return space::thousandths(space::distance(pos, foe_pos(), false)); }
 
 inline void rival::face(real dt) {
 	int32_t from[3];

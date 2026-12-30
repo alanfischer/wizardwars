@@ -45,7 +45,7 @@ def fireball(rng):
 
 
 def bolt(rng):
-    lines = [f"kind {rng.choice('012')}"]
+    lines = [f"kind {rng.choice('0123')}"]
     for _ in range(rng.randint(5, 80)):
         if rng.random() < 0.02:
             lines.append(f"sense met {rng.choice('01')}")
@@ -228,6 +228,59 @@ def bear(rng):
     lines = [f"sense left {rng.choice(['100.000', '12.000', '5.000', '3.000'])}"]
     for _ in range(rng.randint(20, 100)):
         lines.append(rng.choices(["turn", "clear", f"think {rng.choice(['0.101', '0.303', '0.909'])}"], [1, 0.2, 10])[0])
+    return lines
+
+
+def vitals(rng):
+    lines = [f"begin {rng.choice(['80.000', '100.000', '300.000'])}", f"mends {rng.choice(['0.000', '3.000', '5.000'])} {rng.choice(['1.000', '2.000'])}"]
+    for _ in range(rng.randint(20, 100)):
+        lines.append(rng.choices([f"hurt {rng.choice(['1.500', '13.000', '40.000'])}", f"mend {rng.choice(['2.500', '50.000'])}", "fell", "begin 100.000",
+                                  f"think {rng.choice(['0.101', '0.303', '0.707'])}"], [3, 1, 0.1, 0.1, 10])[0])
+    return lines
+
+
+def fissure(rng):
+    return [f"think {rng.choice(['0.049', '0.077', '0.301'])}" for _ in range(rng.randint(5, 60))]
+
+
+def charge(rng):
+    lines = []
+    most = rng.choice(["0.000", "16.000"])
+    for _ in range(rng.randint(20, 100)):  # in steps of 0.11 s, of which a share is whole thousandths
+        lines.append(rng.choices(["begin", "clear", "share", f"think {rng.choice(['0.110', '0.330', '0.880'])} {most}"], [1, 0.3, 3, 12])[0])
+    return lines
+
+
+def clone(rng):
+    lines = []
+    for _ in range(rng.randint(10, 50)):
+        lines += senses(rng, ["ground"], 1)
+        lines.append(rng.choices([f"sense speed {rng.choice(['0.000', '4.999', '5.000', '8.000'])}", "ready", f"cast {rng.choice('01')}",
+                                  f"think {rng.choice(['0.049', '0.077', '0.301'])}"], [1, 1, 1, 6])[0])
+    return lines
+
+
+def planter(rng):
+    lines = []
+    clock = 0
+    for _ in range(rng.randint(20, 100)):
+        clock += rng.choice([51, 510, 1530])
+        lines.append(f"sense clock {clock / 1000:.3f}")
+        lines += senses(rng, ["stands", "planted", "top", "roof", "nothing", "mendable"], 3)
+        if rng.random() < 0.3:
+            lines += [f"sense distance {rng.choice(['0.000', '2.900', '3.100'])}", f"sense faces {rng.choice(['0', '49', '99', '160'])}", f"sense took {rng.choice(['0.000', '7.000', '75.000'])}"]
+        lines.append(rng.choice(["stalk_ready", "cast_stalk", "cast_stalk", "let_go", "thorn_ready", "thorn_price", "cast_thorn"]))
+    return lines
+
+
+def thornplant(rng):
+    lines = []
+    for _ in range(rng.randint(20, 100)):
+        lines += senses(rng, ["there"], 1)
+        if rng.random() < 0.2:
+            lines.append(f"sense missing {rng.choice(['0.000', '4.500', '60.000'])}")
+        lines.append(rng.choices(["grown", "shot", "is", "nothing", f"tend 75.000 {rng.choice(['0.000', '10.000', '75.000', '100.000'])}",
+                                  f"think {rng.choice(['0.049', '0.077', '0.301'])}"], [2, 3, 1, 1, 1, 12])[0])
     return lines
 
 

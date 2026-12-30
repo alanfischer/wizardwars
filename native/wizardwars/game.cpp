@@ -41,7 +41,7 @@ bool has(wizards::element e, wizards::spell s) {
 	return false;
 }
 
-// Whether a sheet is one the duel shows: the grail, the bot's body, your hands and what flies or rolls. Their names are as
+// Whether a sheet is one the duel shows: the grail, the bot's body and yours, for a likeness of you, your hands, your plants and what flies or rolls. Their names are as
 // wizards::wizard::sheet says, but in lower case.
 bool shown_here(const char * name) {
 	const auto starts = [name](const char * with) {
@@ -54,6 +54,8 @@ bool shown_here(const char * name) {
 	const auto either = [](wizards::spell s) { return has(game::yours, s) || has(game::theirs, s); };
 	if (starts("Skull") || starts("Bird") || starts("Stone"))
 		return either(starts("Skull") ? wizards::SKULL : starts("Bird") ? wizards::BIRD : wizards::ROLLING_STONE);
+	if (starts("Stalk") || starts("Thorn"))
+		return has(game::yours, starts("Stalk") ? wizards::BEANSTALK : wizards::THORNPLANT);
 	if (starts(wizards::bear.sheet))
 		return has(game::yours, wizards::BEAR_SPELL);
 	return starts("Grail") || starts(wizards::all[game::yours].sheet) || (game::theirs < wizards::elements && starts(wizards::all[game::theirs].sheet));

@@ -1,10 +1,10 @@
 extends "bolt_brain_host.gd"
 ## What the spells that fly straight and hurt what they hit are: the magic missile (the plain one, the pair Life
-## throws and Death's poisoned one), the mind missile and the ice poke's shards. One copy for every build: Godot runs this
+## throws and Death's poisoned one), the mind missile, the ice poke's shards and the thornplant's spores. One copy for every build: Godot runs this
 ## (src/projectiles/bolt.gd), and the native builds its C++ (native/wizardwars/bolt_gen.h, made by
 ## extern/lite-godot/tools/gdsub.py). Metres and seconds.
 
-enum Kind { MAGIC, MIND, SHARD }
+enum Kind { MAGIC, MIND, SHARD, SPORE }
 
 const MAGIC_COOLDOWN := 0.6
 const PAIR_COOLDOWN := 0.3  # one from each hand in turn
@@ -24,6 +24,9 @@ const SHARD_DAMAGE := 10.0
 const SHARDS := 6  # a cast's, in a ring
 const SHARD_RING := 0.4  # its radius
 
+const SPORE_SPEED := 20.0  # 800 GS * 0.025
+const SPORE_DAMAGE := 12.0
+
 const LIFETIME := 5.0
 const CONTACT := 0.5  # this near its path is hit
 const SIDE := 0.3  # a missile leaves this far to a side of the aim: the left, like the original (vOrigin - v_right * 8)
@@ -39,6 +42,8 @@ func speed() -> float:
 			return MIND_SPEED
 		Kind.SHARD:
 			return SHARD_SPEED
+		Kind.SPORE:
+			return SPORE_SPEED
 		_:
 			return MAGIC_SPEED
 
@@ -49,6 +54,8 @@ func damage() -> float:
 			return MIND_DAMAGE
 		Kind.SHARD:
 			return SHARD_DAMAGE
+		Kind.SPORE:
+			return SPORE_DAMAGE
 		_:
 			return MAGIC_DAMAGE
 

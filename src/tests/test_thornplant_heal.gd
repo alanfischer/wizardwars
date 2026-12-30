@@ -9,7 +9,7 @@ func _make_plant(level: int, health: float) -> Thornplant:
 	var plant: Thornplant = ThornplantScript.new()
 	plant.setup({"level": level})
 	_root().add_child(plant)
-	plant._growing = false
+	plant._brain.grown()
 	plant._summon.health = health
 	return plant
 

@@ -2,7 +2,7 @@
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // What the spells that fly straight and hurt what they hit are: the magic missile (the plain one, the pair Life
-// throws and Death's poisoned one), the mind missile and the ice poke's shards. One copy for every build: Godot runs this
+// throws and Death's poisoned one), the mind missile, the ice poke's shards and the thornplant's spores. One copy for every build: Godot runs this
 // (src/projectiles/bolt.gd), and the native builds its C++ (native/wizardwars/bolt_gen.h, made by
 // extern/lite-godot/tools/gdsub.py). Metres and seconds.
 #pragma once
@@ -14,9 +14,10 @@ enum Kind : uint8_t {
 	MAGIC = 0,
 	MIND = 1,
 	SHARD = 2,
+	SPORE = 3,
 };
-constexpr int Kind_size = 3;
-constexpr const char * Kind_names[] = { "MAGIC", "MIND", "SHARD" };
+constexpr int Kind_size = 4;
+constexpr const char * Kind_names[] = { "MAGIC", "MIND", "SHARD", "SPORE" };
 
 constexpr int32_t SHARDS = 6; // a cast's, in a ring
 
@@ -38,6 +39,8 @@ template <typename Host> struct BoltBrain : Host {
 	static constexpr real SHARD_SPEED = Host::lit(25.0); // 1000 GS * 0.025
 	static constexpr real SHARD_DAMAGE = Host::lit(10.0);
 	static constexpr real SHARD_RING = Host::lit(0.4); // its radius
+	static constexpr real SPORE_SPEED = Host::lit(20.0); // 800 GS * 0.025
+	static constexpr real SPORE_DAMAGE = Host::lit(12.0);
 	static constexpr real LIFETIME = Host::lit(5.0);
 	static constexpr real CONTACT = Host::lit(0.5); // this near its path is hit
 	static constexpr real SIDE = Host::lit(0.3); // a missile leaves this far to a side of the aim: the left, like the original (vOrigin - v_right * 8)
@@ -56,6 +59,10 @@ template <typename Host> struct BoltBrain : Host {
 			return SHARD_SPEED;
 			break;
 		}
+		case Kind::SPORE: {
+			return SPORE_SPEED;
+			break;
+		}
 		default: {
 			return MAGIC_SPEED;
 			break;
@@ -71,6 +78,10 @@ template <typename Host> struct BoltBrain : Host {
 		}
 		case Kind::SHARD: {
 			return SHARD_DAMAGE;
+			break;
+		}
+		case Kind::SPORE: {
+			return SPORE_DAMAGE;
 			break;
 		}
 		default: {

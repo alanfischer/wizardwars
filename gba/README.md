@@ -34,15 +34,15 @@ In the menu, left and right choose the map, up and down who you are, L and R who
 | Archmage | Missile, Comet |
 | Sanomancer (life) | Dual Missile, Life Ray, Force Blast, Sacrifice |
 | Necromancer (death) | Poison Missile, Death Ray, Skull, Grimfeast |
-| Pyromancer (fire) | Missile, Flame Lick, Fireball |
+| Pyromancer (fire) | Missile, Flame Lick, Fireball, Fissure |
 | Cryomancer (ice) | Mind Missile, Ice Poke, Freeze Ray, Invisibility |
-| Fulgomancer (lightning) | Lightning Bolt |
-| Phytomancer (nature) | Missile, Thornblast |
+| Fulgomancer (lightning) | Lightning Bolt, Spot Bolt |
+| Phytomancer (nature) | Missile, Thornblast, Beanstalk, Thornplant |
 | Geomancer (earth) | Rolling Stone, Pebbleblast, Bird, Bear Form |
-| Aeromancer (wind) | Mind Missile, Updraft, Levitate |
+| Aeromancer (wind) | Mind Missile, Updraft, Levitate, Clone |
 
 Their speed, health and spells are the game's own: `native/tools/wizards.py` makes `wizards_gen.h` of its scripts, and
-`native/tests/run.sh` checks that it is up to date. `spells.h` says which spells are here.
+`native/tests/run.sh` checks that it is up to date. They have all their spells (`spells.h`).
 
 Looking up and down is slow on a pad, so your shots and your staff aim themselves: face the other wizard, within ten degrees or so,
 and they go as high or as low as they must, and a few degrees to the side. The game itself does not do this. A shot sixty degrees
@@ -57,6 +57,14 @@ The rays, Levitate and Invisibility are paid for once and then drink mana for as
 sees you. The game's own bots see you all the same, but this one loses you, unless you are within two metres. A bear has a bite and
 the way back; it drinks mana too, and out of it is a wizard again. Grimfeast wants a body, and whoever dies of more than 30 harm at once
 leaves none, as in the game.
+
+Hold B to charge a Spot Bolt: the dot where it will strike goes from yellow to red. It is whole after 11 seconds, crackles from 12, and
+goes off in your hand at 16. There is no zoom. Hold B for a Beanstalk too, which grows a piece at a time while you stand still, up to 24
+of them; walk at it and look up to climb it. A Thornplant takes ten seconds to grow. Cast at it again from near by to make more of it, or
+to mend it. The screen says what health your plants have (a stalk's, that of its weakest piece). Casting either spell again elsewhere asks
+first: do it twice within two seconds, and the old one goes. A Fissure holds you still for three seconds. For a Clone you must be running;
+the bot goes after the wrong one of you half the time, till it fades or you hurt the bot. The bot itself plants nothing, opens no
+fissures, sends no clones, and doesn't charge a Spot Bolt.
 
 A body here is one box, so there is no hitting a head for twice the harm, as the game's beams do.
 
@@ -91,6 +99,12 @@ The rules are GDScript in `src/brains/`, and the game itself runs on them:
 | `stone_brain.gd`: a rolling stone's numbers, and what it does to what it hits | `RollingStone` is its body | `duel.h`'s `boulder` |
 | `hold_brain.gd`: a spell that lasts while it is held, and its mana | `Player` is its body | `duel.h`'s `wizard` |
 | `bear_brain.gd`: the geomancer as a bear | `Player` is its body | `duel.h`'s `wizard` |
+| `fissure_brain.gd`: a fissure | `Fissure` is its body | `duel.h`'s `rift` |
+| `charge_brain.gd`: a Spot Bolt's charge, and what it is worth | `ChargeBehavior` has one | `duel.h`'s `wizard` |
+| `clone_brain.gd`: when a clone can be cast, where it and its caster go, and how long it lasts | `CloneWeapon` and `WizardClone` are its bodies | `duel.h`'s `likeness` |
+| `planter_brain.gd`: when a press plants a stalk or a thornplant, grows it, tends it or takes it down | `BeanstalkWeapon` and `ThornplantWeapon` are its bodies | `duel.h`'s `stalk` and `thorns` |
+| `thornplant_brain.gd`: a thornplant, at each of its sizes | `Thornplant` is its body | `duel.h`'s `thorns` |
+| `vitals_brain.gd`: the health of what has some | `HealthBehavior` is one | `duel.h`'s `stalk` and `thorns` |
 | `rite_brain.gd`: Sacrifice and Grimfeast | each one's weapon is its body | `duel.h`'s `arena::rite_of` |
 
 `gdsub.py` turns each into C++ (`native/wizardwars/*_gen.h`). After changing one:
@@ -174,10 +188,10 @@ sides are a little out of place.
 
 ## What is not here yet
 
-- The other spells: Fissure, Spot Bolt, Beanstalk, Thornplant and Clone. Satchels, and the spells two wizards make together.
+- Satchels, and the spells two wizards make together.
 - A skull or a bird can't be shot down, nor a skull set alight by a friend; and what is left of one that hits a wall doesn't fall.
 - Goals on a timer, and the announcer.
-- Of what the maps' scripts do: plants. Of what chains set off: glows, beams and fades of the screen.
+- Of what chains set off: glows, beams and fades of the screen.
 - What turns (doors, buttons, `func_tracktrain` and `func_platrot`), and buttons that are shot: they stand still. `func_plat`, which no
   map of the game has.
 - A bot that climbs ladders or takes lifts.

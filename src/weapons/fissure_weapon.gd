@@ -4,15 +4,13 @@ extends Weapon
 ## Fissure — pyromancer reality-tear spell: stops the caster 3s, floats a fissure in front
 ## that expands over 2s, then detonates for 500 damage in a 3m radius.
 
-const COOLDOWN := 3.0
-const MANA_COST := 90.0
-const STOP_DURATION := 3.0
-const SPAWN_DISTANCE := 1.5  # meters
+## Its rules and numbers, which the native builds share.
+const FissureBrain = preload("res://src/brains/fissure_brain.gd")
 
 
 func _init() -> void:
-	cooldown = COOLDOWN
-	mana_cost = MANA_COST
+	cooldown = FissureBrain.COOLDOWN
+	mana_cost = FissureBrain.MANA
 
 
 func precache() -> void:
@@ -28,7 +26,7 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 	_fire_tail(attacker)
 
 	_freeze_caster(attacker)
-	attacker.get_tree().create_timer(STOP_DURATION).timeout.connect(
+	attacker.get_tree().create_timer(FissureBrain.STOPS_FOR).timeout.connect(
 		func(): _unfreeze_caster(attacker)
 	)
 
@@ -38,7 +36,7 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 	var aim := Combat.get_aim(attacker, aim_from, aim_dir)
 	var forward = aim.aim_dir.normalized()
 
-	var spawn_pos = attacker.global_position + GameConsts.PLAYER_CENTER + forward * SPAWN_DISTANCE
+	var spawn_pos = attacker.global_position + GameConsts.PLAYER_CENTER + forward * FissureBrain.BEFORE
 
 	var team_val: int = attacker.get("team") if "team" in attacker else GameConsts.Team.NONE
 	var peer_id: int = int(attacker.get("peer_id"))

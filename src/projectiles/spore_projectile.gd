@@ -1,17 +1,11 @@
 class_name SporeProjectile
-extends Projectile
+extends Bolt
 
-## Poison spore projectile fired by thornplant turret (level 2+).
-## Straight-line flight, proximity hit.
-
-var damage := 12.0
+## Poison spore projectile fired by a full-grown thornplant: a bolt (bolt_brain.gd) that poisons.
 
 
 func setup(data: Dictionary, is_host := true) -> void:
-	speed = 20.0
-	contact_radius = 0.5
-	super(data, is_host)
-	damage = data.get("damage", 12.0)
+	_setup_bolt(BoltBrain.Kind.SPORE, data, is_host)
 
 
 func _ready() -> void:
@@ -44,17 +38,10 @@ func _ready() -> void:
 		})
 
 
-func _on_world_hit(result: Dictionary) -> void:
-	_hit_target(result.collider)
-
-
-func _on_actor_hit(victim) -> void:
-	_hit_target(victim)
-
-
-func _hit_target(collider) -> void:
+func strike(damage: float) -> void:
 	# DamageType.DEATH triggers poison via StatusSystem.on_damage_dealt
-	Combat.damage_chain(collider, damage, GameConsts.DamageType.DEATH, owner_node, global_position)
+	Combat.damage_chain(_met, damage, GameConsts.DamageType.DEATH, owner_node, global_position)
 
+
+func show_hit() -> void:
 	SoundSystem.play_3d("monster/thornplant/sporehit.wav", global_position)
-	_die()

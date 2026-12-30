@@ -183,7 +183,7 @@ func test_a_thornplant_level_is_state() -> void:
 	_spawned.append(plant)
 	var before: Node3D = plant._model
 	plant.level = 2
-	assert_eq(plant._stats, Thornplant.LEVELS[2], "a client takes the grown stats from the snapshot")
+	assert_eq([plant._brain.whole(), plant._brain.growing], [300.0, true], "a client takes the grown stats from the snapshot")
 	if before != null:
 		assert_ne(plant._model, before, "and rebuilds the model in place")
 
