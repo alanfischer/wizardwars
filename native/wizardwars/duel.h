@@ -1206,21 +1206,34 @@ public:
 		}
 		if (const int sheet = thorns_sheet_[thorns_.mind.level]; thorns_.there && sheet >= 0)
 			list.add(sheet, [&] { return sprites::column_of(sheet, thorns_.shows(), static_cast<uint32_t>(thorns_.shows_ms), thorns_.shows() != anims::idle); }, thorns_.yaw, thorns_.foot);
-		if (stalk_.there && stalks_ >= 0)
-			list.add(stalks_, 0, 0, stalk_.foot);
+		// The stalk's segments that may be in view, [low, high): looking up at it, its foot is behind you. What is in view of a line is
+		// all in one piece.
+		const auto segment = [this](int k, int32_t at[3]) {
+			memcpy(at, stalk_.foot, sizeof stalk_.foot);
+			at[1] += units(k * stalk::rules::SEGMENT);
+			return sprites::in_view(stalks_, at);
+		};
+		int32_t lowest[3];
+		int low = 0, high = stalk_.there && stalks_ >= 0 ? stalk_.tall : 0;
+		while (low < high && !segment(low, lowest))
+			low++;
+		for (int32_t at[3]; low < high && !segment(high - 1, at);)
+			high--;
+		if (low < high)
+			list.add(stalks_, 0, 0, lowest);
 		const int listed = list.onto(out + n);
 		n += listed;
 		// The stalk is as good as at one distance from bottom to top: its segments go where it does.
 		for (int i = n - listed; i < n; i++)
-			if (stalk_.there && out[i].sheet == stalks_) {
-				memmove(out + i + stalk_.tall, out + i + 1, sizeof *out * static_cast<unsigned>(n - i - 1));
+			if (low < high && out[i].sheet == stalks_) {
+				memmove(out + i + high - low, out + i + 1, sizeof *out * static_cast<unsigned>(n - i - 1));
 				const sprites::item one = out[i];
-				for (int k = 0; k < stalk_.tall; k++) {
-					sprites::item & o = out[i + k] = one;
-					o.feet[1] += units(k * stalk::rules::SEGMENT);
+				for (int k = low; k < high; k++) {
+					sprites::item & o = out[i + k - low] = one;
+					segment(k, o.feet);
 					o.dir = static_cast<uint8_t>((one.dir + 3 * k) % sprites::dirs); // each turned another way
 				}
-				n += stalk_.tall - 1;
+				n += high - low - 1;
 				break;
 			}
 		n = rift_of(rifts_[0], a, out, n);
