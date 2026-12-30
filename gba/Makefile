@@ -31,7 +31,7 @@ CONVERT_ww_chasm := --style 42=f
 ANIMS     := idle,run,staff,cast,die
 SPRITES   := $(GAME)/sprites
 SHEETS    := $(filter-out blue,$(notdir $(basename $(wildcard $(SPRITES)/*.png))))
-# The sounds, by the names arena.h plays them by; those the maps' chains play, by their files'.
+# The sounds, by the names the game plays them by; those the maps' chains play, by their files'.
 HG        := 1 2 3 4 5
 SOUNDS    := $(foreach s,fireball_cast magicmissile mindmissile icepoke thornblast rayspell_aqua rayspell_life rayspell_death \
              lightningzap flamelick_cast flamelick_hit updraft_cast updraft_hit forceblast flyingskull birdspell stone_cast stone_bounce levitate bearmorph \

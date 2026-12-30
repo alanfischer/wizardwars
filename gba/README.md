@@ -82,7 +82,7 @@ it looks and sounds and what the physics does. Here the C++ that `gdsub.py` make
 | `fireball`, `bolt`, `seeker`, `comet`, `rolling_stone`, `fissure`, `clone`, `thornplant`: what is cast and then is on its own | the nodes of those names; `MagicMissile`, `IceShard` and others are bolts, `Skull` and `Bird` seekers | `projectiles.h`'s `ball`, `dart`, `hunter`, `meteor` and `boulder`, `fissure.h`'s `rift`, `clone.h`'s `likeness`, `thornplant.h`'s `thorns` |
 | `homing`: how what seeks someone finds them and keeps to them | `HomingBehavior` | `projectiles.h`'s `hunter` |
 | `vitals`: the health of what is no wizard | `HealthBehavior` | `beanstalk.h`'s `stalk` and `thornplant.h`'s `thorns` |
-| `blow`, `pellets`, `ray`, `lightning_bolt`, `burst`, `force_blast`, `sacrifice`, `grimfeast`, and `clone_spell`, `comet_spell`, `beanstalk_spell`, `thornplant_spell`: what a cast does | each one's weapon | `arena.h`'s `arena`, by spell |
+| `blow`, `pellets`, `ray`, `lightning_bolt`, `burst`, `force_blast`, `sacrifice`, `grimfeast`, and `clone_spell`, `comet_spell`, `beanstalk_spell`, `thornplant_spell`: what a cast does | each one's weapon | `weapons.h` and `beam_system.h`, by spell |
 | `door`, `train`, `hurt`, `touch`, `relay`: the maps' things | `FuncDoorBase`, `FuncTrain`, `TriggerHurt`, `TriggerMultiple`, `MultiManager` and `TriggerRelay` | `doors.h`, `trains.h`, `hurts.h`, `chains.h` |
 | `goal`, `item`, `goal_rules`: pickups and flags, and what each asks for and does | `InfoTFGoal` and `ItemTFGoal`, on `TFGoalBase` | `goals.h`'s `goal`, `item`, `deed` |
 | `spawns`: where you start | `SpawnSystem` | `spawns.h` |
