@@ -3,10 +3,6 @@ extends RayWeapon
 
 ## Freeze Ray — sustained beam, 5 dmg/pulse; ICE damage auto-applies frost via StatusSystem.
 
-const DAMAGE := 5.0
-const COOLDOWN := 0.25
-const MANA_COST := 4.0
-const MANA_DRAIN := 1.0
 ## Each pulse freezes this share of the wet ground this far round where it lands.
 const GROUND_FREEZE := 0.35
 const GROUND_FREEZE_RADIUS := 1.0
@@ -14,9 +10,9 @@ const GROUND_FREEZE_RADIUS := 1.0
 
 func _init() -> void:
 	super()
-	cooldown = COOLDOWN
-	mana_cost = MANA_COST
-	mana_drain = MANA_DRAIN
+	_kind = RayBrain.Kind.FREEZE
+	_damage_type = GameConsts.DamageType.ICE
+	mana_cost = RayBrain.FREEZE_MANA
 
 
 func _get_outer_beam_color() -> Color:
@@ -39,10 +35,6 @@ func stop_firing(attacker: Node3D, _secondary: bool = false) -> void:
 	if snd:
 		snd.queue_free()
 	_stop_beam(attacker, "icerayshootend")
-
-
-func _apply_ray_hit(attacker: Node3D, target: Node, damage_mult: float = 1.0) -> void:
-	target.take_damage(DAMAGE * damage_mult, GameConsts.DamageType.ICE, attacker)
 
 
 func _on_ray_impact(at: Vector3) -> void:

@@ -3,18 +3,12 @@ extends RayWeapon
 
 ## Life Ray — sustained beam, 10 dmg/pulse to enemies, heals teammates 5 HP/pulse.
 
-const DAMAGE := 10.0
-const HEAL_AMOUNT := 5.0
-const COOLDOWN := 0.25
-const MANA_COST := 2.0
-const MANA_DRAIN := 1.0
-
 
 func _init() -> void:
 	super()
-	cooldown = COOLDOWN
-	mana_cost = MANA_COST
-	mana_drain = MANA_DRAIN
+	_kind = RayBrain.Kind.LIFE
+	_damage_type = GameConsts.DamageType.PHYSICAL
+	mana_cost = RayBrain.LIFE_MANA
 
 
 func _get_outer_beam_color() -> Color:
@@ -37,14 +31,6 @@ func stop_firing(attacker: Node3D, _secondary: bool = false) -> void:
 	if snd:
 		snd.queue_free()
 	_stop_beam(attacker, "liferayshootend")
-
-
-func _apply_ray_hit(attacker: Node3D, target: Node, damage_mult: float = 1.0) -> void:
-	if Teams.nodes_friendly(attacker, target):
-		if target.has_method("heal"):
-			target.heal(HEAL_AMOUNT, attacker, true)
-	else:
-		target.take_damage(DAMAGE * damage_mult, GameConsts.DamageType.PHYSICAL, attacker)
 
 
 func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = Vector3.ZERO, _charge_percent: float = 0.0, secondary: bool = false) -> bool:

@@ -2,13 +2,11 @@ class_name FireballWeapon
 extends Weapon
 
 const FireballBrain = preload("res://src/brains/fireball_brain.gd")
-const COOLDOWN := FireballBrain.COOLDOWN
-const MANA_COST := FireballBrain.MANA_COST
 
 
 func _init() -> void:
-	cooldown = COOLDOWN
-	mana_cost = MANA_COST
+	cooldown = FireballBrain.COOLDOWN
+	mana_cost = FireballBrain.MANA_COST
 
 
 func precache() -> void:
@@ -28,7 +26,7 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 		return false
 	if NetworkManager.is_authoritative_fire(attacker):
 		var aim := Combat.get_aim(attacker, aim_from, aim_dir)
-		var spawn_pos := Combat.get_spawn_pos(aim)
+		var spawn_pos := Combat.get_spawn_pos(aim, attacker)
 
 		NetworkManager.spawn_projectile("res://src/projectiles/fireball.gd", {
 			"position": spawn_pos,

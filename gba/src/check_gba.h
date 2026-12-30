@@ -25,7 +25,7 @@ struct {
 	uint32_t tick_most;
 } cost;
 
-bool timed() { return !game::choosing() && game::chosen() == autopilot::leg && game::arena().clock(); }
+bool timed() { return !game::choosing() && game::chosen() == autopilot::home_of(autopilot::leg) && game::arena().clock(); }
 void keep_most(int & most, int now) { most = now > most ? now : most; }
 
 void tick_over() {
@@ -44,7 +44,7 @@ void log_number(const char * what, uint32_t n) {
 
 uint32_t drive() {
 	if (tick_no % 20 == 0) {
-		char line[200];
+		char line[240];
 		autopilot::describe(tick_no, line);
 		gba::log(line);
 	}
@@ -56,17 +56,18 @@ uint32_t drive() {
 void walk_hashes() {
 	gba::paint_stack();
 	autopilot::leg = ~*reinterpret_cast<volatile uint16_t *>(0x04000130) & 0x3FF; // the keys held as it starts (mgba_run's --keys)
-	if (autopilot::leg >= game::num_maps || !climbs::on(game_gba::places[autopilot::leg], [](const char * line) { gba::log(line); })) {
+	if (autopilot::leg >= autopilot::legs || !climbs::on(game_gba::places[autopilot::home_of(autopilot::leg)], [](const char * line) { gba::log(line); })) {
 		gba::log("WALK_HASH no such map, hull blob rejected, or too many brush entities");
 		return;
 	}
+	game::theirs = wizards::FIRE;
 	loop::drive(drive);
 	game::after_tick = tick_over;
 }
 
 // What the frames cost on the machine: the CPU from one frame shown to the next ready.
 void log_sprite_time() {
-	gba::log(game::map_names[autopilot::leg]);
+	gba::log(autopilot::leg == autopilot::bouts_leg ? "BOUTS" : game::map_names[autopilot::leg]);
 	log_number("FRAME us, on average: ", platform::ticks_to_us(static_cast<uint32_t>(cost.frame_total / cost.frames)));
 	log_number("FRAME us, at most: ", platform::ticks_to_us(cost.frame_most));
 	log_number("  of which sprites, on average: ", platform::ticks_to_us(static_cast<uint32_t>(cost.sprite_total / cost.frames)));

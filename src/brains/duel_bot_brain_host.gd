@@ -10,14 +10,29 @@ func foe_seen() -> bool:
 	return body.foe_seen()
 
 
+## Whether the foe has made themselves invisible.
+func foe_hidden() -> bool:
+	return body.foe_hidden()
+
+
 ## How far off the foe is, metres.
 func foe_distance() -> float:
 	return body.foe_distance()
 
 
-## Whether it has the mana for a fireball.
+## Whether it has a spell, and the mana for it.
 func can_cast() -> bool:
 	return body.can_cast()
+
+
+## Whether that spell bursts, and hurts its caster too.
+func bursts() -> bool:
+	return body.bursts()
+
+
+## From how far that spell is good, metres (Weapon.bot_range).
+func spell_range() -> float:
+	return body.spell_range()
 
 
 ## Turns toward the foe, or where it last saw them.
@@ -35,7 +50,7 @@ func go(ahead: int, side: int) -> void:
 	body.go(ahead, side)
 
 
-## Holds its staff (0) or its fireball (1), the trigger down or not.
+## Holds its staff (0) or its spell (1), the trigger down or not.
 func hold(weapon: int, down: bool) -> void:
 	body.hold(weapon, down)
 

@@ -1,13 +1,12 @@
 class_name BirdWeapon
 extends Weapon
 
-const COOLDOWN := 1.5
-const MANA_COST := 5.0
+const SeekerBrain = preload("res://src/brains/seeker_brain.gd")
 
 
 func _init() -> void:
-	cooldown = COOLDOWN
-	mana_cost = MANA_COST
+	cooldown = SeekerBrain.BIRD_COOLDOWN
+	mana_cost = SeekerBrain.BIRD_MANA
 
 
 func precache() -> void:
@@ -25,7 +24,7 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 		return false
 	if NetworkManager.is_authoritative_fire(attacker):
 		var aim := Combat.get_aim(attacker, aim_from, aim_dir)
-		var spawn_pos := Combat.get_spawn_pos(aim)
+		var spawn_pos := Combat.get_spawn_pos(aim, attacker)
 
 		NetworkManager.spawn_projectile("res://src/projectiles/bird.gd", {
 			"position": spawn_pos,

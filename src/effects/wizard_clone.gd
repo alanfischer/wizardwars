@@ -4,10 +4,11 @@ extends Node3D
 ## Visual illusion clone spawned by the aeromancer's Clone spell.
 ## Drifts in its assigned direction, fades out, then disappears.
 
-const LIFETIME := 3.0
-const FADE_START := 1.5   # seconds at full opacity before fading begins
-const INITIAL_ALPHA := 0.85
+## How long it is there, which the native builds share; this is its body.
+const CloneBrain = preload("res://src/brains/clone_brain.gd")
+const INITIAL_ALPHA := CloneBrain.SOLIDITY
 
+var _brain := CloneBrain.new()
 var _entity := EntityBehavior.new()
 var _model: Node3D
 var _anim_player: AnimationPlayer = null
@@ -28,6 +29,7 @@ func setup(data: Dictionary, is_host := true) -> void:
 	_staff_path = data.get("staff_path", "")
 	_team = data.get("team", 0)
 	_entity.initialize(self, is_host)
+	_brain.body = self
 
 
 func _ready() -> void:
@@ -55,16 +57,25 @@ func _ready() -> void:
 	# Creation + replication handled by the dynamic-entity MultiplayerSpawner (spawn_dynamic_entity).
 
 	var tween := create_tween()
-	tween.tween_interval(FADE_START)
-	tween.tween_method(_set_alpha, INITIAL_ALPHA, 0.0, LIFETIME - FADE_START)
-	tween.tween_callback(_die)
+	tween.tween_interval(CloneBrain.WHOLE_FOR)
+	tween.tween_method(_set_alpha, INITIAL_ALPHA, 0.0, CloneBrain.LIFETIME - CloneBrain.WHOLE_FOR)
 
 
 ## On the physics tick, not _process: this is the authoritative position NetInterpBridge
 ## publishes (it samples on the tick), and moving it off-tick fights physics interpolation.
 func _physics_process(delta: float) -> void:
+	_brain.think(delta)
+
+
+# --- The brain's body (clone_brain_host.gd) ---
+
+func drift(dt: float) -> void:
 	if _entity.is_host:
-		position += _direction * _speed * delta
+		position += _direction * _speed * dt
+
+
+func gone() -> void:
+	_entity.destroy()
 
 
 func _load_staff() -> void:
@@ -89,10 +100,6 @@ func _set_alpha(alpha: float) -> void:
 		AssetLoader.set_model_alpha(_model, alpha)
 	if _staff_model:
 		AssetLoader.set_model_alpha(_staff_model, alpha)
-
-
-func _die() -> void:
-	_entity.destroy()
 
 
 static func _strip_collision(node: Node) -> void:

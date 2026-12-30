@@ -82,12 +82,18 @@ func test_it_trades_rate_for_weight() -> void:
 	assert_lt(MindMissile.MISSILE_SPEED, MagicMissile.MISSILE_SPEED, "and slower in the air")
 
 
+## As its flight would have it.
+func _hit(m: MindMissile, what: Object) -> void:
+	m._met = what
+	m._brain.hit()
+
+
 func test_it_damages_what_it_hits() -> void:
 	var target := DummyTarget.new()
 	_root().add_child(target)
 	_keep(target)
 
-	_missile()._hit_target(target)
+	_hit(_missile(), target)
 
 	assert_eq(target.damage_taken, MindMissile.MISSILE_DAMAGE, "the hit lands")
 
@@ -103,7 +109,7 @@ func test_it_presses_what_it_hits() -> void:
 
 	var m := _missile()
 	m.owner_node = caster
-	m._hit_target(button)
+	_hit(m, button)
 
 	assert_eq(button.fired, 1, "the button goes off")
 	assert_eq(button.last_activator, caster, "for the wizard who cast the missile, not the missile")
@@ -117,7 +123,7 @@ func test_it_finds_the_button_through_a_child() -> void:
 	_root().add_child(button)
 	_keep(button)
 
-	_missile()._hit_target(shape)
+	_hit(_missile(), shape)
 
 	assert_eq(button.fired, 1, "pressed through the collider it actually hit")
 
@@ -128,7 +134,7 @@ func test_it_leaves_alone_what_is_not_usable() -> void:
 	_root().add_child(wall)
 	_keep(wall)
 
-	_missile()._hit_target(wall)
+	_hit(_missile(), wall)
 
 	assert_eq(wall.fired, 0, "plain brushwork is hit, not pressed")
 

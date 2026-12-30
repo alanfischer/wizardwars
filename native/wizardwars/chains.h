@@ -5,7 +5,7 @@
 // touch_brain.gd and relay_brain.gd, as the C++ lite-godot's gdsub.py makes of them (touch_gen.h, relay_gen.h).
 //
 // Left out: what only turns lights, glows, beams and sprites on and off, or fades the screen; what turns;
-// func_wall's other pictures; and of a script's functions, those of the weather, the light, plants and where things are.
+// func_wall's other pictures; and of a script's functions, those of the weather, the light and where things are.
 #pragma once
 #include <stdint.h>
 #include <string.h>
@@ -30,6 +30,7 @@ struct game {
 	virtual void sound(const char * path, const int32_t * at) = 0; // everywhere, if at is null
 	virtual void comet(int visitor) = 0; // a spawn guard's, on whoever that is
 	virtual void respawn_all() = 0;
+	virtual void remove_plants() = 0;
 	virtual void score(int visitor, int32_t points) = 0;
 	virtual int32_t roll(int32_t from, int32_t to) = 0;
 
@@ -153,13 +154,15 @@ public:
 		else if (is("APTeam"))
 			return user_ == nobody ? 0 : visitors_[user_].side;
 		else if (is("APClass"))
-			return user_ == nobody ? 0 : fire_class;
+			return user_ == nobody ? 0 : visitors_[user_].element;
 		else if (is("MaxPlayers"))
 			return count_;
 		else if (is("Random"))
 			return world->roll(a.whole(), b.whole());
 		else if (is("RespawnPlayer"))
 			world->respawn_all();
+		else if (is("RemovePlants"))
+			world->remove_plants();
 		else if (is("GivePoints") && user_ != nobody)
 			world->score(user_, a.whole());
 		else if (is("GiveTeamPoints") && a.whole() > 0 && a.whole() < 5)
@@ -182,7 +185,6 @@ public:
 	}
 
 private:
-	static constexpr int fire_class = 4; // GameConsts.Element.FIRE: both are Fire Wizards
 	enum kind : uint8_t { a_door, a_wall, a_goal, a_hurt, a_volume, a_relay, a_script, a_comet, a_sound, some_words, a_spawn, a_train };
 	struct named {
 		const map::entity * is;

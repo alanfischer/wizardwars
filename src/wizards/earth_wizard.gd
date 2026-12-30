@@ -1,8 +1,9 @@
 class_name EarthWizard
 extends Wizard
 
-const BEAR_SPEED := 0.50
-const BEAR_MAX_HEALTH := 200.0
+const BearBrain = preload("res://src/brains/bear_brain.gd")
+const BEAR_SPEED := BearBrain.SPEED
+const BEAR_MAX_HEALTH := BearBrain.HEALTH
 
 func _init() -> void:
 	element = GameConsts.Element.EARTH
@@ -53,7 +54,7 @@ func _make_bear_spell() -> Weapon:
 	w.element = element
 	w.hand_model_path = "models/hands/earth.mdl"
 	w.hand_idle_anim = "staffidle"
-	w.mana_cost = 20.0
+	w.mana_cost = BearBrain.MANA
 	return w
 
 

@@ -4,8 +4,7 @@ extends Weapon
 ## Lightning Bolt — auto-repeat hitscan zap, 4 ticks/sec while held. Each tick costs
 ## mana_cost directly (no sustained drain).
 
-const DAMAGE := 10.0
-const RANGE := 205.0          # 8192 GS * 0.025
+const RayBrain = preload("res://src/brains/ray_brain.gd")
 
 const BEAM_BONE := "Bip01 L Finger12"
 const BEAM_BONE_FALLBACK := "Bip01 L Finger1"
@@ -17,15 +16,15 @@ const BEAM_FADE_TIME := 0.2
 const BEAM_COLOR := Color(1.0, 1.0, 0.4, 1.0)
 const EFFECT_OFFSET := 0.1
 
-
-const COOLDOWN := 0.25
-const MANA_COST := 2.0
+# Whom a zap meets, for the brain's strike.
+var _caster: Node3D
+var _met: Node
 
 
 func _init() -> void:
 	auto_repeat = true
-	cooldown = COOLDOWN
-	mana_cost = MANA_COST
+	cooldown = RayBrain.COOLDOWN
+	mana_cost = RayBrain.LIGHTNING_MANA
 
 
 func precache() -> void:
@@ -45,11 +44,18 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 		return false
 	var aim := Combat.get_aim(attacker, aim_from, aim_dir)
 	var excludes := Combat.collect_hitscan_excludes(attacker)
-	var ray := Combat.hitscan(attacker, aim.from, aim.aim_dir, RANGE, RID(),
+	var ray := Combat.hitscan(attacker, aim.from, aim.aim_dir, RayBrain.LIGHTNING_REACH, RID(),
 		GameConsts.MASK_HITSCAN, true, excludes)
 
 	if NetworkManager.is_authoritative_fire(attacker):
-		Combat.apply_hitscan_damage(ray, DAMAGE, GameConsts.DamageType.LIGHTNING, attacker)
+		if not ray.result.is_empty():
+			_caster = attacker
+			_met = ray.result.collider
+			var brain := RayBrain.new()
+			brain.body = self
+			brain.land(RayBrain.Kind.LIGHTNING, false, Combat.is_head(_met))
+			_caster = null
+			_met = null
 		var scene_root := attacker.get_tree().current_scene
 		var effect := LightningZapEffect.spawn(scene_root, ray.impact_pos + ray.impact_norm * EFFECT_OFFSET)
 		NetworkManager.register_effect(effect, "res://src/effects/lightning_zap_effect.gd")
@@ -59,6 +65,11 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 
 	_fire_tail(attacker)
 	return true
+
+
+## The brain's (ray_brain_host.gd).
+func strike(damage: float) -> void:
+	Combat.damage_chain(_met, damage, GameConsts.DamageType.LIGHTNING, _caster)
 
 
 func _spawn_beam(attacker: Node3D, aim: Dictionary, impact_pos: Vector3) -> void:

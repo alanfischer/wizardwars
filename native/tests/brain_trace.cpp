@@ -14,21 +14,38 @@
 #include <string>
 #include <vector>
 
+#include "bear_gen.h"
+#include "bolt_gen.h"
+#include "burst_gen.h"
+#include "charge_gen.h"
+#include "clone_gen.h"
 #include "comet_gen.h"
 #include "door_gen.h"
 #include "duel_bot_gen.h"
 #include "fireball_gen.h"
+#include "fissure_gen.h"
 #include "goal_gen.h"
 #include "goal_rules_gen.h"
+#include "hold_gen.h"
+#include "homing_gen.h"
 #include "hurt_gen.h"
 #include "item_gen.h"
+#include "pellets_gen.h"
+#include "planter_gen.h"
 #include "potatoc_gen.h"
+#include "ray_gen.h"
 #include "relay_gen.h"
+#include "rite_gen.h"
+#include "seeker_gen.h"
 #include "spawns_gen.h"
 #include "staff_gen.h"
+#include "status_gen.h"
+#include "stone_gen.h"
+#include "thornplant_gen.h"
 #include "touch_gen.h"
 #include "train_gen.h"
 #include "trigger_gen.h"
+#include "vitals_gen.h"
 
 namespace {
 
@@ -65,22 +82,34 @@ struct body {
 		return sense["charge"];
 	}
 	void hold_over() { note("hold_over"); }
-	bool fly(real dt) {
+	int32_t fly(real dt) { // a seeker's Met; for the others, whether it met something
 		note(text("fly %.3f", dt / 1000.0));
-		return on("met");
+		return whole("met");
 	}
 	void show_burst() { note("show_burst"); }
 	void push_out(real speed, real radius) { note(text("push_out %.3f %.3f", speed / 1000.0, radius / 1000.0)); }
 	void hurt_near(real damage, real radius) { note(text("hurt_near %.3f %.3f", damage / 1000.0, radius / 1000.0)); }
 	void gone() { note("gone"); }
+	void rock() { note("rock"); }
+	void press() { note("press"); }
+	void show_hit() { note("show_hit"); }
+	real stray(real most) { return static_cast<real>(static_cast<int64_t>(most) * sense["stray"] / 1000); }
+	bool pellet(real right, real up, real reach, real damage) {
+		note(text("pellet %.3f %.3f %.3f %.3f", right / 1000.0, up / 1000.0, reach / 1000.0, damage / 1000.0));
+		return on("met");
+	}
+	void splash(real radius, real damage) { note(text("splash %.3f %.3f", radius / 1000.0, damage / 1000.0)); }
 	bool meets(real reach) {
 		note(text("meets %.3f", reach / 1000.0));
 		return on("met");
 	}
 	void strike(real damage) { note(text("strike %.3f", damage / 1000.0)); }
 	bool foe_seen() { return on("seen"); }
+	bool foe_hidden() { return on("hidden"); }
 	real foe_distance() { return sense["distance"]; }
 	bool can_cast() { return on("mana"); }
+	bool bursts() { return on("bursts"); }
+	real spell_range() { return sense["range"]; }
 	void face(real dt) { note(text("face %.3f", dt / 1000.0)); }
 	bool faced() { return on("faced"); }
 	void go(int32_t ahead, int32_t side) { note(text("go %d %d", ahead, side)); }
@@ -141,6 +170,107 @@ struct body {
 	// The comet's.
 	bool hunted_dead() { return on("dead"); }
 	real distance() { return sense["distance"]; }
+	// The rays' and the bursts'.
+	void mend(real health) { note(text("mend %.3f", health / 1000.0)); }
+	void feed(real health) { note(text("feed %.3f", health / 1000.0)); }
+	void land(real reach) { note(text("land %.3f", reach / 1000.0)); }
+	void lift(real speed, real radius) { note(text("lift %.3f %.3f", speed / 1000.0, radius / 1000.0)); }
+	void kick(real speed) { note(text("kick %.3f", speed / 1000.0)); }
+	void blow(real speed, real radius, real damage) { note(text("blow %.3f %.3f %.3f", speed / 1000.0, radius / 1000.0, damage / 1000.0)); }
+	// The comet's spell's: how each foe is, turned about by what is sensed.
+	int32_t foes() { return whole("foes"); }
+	real how_far() { return sense["distance"]; }
+	real how_far(int32_t i) { return (i * 37 + whole("far")) % 120 * 1000; }
+	real facing(int32_t i = 0) { return ((i * 29 + whole("faces")) % 200 - 100) * 10; }
+	bool in_sight(int32_t i) { return (i * 5 + whole("hides")) % 3 != 0; }
+	// What seeks.
+	bool prey_lives() { return on("lives"); }
+	bool find(real sees) {
+		note(text("find %.3f", sees / 1000.0));
+		return on("there");
+	}
+	void found() { note("found"); }
+	void turn(real degrees, real dt = 0) { note(text("turn %.3f %.3f", degrees / 1000.0, dt / 1000.0)); }
+	void steer(real dt) { note(text("steer %.3f", dt / 1000.0)); }
+	void drop(bool struck) { note(text("drop %d", struck)); }
+	void show_leaving(real seconds) { note(text("show_leaving %.3f", seconds / 1000.0)); }
+	void climb(real degrees, real dt) { note(text("climb %.3f %.3f", degrees / 1000.0, dt / 1000.0)); }
+	// The stone's.
+	void show_bounce() { note("show_bounce"); }
+	void smash(real whole, real impact, real full) { note(text("smash %.3f %.3f %.3f", whole / 1000.0, impact / 1000.0, full / 1000.0)); }
+	void show_fading(real seconds) { note(text("show_fading %.3f", seconds / 1000.0)); }
+	// A held spell's, and the bear's.
+	real mana_left() { return sense["left"]; }
+	void drink(real rate, real dt) {
+		note(text("drink %.3f %.3f", rate / 1000.0, dt / 1000.0));
+		drink_at_once((rate + 500) / 1000 * dt);
+	}
+	void drink_at_once(real amount) {
+		note(text("less %.3f", amount / 1000.0));
+		sense["left"] = sense["left"] > amount ? sense["left"] - amount : 0;
+	}
+	void ran_dry() { note("ran_dry"); }
+	void change(bool bear) { note(text("change %d", bear)); }
+	// What has health; a fissure, a charge and a clone.
+	void felled() { note("felled"); }
+	void show_widening() { note("show_widening"); }
+	void go_off(real damage, real radius) { note(text("go_off %.3f %.3f", damage / 1000.0, radius / 1000.0)); }
+	void backfire() { note("backfire"); }
+	bool on_ground() { return on("ground"); }
+	real speed() { return sense["speed"]; }
+	void send(real degrees) { note(text("send %.3f", degrees / 1000.0)); }
+	void drift(real dt) { note(text("drift %.3f", dt / 1000.0)); }
+	// A planter's, and a thornplant's.
+	real now() { return sense["clock"]; }
+	bool stands() { return on("stands"); }
+	void warn() { note("warn"); }
+	void take_down() {
+		note("take_down");
+		sense["stands"] = 0;
+	}
+	bool plant() {
+		note("plant");
+		return on("planted");
+	}
+	void stand_still(bool still) { note(text("stand_still %d", still)); }
+	bool top_stands() { return on("top"); }
+	bool roof_within(real height) {
+		note(text("roof_within %.3f", height / 1000.0));
+		return on("roof");
+	}
+	void grow() { note("grow"); }
+	bool wants_nothing() { return on("nothing"); }
+	bool mendable() { return on("mendable"); }
+	real tend(real cost) {
+		note(text("tend %.3f", cost / 1000.0));
+		return sense["took"];
+	}
+	void shoot(real harm, real speed, bool spits) { note(text("shoot %.3f %.3f %d", harm / 1000.0, speed / 1000.0, spits)); }
+	real missing() { return sense["missing"]; }
+	// The spells' about a death.
+	void show_ring() { note("show_ring"); }
+	int32_t foes_near(real radius) {
+		note(text("foes_near %.3f", radius / 1000.0));
+		return whole("foes");
+	}
+	void bless(int32_t i, real health) { note(text("bless %d %.3f", i, health / 1000.0)); }
+	void blind(int32_t i) { note(text("blind %d", i)); }
+	real life_of(int32_t i) { return sense["life"] + i * 2000; }
+	void wound(int32_t i, real damage) { note(text("wound %d %.3f", i, damage / 1000.0)); }
+	void perish() { note("perish"); }
+	bool eat(real radius) {
+		note(text("eat %.3f", radius / 1000.0));
+		return on("there");
+	}
+	void feast() { note("feast"); }
+	// The ailments'.
+	void hurt(real damage) {
+		note(text("hurt %.3f", damage / 1000.0));
+		sense["life"] -= damage;
+	}
+	real life() { return sense["life"]; }
+	bool living() { return sense["life"] > 0; }
+	void ended(int32_t status) { note(text("ended %d", status)); }
 	// PotatoC's: its variables by name.
 	std::string code, kept;
 	std::vector<std::pair<std::string, int32_t>> own_, globals_;
@@ -247,6 +377,8 @@ bool play(const std::string & path, std::string & trace) {
 	trigger::brain<body> trig;
 	fireball::brain<body> ball;
 	staff::brain<body> blow;
+	bolt::brain<body> blt;
+	pellets::brain<body> pel;
 	duel_bot::brain<body> bot;
 	door::brain<body> dr;
 	goal::brain<body> gl;
@@ -257,12 +389,29 @@ bool play(const std::string & path, std::string & trace) {
 	relay::brain<body> rel;
 	spawns::brain<body> spn;
 	comet::brain<body> com;
+	status::brain<body> ail;
+	ray::brain<body> beam;
+	burst::brain<body> off;
+	homing::brain<body> nose;
+	seeker::brain<body> seek;
+	stone::brain<body> stn;
+	hold::brain<body> hld;
+	bear::brain<body> br;
+	rite::brain<body> rit;
+	vitals::brain<body> vit;
+	fissure::brain<body> fis;
+	charge::brain<body> chg;
+	clone::brain<body> cln;
+	planter::brain<body> pla;
+	thornplant::brain<body> tho;
+	vit.body = fis.body = chg.body = cln.body = pla.body = tho.body = &b;
+	nose.body = seek.body = stn.body = hld.body = br.body = rit.body = &b;
 	potatoc::brain<body> pot;
 	train::brain<body> tr;
-	tch.body = rel.body = spn.body = com.body = pot.body = &b;
+	tch.body = rel.body = spn.body = com.body = pot.body = ail.body = beam.body = off.body = &b;
 	tr.body = &b;
 	b.relay = &rel;
-	trig.body = ball.body = blow.body = bot.body = dr.body = gl.body = vol.body = it.body = rules.body = &b;
+	trig.body = ball.body = blow.body = blt.body = pel.body = bot.body = dr.body = gl.body = vol.body = it.body = rules.body = &b;
 	std::ifstream in(path);
 	while (std::getline(in, line)) {
 		std::istringstream words(line);
@@ -300,6 +449,14 @@ bool play(const std::string & path, std::string & trace) {
 			bot.think(thousandths(w[1]));
 		else if (what == "fireball burst")
 			ball.burst();
+		else if (what == "bolt think")
+			blt.think(thousandths(w[1]));
+		else if (what == "bolt kind")
+			blt.kind = static_cast<bolt::Kind>(atoi(w[1].c_str()));
+		else if (what == "bolt hit")
+			blt.hit();
+		else if (what == "pellets cast")
+			pel.cast(static_cast<pellets::Kind>(atoi(w[1].c_str())));
 		else if (what == "staff swing")
 			said = text(" -> %d", blow.swing(thousandths(w[1]), thousandths(w[2])));
 		else if (what == "door wait")
@@ -359,10 +516,118 @@ bool play(const std::string & path, std::string & trace) {
 			said = text(" -> %d", spn.is_home(atoi(w[1].c_str())));
 		else if (what == "spawns pick")
 			said = text(" -> %d", spn.pick(atoi(w[1].c_str()), atoi(w[2].c_str())));
+		else if (what == "ray land")
+			beam.land(static_cast<ray::Kind>(atoi(w[1].c_str())), w[2] == "1", w[3] == "1");
+		else if (what == "burst cast")
+			off.cast(static_cast<burst::Kind>(atoi(w[1].c_str())));
+		else if (what == "status poison")
+			said = text(" -> %d", ail.poison());
+		else if (what == "status burn")
+			said = text(" -> %d", ail.burn());
+		else if (what == "status frost")
+			said = text(" -> %d", ail.frost(thousandths(w[1])));
+		else if (what == "status clear")
+			said = text(" -> %d", ail.clear(atoi(w[1].c_str())));
+		else if (what == "status clear_all")
+			ail.clear_all();
+		else if (what == "status think")
+			ail.think(thousandths(w[1]), w[2] == "1");
 		else if (what == "comet think")
 			com.think(thousandths(w[1]));
 		else if (what == "comet burst")
 			com.burst();
+		else if (what == "comet pick")
+			said = text(" -> %d", com.pick());
+		else if (what == "homing steer")
+			nose.steer(thousandths(w[1]));
+		else if (what == "homing sees")
+			nose.sees = thousandths(w[1]);
+		else if (what == "homing looks_every")
+			nose.looks_every = thousandths(w[1]);
+		else if (what == "seeker begin")
+			seek.begin(static_cast<seeker::Kind>(atoi(w[1].c_str())));
+		else if (what == "seeker found")
+			seek.found();
+		else if (what == "seeker leave")
+			seek.leave();
+		else if (what == "seeker burst")
+			seek.burst();
+		else if (what == "seeker think")
+			seek.think(thousandths(w[1]));
+		else if (what == "stone knock")
+			stn.knock(thousandths(w[1]), w[2] == "1");
+		else if (what == "stone think")
+			stn.think(thousandths(w[1]));
+		else if (what == "hold price")
+			said = text(" -> %.3f", hld.price(thousandths(w[1]), thousandths(w[2])) / 1000.0);
+		else if (what == "hold cast")
+			hld.cast(thousandths(w[1]));
+		else if (what == "hold let_go")
+			hld.let_go();
+		else if (what == "hold think")
+			hld.think(thousandths(w[1]), thousandths(w[2]));
+		else if (what == "vitals begin")
+			vit.begin(thousandths(w[1]));
+		else if (what == "vitals mends") {
+			vit.regen_amount = thousandths(w[1]);
+			vit.regen_interval = thousandths(w[2]);
+		} else if (what == "vitals hurt")
+			vit.hurt(thousandths(w[1]));
+		else if (what == "vitals mend")
+			vit.mend(thousandths(w[1]));
+		else if (what == "vitals fell")
+			vit.fell();
+		else if (what == "vitals think")
+			vit.think(thousandths(w[1]));
+		else if (what == "fissure think")
+			fis.think(thousandths(w[1]));
+		else if (what == "charge begin")
+			chg.begin();
+		else if (what == "charge clear")
+			chg.clear();
+		else if (what == "charge think")
+			chg.think(thousandths(w[1]), thousandths(w[2]));
+		else if (what == "charge share")
+			said = text(" -> %.3f %.3f", chg.share_at(chg.time) / 1000.0, chg.harm_of(chg.share_at(chg.time)) / 1000.0);
+		else if (what == "clone ready")
+			said = text(" -> %d", cln.ready());
+		else if (what == "clone cast")
+			cln.cast(w[1] == "1");
+		else if (what == "clone think")
+			cln.think(thousandths(w[1]));
+		else if (what == "planter stalk_ready")
+			said = text(" -> %d", pla.stalk_ready());
+		else if (what == "planter cast_stalk")
+			pla.cast_stalk();
+		else if (what == "planter let_go")
+			pla.let_go();
+		else if (what == "planter thorn_ready")
+			said = text(" -> %d", pla.thorn_ready());
+		else if (what == "planter thorn_price")
+			said = text(" -> %.3f", pla.thorn_price() / 1000.0);
+		else if (what == "planter cast_thorn")
+			said = text(" -> %.3f", pla.cast_thorn() / 1000.0);
+		else if (what == "thornplant grown")
+			tho.grown();
+		else if (what == "thornplant shot")
+			tho.shot();
+		else if (what == "thornplant is")
+			said = text(" -> %.3f %.3f %.3f %.3f %.3f %.3f", tho.whole() / 1000.0, tho.damage() / 1000.0, tho.rests() / 1000.0, tho.reach() / 1000.0,
+			    tho.prick() / 1000.0, tho.push() / 1000.0);
+		else if (what == "thornplant nothing")
+			said = text(" -> %d", tho.wants_nothing());
+		else if (what == "thornplant tend")
+			said = text(" -> %.3f", tho.tend(thousandths(w[1]), thousandths(w[2])) / 1000.0);
+		else if (what == "thornplant think")
+			tho.think(thousandths(w[1]));
+		else if (what == "bear turn")
+			br.turn();
+		else if (what == "bear clear")
+			br.clear();
+		else if (what == "bear think")
+			br.think(thousandths(w[1]));
+		else if (what == "rite cast")
+			rit.cast(static_cast<rite::Kind>(atoi(w[1].c_str())));
 		else if (what == "potatoc global")
 			b.globals_.push_back({ w[1], 0 });
 		else if (what == "potatoc code") {
@@ -489,6 +754,10 @@ bool play(const std::string & path, std::string & trace) {
 			state = text("down %d %d cooldown %d auto %d charging %d", trig.fire_down, trig.alt_down, trig.cooldown_ms, trig.auto_firing, trig.charging);
 		else if (kind == "fireball")
 			state = text("flying %d age %.3f", ball.flying, ball.age / 1000.0);
+		else if (kind == "bolt")
+			state = text("flying %d age %.3f speed %.3f", blt.flying, blt.age / 1000.0, blt.speed() / 1000.0);
+		else if (kind == "pellets")
+			state = "-";
 		else if (kind == "staff")
 			state = text("%.3f %.3f %.3f", blow.COOLDOWN / 1000.0, blow.DAMAGE / 1000.0, blow.REACH / 1000.0);
 		else if (kind == "door")
@@ -500,8 +769,31 @@ bool play(const std::string & path, std::string & trace) {
 		else if (kind == "item")
 			state = text("state %d held %d moved %d pending %d lying %d %.3f home %d untouched %.3f", static_cast<int>(it.state), it.held, it.moved, it.pending,
 			    it.lying, it.lie_left / 1000.0, it.going_home, it.untouched_left / 1000.0);
-		else if (kind == "goal_rules" || kind == "spawns")
+		else if (kind == "goal_rules" || kind == "spawns" || kind == "ray" || kind == "burst" || kind == "rite")
 			state = "-";
+		else if (kind == "homing")
+			state = text("hunting %d wait %.3f", nose.hunting, nose.look_wait / 1000.0);
+		else if (kind == "seeker")
+			state = text("flying %d leaving %d age %.3f life %.3f speed %.3f", seek.flying, seek.leaving, seek.age / 1000.0, seek.life / 1000.0, seek.speed() / 1000.0);
+		else if (kind == "stone")
+			state = text("flying %d fading %d age %.3f", stn.flying, stn.fading, stn.age / 1000.0);
+		else if (kind == "hold")
+			state = text("paid %d left %.3f", hld.paid, b.sense["left"] / 1000.0);
+		else if (kind == "bear")
+			state = text("bear %d wait %.3f left %.3f", br.is_bear, br.wait / 1000.0, b.sense["left"] / 1000.0);
+		else if (kind == "vitals")
+			state = text("health %.3f of %.3f dead %d last %.3f wait %.3f", vit.health / 1000.0, vit.max_health / 1000.0, vit.is_dead, vit.last_damage / 1000.0,
+			    vit.regen_wait / 1000.0);
+		else if (kind == "fissure")
+			state = text("phase %d age %.3f", static_cast<int>(fis.phase), fis.age / 1000.0);
+		else if (kind == "charge")
+			state = text("charging %d %.3f", chg.charging, chg.time / 1000.0);
+		else if (kind == "clone")
+			state = text("age %.3f", cln.age / 1000.0);
+		else if (kind == "planter")
+			state = text("building %d warned %.3f", pla.building, pla.warned_at / 1000.0);
+		else if (kind == "thornplant")
+			state = text("level %d growing %d shooting %d wait %.3f", tho.level, tho.growing, tho.shooting, tho.wait / 1000.0);
 		else if (kind == "touch")
 			state = text("fired %d rest %.3f", tch.fired, tch.rest_left / 1000.0);
 		else if (kind == "train")
@@ -511,6 +803,9 @@ bool play(const std::string & path, std::string & trace) {
 			state = text("running %d", rel.running);
 		else if (kind == "comet")
 			state = text("flying %d age %.3f", com.flying, com.age / 1000.0);
+		else if (kind == "status")
+			state = text("poison %d burn %.3f frost %.3f dot %.3f well %d grip %.3f", ail.has(status::POISON), ail.burn_left / 1000.0, ail.frost_left / 1000.0,
+			    ail.dot_wait / 1000.0, ail.well(), ail.grip() / 1000.0);
 		else if (kind == "potatoc")
 			state = text("a %d b %d", b.globals_[0].second, b.globals_.size() > 1 ? b.globals_[1].second : 0);
 		else

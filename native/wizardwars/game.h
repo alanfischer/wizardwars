@@ -1,4 +1,4 @@
-// Wizard Wars on the native builds: a duel of two Fire Wizards (duel.h) on one of a few maps, chosen from
+// Wizard Wars on the native builds: two wizards (duel.h), or you alone, on one of a few maps, chosen from
 // a menu, on lite-godot's frame loop (loop.h) and platform.h alone.
 #pragma once
 #include <stdint.h>
@@ -30,6 +30,9 @@ const duel::arena & arena();
 // Whether the menu is up, and the map it shows, or that is played.
 bool choosing();
 int chosen();
+// Which wizard you are, and the bot, from the next map begun on: the menu's to choose. wizards::elements for no bot, as it is
+// at first, so that the maps can be looked round in peace.
+extern wizards::element yours, theirs;
 // Called after each tick of the world, for a check to time it; null for none.
 extern void (*after_tick)();
 

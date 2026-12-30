@@ -93,7 +93,6 @@ var _respawn_timer: SceneTreeTimer
 # still stuck. _death_seq disambiguates a later death's watchdog.
 const RESPAWN_WATCHDOG_GRACE := 2.0
 var _death_seq := 0
-var _sustained_started := false  # true after first fire of a sustained weapon (paid initial mana_cost)
 ## FireControl buttons as the input left them, plus those pressed since the last command, so a click
 ## that comes and goes inside one frame still reaches a command.
 var _attack_down := 0
@@ -102,7 +101,6 @@ var _weapon_select := -1  # slot switched to since the last command: its weapons
 var _pending_dragon_mount_id := -1  # mount confirmed before the dragon replica existed
 var _satchel_cooldown := 0.0
 var _deny_sound: AudioStream
-var _pre_bear_speed_multiplier := 1.0
 # Network ring buffer — always recording, flush with _flush_net_dump() when needed
 var _net_ring: Array[String] = []
 const NET_RING_SIZE := 600  # 10 seconds at 60Hz
@@ -846,7 +844,7 @@ func client_bear_morph() -> void:
 	# applies it via on_bear_morph_confirmed. No local state change here avoids
 	# prediction desync.
 	if not NetworkManager.is_online():
-		_toggle_bear_form()
+		bear.turn()
 
 
 # has_server_movement()/get_server_movement() are inherited from the Player base
@@ -854,59 +852,44 @@ func client_bear_morph() -> void:
 # server-side simulation runs on its body puppet (main._register_host_player).
 
 
-## Toggle bear/wizard form locally (used by host/offline and auto-revert).
-func _toggle_bear_form() -> void:
-	is_bear = not is_bear
-	_bear_mana_drain_timer = 0.0
-	if is_bear:
-		SoundSystem.spawn_on(self, "spells/bearmorph.wav")
-	var ew := EarthWizard.new()
-	if is_bear:
-		var health_frac := health / max_health
-		max_health = EarthWizard.BEAR_MAX_HEALTH
-		health = health_frac * max_health
-		_pre_bear_speed_multiplier = speed_multiplier
-		speed_multiplier = EarthWizard.BEAR_SPEED
-		set_loadout(ew.make_bear_loadout())
-	else:
-		var health_frac := health / max_health
-		max_health = ew.max_health
-		health = health_frac * max_health
-		speed_multiplier = _pre_bear_speed_multiplier
-		set_loadout(with_granted(ew.weapons))
-	if _hud:
-		_hud.update_health(health, max_health)
+## Out of mana with a spell held, offline: online the body puppet says so (_on_sync_mana).
+func ran_dry() -> void:
+	fire.end_hold(self)
 
 
-func _on_bear_drain_tick() -> void:
+func drink_at_once(amount: float) -> void:
+	super(amount)
 	if _hud:
 		_hud.update_mana(mana, max_mana)
 
 
-func _on_bear_mana_empty() -> void:
-	# Offline only — online the body puppet owns bear drain and its auto-revert.
-	_toggle_bear_form()
+## Bear/wizard form, offline (BearBrain's), and online what _take_shape shares with it.
+func change(to_bear: bool) -> void:
+	_rescale_health(EarthWizard.BEAR_MAX_HEALTH if to_bear else Wizard.create(element).max_health)
+	_take_shape(to_bear)
+
+
+func _take_shape(to_bear: bool) -> void:
+	var ew := EarthWizard.new()
+	if to_bear:
+		SoundSystem.spawn_on(self, "spells/bearmorph.wav")
+		speed_multiplier = EarthWizard.BEAR_SPEED
+		set_loadout(ew.make_bear_loadout())
+	else:
+		speed_multiplier = ew.speed_multiplier
+		set_loadout(with_granted(ew.weapons))
+	if _hud:
+		_hud.update_health(health, max_health)
 
 
 ## Called from main.gd when sync_bear_morph arrives for this peer.
 ## Applies the server's authoritative bear state to the local client.
 func on_bear_morph_confirmed(new_is_bear: bool, new_health: float, new_max_health: float) -> void:
-	is_bear = new_is_bear
-	_bear_mana_drain_timer = 0.0
+	bear.clear()
+	bear.is_bear = new_is_bear
 	max_health = new_max_health
 	health = new_health
-	var ew := EarthWizard.new()
-	if new_is_bear:
-		_pre_bear_speed_multiplier = Wizard.create(element).speed_multiplier
-		speed_multiplier = EarthWizard.BEAR_SPEED
-		set_loadout(ew.make_bear_loadout())
-	else:
-		speed_multiplier = _pre_bear_speed_multiplier
-		set_loadout(with_granted(ew.weapons))
-	if new_is_bear:
-		SoundSystem.spawn_on(self, "spells/bearmorph.wav")
-	if _hud:
-		_hud.update_health(health, max_health)
+	_take_shape(new_is_bear)
 
 
 func _on_dragon_mount_authority(dragon: Node) -> void:
@@ -1187,7 +1170,7 @@ func _end_trigger() -> void:
 		weapon.cancel_charge(self)
 	if fire.auto_firing and weapon:
 		weapon.stop_firing(self)
-		_sustained_started = false
+		hold.let_go()
 	fire.reset()
 
 
@@ -1256,16 +1239,15 @@ func shoot(_cmd, secondary: bool, charge_percent: float) -> int:
 		return FireControl.Shot.REFUSED
 	# Mana gate: sustained weapons already firing only need mana > 0 (drain handles cost).
 	# Discrete weapons and first-fire of sustained weapons need full mana_cost.
-	# _sustained_started tracks whether we've already paid the initial cost this hold.
-	var already_sustaining := _sustained_started and weapon.mana_drain > 0.0
-	if not already_sustaining and weapon.mana_cost > 0.0 and mana < weapon.min_mana_to_fire(self):
+	# HoldBrain knows whether we've already paid the initial cost this hold.
+	if weapon.mana_cost > 0.0 and mana < hold.price(weapon.min_mana_to_fire(self), weapon.mana_drain):
 		_play_deny_sound()
 		return FireControl.Shot.DENIED
 	if not weapon.can_fire(self):
 		return FireControl.Shot.WARNED  # e.g. confirm-before-destroy: a re-press confirms at once
 	var hand := _fire_hand()
 	_vr_charge_hand = null
-	if not _dispatch_fire(hand, charge_percent, secondary, not already_sustaining):
+	if not _dispatch_fire(hand, charge_percent, secondary):
 		return FireControl.Shot.REFUSED
 	return FireControl.Shot.FIRED
 
@@ -1285,7 +1267,7 @@ func release_charge() -> float:
 
 
 func stop_fire() -> void:
-	_sustained_started = false
+	hold.let_go()
 	if weapon:
 		weapon.stop_firing(self)
 	_play_hand_idle()
@@ -1295,23 +1277,21 @@ func stop_fire() -> void:
 ## (hand anim, sound, beams, local weapon state). Real effects gate on
 ## NetworkManager.is_authoritative_fire(), false for an online view — the body puppet's fire is
 ## the only real one. Offline, the local fire IS the real one. Returns false when the fire refused.
-func _dispatch_fire(cast_hand: XRController3D, charge_percent: float, secondary: bool,
-		deduct_mana: bool) -> bool:
+func _dispatch_fire(cast_hand: XRController3D, charge_percent: float, secondary: bool) -> bool:
 	var hand_valid: bool = XRManager.is_vr and XRManager.hand_tracking and is_instance_valid(cast_hand)
 	var local_aim_from: Vector3 = cast_hand.global_position if hand_valid else Vector3.INF
 	if not weapon.fire(self, local_aim_from, Vector3.ZERO, charge_percent, secondary):
 		return false
 	if is_instance_valid(_local_avatar):
 		_local_avatar.play_attack()  # what every other peer plays for us on sync_attack
-	# Track sustained state for the local mana gate; mana itself is server-owned online.
-	if weapon.mana_drain > 0.0:
-		_sustained_started = true
 	# Offline we are the mana authority; online the server handler deducts and
 	# syncs it back via sync_mana (locally dispatched for the host).
-	if not NetworkManager.is_online() and deduct_mana and weapon.mana_cost > 0.0:
-		mana = maxf(mana - weapon.actual_mana_cost(self), 0.0)
+	if not NetworkManager.is_online() and weapon.mana_cost > 0.0:
+		mana = maxf(mana - hold.price(weapon.actual_mana_cost(self), weapon.mana_drain), 0.0)
 		if _hud:
 			_hud.update_mana(mana, max_mana)
+	# Track sustained state for the local mana gate; mana itself is server-owned online.
+	hold.cast(weapon.mana_drain)
 	return true
 
 
@@ -1466,7 +1446,7 @@ func reset_movement() -> void:
 
 
 func end_sustained_fire(w: Weapon) -> void:
-	_sustained_started = false
+	hold.let_go()
 	super(w)
 
 ## Teleport to a position and yaw. Zeroes velocity and resets prediction.
@@ -1977,7 +1957,7 @@ func _physics_process(delta: float) -> void:
 	# Offline only — online (host included) the body puppet owns bear mana drain
 	# and the plant HUD bars.
 	if not NetworkManager.is_online():
-		_tick_bear_mana_drain(delta)
+		_tick_bear(delta)
 		plants.tick_indicators(delta)
 
 	# --- Build InputCommand from current input state ---
@@ -2064,13 +2044,11 @@ func _physics_process(delta: float) -> void:
 	# Sustained mana drain (rays, levitate, etc.) — offline only. Online the server
 	# puppet's tick_mana_drain owns the drain for every player including the listen-
 	# server host (the puppet's trigger fires through ServerRequests.attack, which sets
-	# mana_drain_active), and mana arrives back via sync_mana / sync_mana_drain.
+	# hold.paid), and mana arrives back via sync_mana / sync_mana_drain.
 	if fire.auto_firing and weapon and weapon.mana_drain > 0.0 and not NetworkManager.is_online():
-		mana = maxf(mana - weapon.mana_drain * delta, 0.0)
+		hold.think(delta, weapon.mana_drain)
 		if _hud:
 			_hud.update_mana(mana, max_mana)
-		if mana <= 0.0:
-			fire.end_hold(self)
 
 	# Always record into ring buffer
 	_net_ring_record()

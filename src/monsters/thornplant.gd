@@ -1,30 +1,25 @@
 class_name Thornplant
 extends Node3D
 
-const LEVELS := [
-	{ "hp": 100.0, "damage": 13.0, "fire_rate": 0.5, "range": 12.8, "touch_dmg": 10.0, "knockback": 0.0,
-	  "model": "models/npc/thornbush1.mdl", "grow": "thornplant2_grow", "attack": "thornplant2_attack", "idle": "thornplant2_idle1" },
-	{ "hp": 200.0, "damage": 15.0, "fire_rate": 0.375, "range": 19.2, "touch_dmg": 11.0, "knockback": 3.0,
-	  "model": "models/npc/thornbush2.mdl", "grow": "thornplant2_2_grow", "attack": "thornplant2_2_attack", "idle": "thornplant2_2_idle1" },
-	{ "hp": 300.0, "damage": 20.0, "fire_rate": 0.25, "range": 22.4, "touch_dmg": 13.0, "knockback": 7.0,
-	  "model": "models/npc/thornbush3.mdl", "grow": "thornplant2_3_grow", "attack": "thornplant2_3_attack", "idle": "thornplant2_3_idle1" },
+## How strong it is and when it does what, which the native builds share; this is its body.
+const ThornplantBrain = preload("res://src/brains/thornplant_brain.gd")
+
+## What each level looks like.
+const LOOKS := [
+	{ "model": "models/npc/thornbush1.mdl", "grow": "thornplant2_grow", "attack": "thornplant2_attack", "idle": "thornplant2_idle1" },
+	{ "model": "models/npc/thornbush2.mdl", "grow": "thornplant2_2_grow", "attack": "thornplant2_2_attack", "idle": "thornplant2_2_idle1" },
+	{ "model": "models/npc/thornbush3.mdl", "grow": "thornplant2_3_grow", "attack": "thornplant2_3_attack", "idle": "thornplant2_3_idle1" },
 ]
 
-const HEALTH_REGEN := 3.0
-const HEALTH_REGEN_TIME := 2.0
-const SPORE_DAMAGE := 12.0
-const SPORE_SPEED := 20.0  # 800 GS * 0.025
-const TOUCH_COOLDOWN := 1.0
-
-## 0-based index into LEVELS. Rides the snapshot (net_sync_properties) the way the original's model
+## 0-based index into LOOKS. Rides the snapshot (net_sync_properties) the way the original's model
 ## swap (SET_MODEL) rode the entity, so a client that first sees the plant after it grew builds the
 ## grown one. The setter is the client's apply point; the host regrows in upgrade().
-var level := 0:
+var level: int:
+	get: return _brain.level
 	set(value):
-		if value == level:
+		if value == _brain.level:
 			return
-		level = value
-		_stats = LEVELS[level]
+		_brain.level = value
 		if is_node_ready() and not _summon.is_host:
 			_regrow()
 var owner_node: Node3D
@@ -38,26 +33,24 @@ var max_health: float:
 	get: return _summon.max_health
 
 var _summon := SummonBehavior.new()
-var _stats: Dictionary  # current LEVELS[level] entry
+var _brain := ThornplantBrain.new()
+var _target: Node3D  # whom it found last
 var _model: Node3D
 var _anim_player: AnimationPlayer
 var _collision_body: StaticBody3D
 var _touch_area: Area3D
 var _skip_fade := false
-var _scan_timer := 0.0
 var _touch_cooldowns: Dictionary = {}  # node -> time of last touch damage
-var _attacking := false  # true while attack anim is playing
-var _growing := true     # true while grow anim is playing
 
 
 func setup(data: Dictionary, is_host := true) -> void:
+	_brain.body = self
 	level = data.get("level", 0)
 	_skip_fade = data.get("skip_fade", false)
-	_stats = LEVELS[level]
 	owner_peer_id = data.get("owner_peer_id", -1)
 	team = data.get("team", GameConsts.Team.NONE)
-	_summon.setup(self, data, is_host, _stats.hp, _die)
-	_summon.set_regen(HEALTH_REGEN, HEALTH_REGEN_TIME)
+	_summon.setup(self, data, is_host, _brain.whole(), _die)
+	_summon.set_regen(ThornplantBrain.MENDS, ThornplantBrain.MENDS_EVERY)
 
 
 func _ready() -> void:
@@ -68,9 +61,9 @@ func _ready() -> void:
 	_collision_body.collision_mask = 0
 	var col_shape := CollisionShape3D.new()
 	var col_box := BoxShape3D.new()
-	col_box.size = Vector3(0.8, 1.2, 0.8)
+	col_box.size = Vector3(ThornplantBrain.SIZE, ThornplantBrain.HEIGHT, ThornplantBrain.SIZE)
 	col_shape.shape = col_box
-	col_shape.position.y = 0.6
+	col_shape.position.y = ThornplantBrain.HEIGHT / 2.0
 	_collision_body.add_child(col_shape)
 	_collision_body.set_meta("parent_entity", self)
 	add_child(_collision_body)
@@ -82,9 +75,9 @@ func _ready() -> void:
 	_touch_area.monitoring = true
 	var touch_shape := CollisionShape3D.new()
 	var touch_box := BoxShape3D.new()
-	touch_box.size = Vector3(1.2, 1.4, 1.2)
+	touch_box.size = Vector3(ThornplantBrain.TOUCH_WIDE, ThornplantBrain.TOUCH_HIGH, ThornplantBrain.TOUCH_WIDE)
 	touch_shape.shape = touch_box
-	touch_shape.position.y = 0.7
+	touch_shape.position.y = ThornplantBrain.TOUCH_HIGH / 2.0
 	_touch_area.add_child(touch_shape)
 	add_child(_touch_area)
 
@@ -106,47 +99,65 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(owner_node):
 		owner_node = null
 
-	_scan_timer -= delta
-	if _scan_timer <= 0.0 and not _attacking and not _growing:
-		_scan_timer = _stats.fire_rate
-		_scan_for_enemies()
-
+	_brain.think(delta)
 	_process_touch_damage(delta)
 
 
-func _scan_for_enemies() -> void:
-	var from_pos := global_position + Vector3(0, 0.6, 0)
-	var target := Combat.find_homing_target(self, null, team,
-			_stats.range, _collision_body.get_rid(), from_pos)
-	if target:
-		_attack_target(target, from_pos)
+# --- The brain's body (thornplant_brain_host.gd) ---
+
+func _shoots_from() -> Vector3:
+	return global_position + Vector3(0, ThornplantBrain.FROM, 0)
 
 
-func _attack_target(target: Node3D, from_pos: Vector3) -> void:
-	var target_pos: Vector3 = SpatialQuery.collision_center(target)
+func find(within: float) -> bool:
+	_target = Combat.find_homing_target(self, null, team, within, _collision_body.get_rid(), _shoots_from())
+	return _target != null
+
+
+func shoot(harm: float, speed: float, spits: bool) -> void:
+	var from_pos := _shoots_from()
+	var target_pos: Vector3 = SpatialQuery.collision_center(_target)
 
 	_play_attack_visual(target_pos, from_pos)
 	SoundSystem.play_3d("monster/thornplant/thornplant_shoot.wav", global_position)
 
 	_summon.publish_event({"attack_target": target_pos, "attack_from": from_pos})  # TE_BUBBLETRAIL: MSG_BROADCAST
 
-	target.take_damage(_stats.damage, GameConsts.DamageType.PHYSICAL, owner_node)
-	_apply_knockback(target, from_pos)
-	if level >= 2:
+	_target.take_damage(harm, GameConsts.DamageType.PHYSICAL, owner_node)
+	_push(_target, from_pos, speed)
+	if spits:
 		_fire_spore(target_pos, from_pos)
 
 
-func _apply_knockback(target: Node3D, from_pos: Vector3) -> void:
-	var strength: float = _stats.knockback
-	if strength <= 0.0 or not target is CharacterBody3D:
+func grow() -> void:
+	_summon.max_health = _brain.whole()
+	_summon.health = _summon.max_health
+	_skip_fade = true
+	if _model:
+		_model.queue_free()
+		_model = null
+	_anim_player = null
+	_load_model(true)
+
+
+func missing() -> float:
+	return max_health - health
+
+
+func mend(amount: float) -> void:
+	_summon.vitals.mend(amount)
+
+
+## So fast away from it, and up; however they were going that way before.
+func _push(target: Node3D, from_pos: Vector3, speed: float) -> void:
+	if speed <= 0.0 or not target is CharacterBody3D:
 		return
 	var target_center: Vector3 = SpatialQuery.collision_center(target)
 	var diff := target_center - from_pos
 	if diff.length_squared() < 0.0001:
 		return
-	var push_dir := diff.normalized()
-	push_dir = (push_dir + Vector3.UP * 0.4).normalized()
-	target.velocity = target.velocity - push_dir * target.velocity.dot(push_dir) + push_dir * strength
+	var push_dir := (diff.normalized() + Vector3.UP * ThornplantBrain.LIFT).normalized()
+	target.velocity = Combat.push_onto(target.velocity, push_dir, push_dir * speed, true)
 
 
 ## Called on clients via sync_entity_event. Attacks and death are one-shot EVENTS rather than
@@ -162,8 +173,7 @@ func _apply_sync_state(state: Dictionary) -> void:
 
 func _play_attack_visual(target_pos: Vector3, from_pos: Vector3) -> void:
 	_face_target(target_pos)
-	_attacking = true
-	_play_anim(_stats.attack)
+	_play_anim(LOOKS[level].attack)
 	if _anim_player and not _anim_player.animation_finished.is_connected(_on_attack_finished):
 		_anim_player.animation_finished.connect(_on_attack_finished, CONNECT_ONE_SHOT)
 	var scene_root := get_tree().current_scene
@@ -180,8 +190,6 @@ func _fire_spore(target_pos: Vector3, from_pos: Vector3) -> void:
 	var spore := NetworkManager.spawn_projectile("res://src/projectiles/spore_projectile.gd", {
 		"position": from_pos,
 		"direction": dir,
-		"speed": SPORE_SPEED,
-		"damage": SPORE_DAMAGE,
 	}, owner_node, _collision_body.get_rid() if _collision_body else RID())
 	if spore:
 		spore.exclude_node = self  # server-only Node ref, not serializable
@@ -205,48 +213,28 @@ func _process_touch_damage(_delta: float) -> void:
 		if Teams.teams_friendly(team, target_team):
 			continue
 		var last_touch: float = _touch_cooldowns.get(target, 0.0)
-		if now - last_touch < TOUCH_COOLDOWN:
+		if now - last_touch < ThornplantBrain.TOUCH_EVERY:
 			continue
 		_touch_cooldowns[target] = now
-		target.take_damage(_stats.touch_dmg, GameConsts.DamageType.PHYSICAL, owner_node)
+		target.take_damage(_brain.prick(), GameConsts.DamageType.PHYSICAL, owner_node)
 
 
 func is_growing() -> bool:
-	return _growing
+	return _brain.growing
+
+
+func wants_nothing() -> bool:
+	return _brain.wants_nothing()
+
+
+func mendable() -> bool:
+	return _brain.mendable()
 
 
 ## Levels up if not maxed and the caster can afford the full cost; otherwise heals with
 ## whatever mana is on hand (1 mana per HP) if the plant is damaged. Returns mana spent.
 func upgrade(full_mana_cost: float, available_mana: float) -> float:
-	if _growing:
-		return 0.0
-	if level < LEVELS.size() - 1 and available_mana >= full_mana_cost:
-		level += 1
-		_stats = LEVELS[level]
-		_summon.max_health = _stats.hp
-		_summon.health = _summon.max_health
-
-		# Clear _attacking too: the old anim_player is about to be freed, so its
-		# CONNECT_ONE_SHOT animation_finished -> _on_attack_finished will never fire,
-		# which would otherwise leave _attacking stuck true and gate out all scans.
-		_growing = true
-		_attacking = false
-		_skip_fade = true
-		if _model:
-			_model.queue_free()
-			_model = null
-		_anim_player = null
-		_load_model(true)
-		return full_mana_cost
-
-	if health < max_health:
-		var heal_amount: float = minf(max_health - health, available_mana)
-		if heal_amount <= 0.0:
-			return 0.0
-		_summon.health = minf(_summon.health + heal_amount, _summon.max_health)
-		return heal_amount
-
-	return 0.0
+	return _brain.tend(full_mana_cost, available_mana)
 
 
 func take_damage(amount: float, _type: int = GameConsts.DamageType.PHYSICAL, attacker: Node3D = null) -> void:
@@ -299,27 +287,28 @@ func _play_anim(anim_name: String) -> void:
 
 
 func _on_grow_finished(_anim_name: StringName) -> void:
-	_growing = false
-	if _anim_player and _anim_player.has_animation(_stats.idle):
-		var idle_res := _anim_player.get_animation(_stats.idle)
+	_brain.grown()
+	var idle: String = LOOKS[level].idle
+	if _anim_player and _anim_player.has_animation(idle):
+		var idle_res := _anim_player.get_animation(idle)
 		idle_res.loop_mode = Animation.LOOP_LINEAR
-		_anim_player.play(_stats.idle)
+		_anim_player.play(idle)
 
 
 func _on_attack_finished(_anim_name: StringName) -> void:
-	_attacking = false
+	_brain.shot()
 	_on_grow_finished(_anim_name)
 
 
 func _load_model(skip_fade := false) -> void:
-	_model = AssetLoader.load_model(_stats.model)
+	_model = AssetLoader.load_model(LOOKS[level].model)
 	if _model:
 		add_child(_model)
 		_anim_player = _model.find_child("AnimationPlayer")
 		_summon.set_anim_player(_anim_player)
 		if _anim_player:
 			_anim_player.speed_scale = 1.5
-			_play_anim(_stats.grow)
+			_play_anim(LOOKS[level].grow)
 			if not _anim_player.animation_finished.is_connected(_on_grow_finished):
 				_anim_player.animation_finished.connect(_on_grow_finished, CONNECT_ONE_SHOT)
 		if not skip_fade:
@@ -414,8 +403,7 @@ func net_sync_properties() -> PackedStringArray:
 
 ## Client: the spawner doesn't re-create a plant that levels up, so swap the model in place.
 func _regrow() -> void:
-	_growing = true
-	_attacking = false
+	_brain.growing = true
 	if is_instance_valid(_model):
 		_model.queue_free()
 	_model = null

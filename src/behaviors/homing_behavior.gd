@@ -5,18 +5,28 @@ extends RefCounted
 ## initialize(), then call steer() once per host physics frame before moving.
 ##
 ## Only re-acquires while unlocked — a live target is chased until it dies or leaves
-## the tree, so nothing switches targets mid-flight.
+## the tree, so nothing switches targets mid-flight. The rules are HomingBrain's, which the native
+## builds share; this is its body while it steers.
+
+const HomingBrain = preload("res://src/brains/homing_brain.gd")
 
 ## Current lock, null while hunting.
 var target: Node3D = null
 var team := 0
-var search_radius := 12.5
-var turn_speed := 360.0    # degrees per second
-var think_interval := 0.1  # seconds between searches while unlocked
+var search_radius: float:
+	get: return _brain.sees
+	set(v): _brain.sees = v
+var turn_speed: float:    # degrees per second
+	get: return _brain.turns
+	set(v): _brain.turns = v
+var think_interval: float:  # seconds between searches while unlocked
+	get: return _brain.looks_every
+	set(v): _brain.looks_every = v
 
 var _host: Projectile
 var _on_acquire: Callable
-var _think_timer := 0.0
+var _brain := HomingBrain.new()
+var _dir := Vector3.FORWARD  # the flight being steered
 
 
 ## on_acquire fires when a search lands a new lock — projectiles use it to extend
@@ -31,33 +41,40 @@ func initialize(host: Projectile, p_team: int, on_acquire: Callable = Callable()
 ## new one first if unlocked. Returns the steered direction, unchanged when there is
 ## nothing to chase. Host-only; call before applying this tick's movement.
 func steer(dir: Vector3, delta: float) -> Vector3:
-	_think_timer -= delta
-	if target and not _target_alive():
+	_dir = dir
+	_brain.body = self  # for the while: kept, it and this would hold each other
+	_brain.steer(delta)
+	_brain.body = null
+	if not _brain.hunting:
 		target = null
-	if target == null:
-		if _think_timer <= 0.0:
-			_think_timer = think_interval
-			_search()
-		return dir  # a fresh lock steers from next tick, not this one
-	var to_target := (SpatialQuery.collision_center(target) - _host.global_position).normalized()
-	var angle := dir.angle_to(to_target)
-	if angle <= 0.001:
-		return to_target
-	var max_turn := deg_to_rad(turn_speed) * delta
-	return dir.slerp(to_target, clampf(max_turn / angle, 0.0, 1.0)).normalized()
+	return _dir
 
 
-func _target_alive() -> bool:
+# --- The brain's body (homing_brain_host.gd) ---
+
+func prey_lives() -> bool:
 	return is_instance_valid(target) and target.is_inside_tree() and not target.get("is_dead")
 
 
-func _search() -> void:
+func find(sees: float) -> bool:
 	# owner_node/exclude_rid are assigned by spawn_projectile AFTER setup(), so read them
 	# live rather than snapshotting them at initialize() time.
-	var best := Combat.find_homing_target(_host, _host.owner_node, team,
-			search_radius, _host.exclude_rid)
-	if best == null:
-		return
-	target = best
+	target = Combat.find_homing_target(_host, _host.owner_node, team, sees, _host.exclude_rid)
+	return target != null
+
+
+func found() -> void:
 	if _on_acquire.is_valid():
 		_on_acquire.call()
+
+
+func turn(degrees: float, dt: float) -> void:
+	_dir = turned(_dir, (SpatialQuery.collision_center(target) - _host.global_position).normalized(), degrees * dt)
+
+
+## dir, turned toward `to` by so many degrees at most.
+static func turned(dir: Vector3, to: Vector3, degrees: float) -> Vector3:
+	var angle := dir.angle_to(to)
+	if angle <= 0.001:
+		return to
+	return dir.slerp(to, clampf(deg_to_rad(degrees) / angle, 0.0, 1.0)).normalized()

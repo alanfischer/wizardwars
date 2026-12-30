@@ -7,6 +7,7 @@
 //   - takes the other team's flag, dies with it, waits for it to go home, and brings it home to score; or on a map without
 //     flags sets off ww_chasm's chains;
 //   - goes back to the menu and begins on the next map, for what one leaves behind to show in the other.
+// Or, the last leg, has every wizard in turn cast each of its spells at another, on the first map, chosen from the menu.
 // It logs it all once a second. The same on every machine, tick by tick, so the GBA's log must be the PC's (gba/Makefile's
 // check). Integer only.
 #pragma once
@@ -22,18 +23,22 @@ constexpr uint32_t menu_ticks = 20;
 constexpr uint32_t duels[game::num_maps] = { 1200, 1200, 300, 300 }; // a duel is a minute, or on the maps that are for riding, less
 constexpr uint32_t after_ticks[game::num_maps] = { 1300, 800, 600, 1000 }; // the pickup and the fall, the chains, and the flags
 constexpr uint32_t next_ticks = 100; // on the next map
-inline int leg = 0; // the map it is here for
-inline uint32_t leg_ticks() { return menu_ticks + duels[leg] + after_ticks[leg]; } // till it leaves that
-inline uint32_t ticks() { return leg_ticks() + menu_ticks + next_ticks; }
+inline int leg = 0; // the map it is here for, or bouts_leg
+constexpr int bouts_leg = game::num_maps, legs = bouts_leg + 1;
+constexpr uint32_t bout_ticks = 240, grows_ticks = 260; // with its menu, and how much longer the wizard has whose plant has to grow first
+constexpr uint32_t bout_from(int n) { return static_cast<uint32_t>(n) * bout_ticks + (n > wizards::NATURE ? grows_ticks : 0); }
+constexpr int home_of(int leg) { return leg == bouts_leg ? 0 : leg; } // the map it is played on
+inline uint32_t leg_ticks() { return leg == bouts_leg ? bout_from(wizards::elements) : menu_ticks + duels[leg] + after_ticks[leg]; } // till it leaves that
+inline uint32_t ticks() { return leg_ticks() + (leg == bouts_leg ? 0 : menu_ticks + next_ticks); }
 
 // What came of the pickup and the fall, for the check on the PC to insist on.
 struct tried {
-	int tries; // at a pickup
+	int16_t tries; // at a pickup
 	bool took, dropped, fell;
-	int flag; // how far it has got with the flag: flag_steps
-	uint32_t flag_tries;
-	int point, under, pit; // at a script's point, under a comet, in the pit: how long
-	int starts, kills; // yours as you went into the pit
+	int16_t flag; // how far it has got with the flag: flag_steps
+	uint16_t flag_tries;
+	int16_t point, under, pit; // at a script's point, under a comet, in the pit: how long
+	int16_t starts, kills; // yours as you went into the pit
 	bool burnt, sent_back; // the comet got you; the pit's chain put you back at your base, at a point's cost
 	uint32_t pressed; // the chains' firings as it pressed a button
 	uint32_t chained; // and how many more there have been
@@ -45,6 +50,14 @@ struct tried {
 };
 enum flag_steps { to_take, to_lose, to_wait, to_take_again, to_score, scored };
 inline tried after_duel[game::num_maps];
+// What came of the bouts: how often each wizard cast what each slot has, and what harm it did the other.
+struct bout {
+	uint8_t casts[5];
+	int32_t harm;
+	uint16_t seen; // what it left the other with, a bit for each status::Status; and what became of itself and its own, some of these
+};
+enum marks : uint16_t { a_bear = 1 << 4, bit = 1 << 5, ate = 1 << 6, rose = 1 << 7, cracked = 1 << 8, doubled = 1 << 9, climbed = 1 << 10, stung = 1 << 11 };
+inline bout bouts[wizards::elements];
 
 // A line of how wizard w does: where (whole map units, from the map's corner so that none is below
 // zero), health, mana, what it holds, kills.
@@ -54,11 +67,14 @@ inline char * line_of(char * p, const duel::wizard & w) {
 		p = hud::cat(hud::cat(p, hud::utoa(static_cast<uint32_t>((w.pos[i] >> 16) + 8192), num)), " ");
 	p = hud::cat(hud::cat(p, "HP "), hud::utoa(static_cast<uint32_t>(w.health / 1000), num));
 	p = hud::cat(hud::cat(p, " MANA "), hud::utoa(static_cast<uint32_t>(w.mana / 1000), num));
-	p = hud::cat(p, w.held ? " FIREBALL " : " STAFF ");
+	p = hud::cat(hud::cat(hud::cat(p, " "), spells::name_of(w.weapon())), " ");
+	static constexpr const char * ailments[] = { "", "POISON ", "FIRE ", "FROST " };
+	for (int s = status::POISON; s <= status::FROSTED; s++)
+		p = hud::cat(p, w.ailing(s) ? ailments[s] : "");
 	return hud::cat(hud::cat(p, "KILLS "), hud::itoa(w.kills, num));
 }
 
-// The duel now, into out (200 characters is plenty).
+// The duel now, into out (240 characters is plenty).
 inline void describe(uint32_t tick, char * out) {
 	char num[12];
 	const duel::arena & a = game::arena();
@@ -167,7 +183,7 @@ inline void with_flag(const duel::arena & a) {
 	}
 	if (you.dead || t.flag == to_wait || t.flag == scored || t.flag_tries++ % 10)
 		return;
-	int32_t feet[3];
+	int32_t feet[3] {};
 	if (t.flag == to_score) {
 		zone->in.middle(feet);
 		feet[1] = zone->in.lo[1]; // on its floor
@@ -221,7 +237,7 @@ inline void at_chains(const duel::arena & a) {
 			t.starts = a.starts();
 			t.kills = you.kills;
 		}
-		t.sent_back = t.pit && a.starts() > t.starts && you.kills == t.kills - 1 && you.health == duel::full;
+		t.sent_back = t.pit && a.starts() > t.starts && you.kills == t.kills - 1 && you.health == you.is->health;
 		if (!t.sent_back && t.pit++ % 60 == 0)
 			stand_in(a, "fade");
 	}
@@ -317,10 +333,121 @@ inline uint32_t at_button(const duel::arena & a) {
 	return 0;
 }
 
+// One bout after another: you as each wizard, against the next. The menu's keys choose them; then you stand facing them and
+// cast one spell and another, and whoever dies is back in a while.
+inline uint32_t bout_keys(uint32_t ticks_so_far) {
+	using namespace platform;
+	const duel::arena & a = game::arena();
+	static int n;
+	while (n + 1 < wizards::elements && ticks_so_far >= bout_from(n + 1))
+		n++;
+	const uint32_t into = ticks_so_far - bout_from(n);
+	const wizards::element yours = static_cast<wizards::element>(n % wizards::elements), theirs = static_cast<wizards::element>((n + 1) % wizards::elements);
+	if (game::choosing()) {
+		if (into % 2 == 0)
+			return 0;
+		return game::yours != yours ? act_back : game::theirs != theirs ? act_strafe_right : act_rise;
+	}
+	if (into == 0)
+		return act_menu;
+	const duel::wizard & you = a.who(duel::you), & bot = a.who(duel::bot);
+	bout & b = bouts[yours];
+	static int32_t mana, health;
+	static int8_t held;
+	static bool bear, remains;
+	static uint32_t clock;
+	if (a.clock() > clock) { // the same bout: what the last tick did
+		if (you.mana < mana && !bear)
+			b.casts[held]++;
+		if (bot.health < health) {
+			b.harm += health - bot.health;
+			b.seen |= bear ? bit : 0;
+		}
+		b.seen |= (you.beast.is_bear ? a_bear : 0) | (remains && !bot.remains && bot.dead ? ate : 0) | (you.levitates() && walk::body().velocity[1].raw > duel::metre ? rose : 0);
+		b.seen |= (a.fissure().flying && a.fissure().mind.phase != fissure::LENGTHENS ? cracked : 0) | (a.clone().there ? doubled : 0) | (a.thornplant().mind.shooting ? stung : 0);
+		b.seen |= a.beanstalk().there && walk::on_ladder() && you.pos[1] - mover::body_feet > a.beanstalk().foot[1] + duel::metre ? climbed : 0; // the map has no other ladder where they are
+	}
+	mana = you.mana, health = bot.health, held = static_cast<int8_t>(you.held), clock = a.clock(), bear = you.beast.is_bear, remains = bot.remains;
+	if (you.dead)
+		return 0;
+	int slot = 0;
+	for (int i = 1; i < you.is->slots; i++)
+		slot = you.is->carries[i].is == wizards::GRIMFEAST ? i : slot;
+	if (bot.dead) { // by its body, for whoever eats those
+		if (!slot || !bot.remains)
+			return 0;
+		if (space::distance(you.pos, bot.pos, false) > duel::metre * 3 / 2) {
+			const int turn = static_cast<int>(a.clock() / 50 % 8) * 128; // one side of it and another, for where there is room
+			const int32_t by[3] = { bot.pos[0] + space::way_x(turn) * 160, bot.pos[1] - mover::body_feet, bot.pos[2] + space::way_z(turn) * 160 };
+			stand_at(by);
+			return 0;
+		}
+		return a.clock() / 50 % 2 ? uint32_t(you.held != slot ? act_item_next : act_attack) : 0u;
+	}
+	for (int s = status::POISON; s <= status::FROSTED; s++)
+		b.seen |= bot.ailing(s) << s;
+	// What needs all their mana, or a run, or time: before anything else.
+	const uint32_t since = into - menu_ticks;
+	for (int i = 1; i < you.is->slots; i++) {
+		const wizards::spell is = you.is->carries[i].is;
+		const uint32_t gets = is == wizards::FISSURE ? 20 : is == wizards::CLONE ? 30 : is == wizards::BEANSTALK ? 55 : is == wizards::THORNPLANT ? 90 : 0;
+		if (since >= gets || (is != wizards::BEANSTALK && b.casts[i]))
+			continue;
+		if (you.held != i)
+			return into % 2 ? uint32_t(act_item_next) : 0u;
+		const uint32_t now_and_then = since % 2 ? uint32_t(act_attack) : 0u;
+		if (is == wizards::BEANSTALK) // two segments or so, and up them
+			return since < 28 ? uint32_t(act_attack) : uint32_t(act_forward | act_look_up);
+		if (is == wizards::CLONE)
+			return act_forward | (space::length(walk::body().velocity[0].raw, walk::body().velocity[2].raw) > 6 * duel::metre ? now_and_then : 0u);
+		return now_and_then;
+	}
+	if (const duel::thorns & t = a.thornplant(); t.there && !t.mind.growing && !(b.seen & stung)) { // by it, for the bot to come there
+		if (into % 20 == 0) {
+			const int turn = static_cast<int>(into / 20 % 8) * 128; // a side of it, for where there is room
+			const int32_t by[3] = { t.foot[0] + space::way_x(turn) * 320, t.foot[1], t.foot[2] + space::way_z(turn) * 320 };
+			stand_at(by);
+		}
+		return 0;
+	}
+	int32_t eye[3];
+	you.eye(eye);
+	bool casts = false;
+	for (int i = 1; i < you.is->slots; i++)
+		casts |= spells::here(you.is->carries[i]);
+	casts &= !you.beast.is_bear;
+	const int32_t off = slot ? 9 * duel::metre : casts ? 4 * duel::metre : 5 * duel::metre / 4; // who has to kill it first, out of its staff's reach; with a staff alone, or teeth, near enough for it
+	const int64_t gap = space::distance(you.pos, bot.pos, false);
+	if (gap > off * 7 / 4 || (slot && gap < off / 2) || !mover::clear_line(*walk::world(), eye, bot.pos)) {
+		// So far off the bot, facing it, on a side of it where there is room.
+		for (int turn = 0; turn < 1024; turn += 128) {
+			const int32_t x = -space::way_x(turn), z = -space::way_z(turn);
+			const int32_t past[3] = { bot.pos[0] + space::mul(off + duel::metre, x), bot.pos[1], bot.pos[2] + space::mul(off + duel::metre, z) };
+			const int32_t at[3] = { bot.pos[0] + space::mul(off, x), bot.pos[1] + duel::eye_height + duel::unit, bot.pos[2] + space::mul(off, z) };
+			if (mover::clear_line(*walk::world(), bot.pos, past)) {
+				loop::place(at, turn);
+				break;
+			}
+		}
+		return 0;
+	}
+	// Once in four ticks you are turned to it; then it is fired at.
+	const uint32_t tick = a.clock() / 50;
+	if (slot && (you.held == 0 || you.held == slot)) // neither will do it from here
+		return tick % 2 ? uint32_t(act_item_next) : 0u;
+	if (tick % 12 == 10)
+		return act_item_next;
+	if (tick % 4 == 0)
+		loop::place(eye, yaw_of(int64_t(bot.pos[0]) - you.pos[0], int64_t(bot.pos[2]) - you.pos[2]));
+	return tick % 4 ? uint32_t(act_attack) : 0u;
+}
+
 // The next tick's keys (loop::drive's). In the menu, on to the leg's map, and play. Then first a fireball at its own feet, for the push; then it goes
 // for the bot: fireballs from afar, and the staff once near or out of mana.
 inline uint32_t keys(uint32_t ticks_so_far) {
 	using namespace platform;
+	if (leg == bouts_leg)
+		return bout_keys(ticks_so_far);
 	auto when = [](bool pressed, uint32_t action) { return pressed ? action : 0u; };
 	const duel::arena & a = game::arena();
 	const bool next = ticks_so_far >= leg_ticks();
@@ -363,10 +490,11 @@ inline uint32_t keys(uint32_t ticks_so_far) {
 	if (a.starts() != starts && a.bases())
 		loop::place(renderer::get_camera(a.open_mark()).pos, 0);
 	starts = a.starts();
+	constexpr int staff = 0, fireball = 3; // the Fire Wizard's slots
 	auto want = [&](int held) { return when(you.held != held && tick % 2, act_item_next); };
 	if (tick < 60) {
 		const bool down = you.pitch8 <= -(190 << 8);
-		return want(duel_bot::FIREBALL) | act_look_down | when(down && tick > 30 && tick < 34, act_attack | act_rise);
+		return want(fireball) | act_look_down | when(down && tick > 30 && tick < 34, act_attack | act_rise);
 	}
 	const int64_t dx = int64_t(bot.pos[0]) - you.pos[0], dz = int64_t(bot.pos[2]) - you.pos[2];
 	const int gap = ((yaw_of(dx, dz) - (you.yaw8 >> 8) + 512) & 1023) - 512;
@@ -381,11 +509,11 @@ inline uint32_t keys(uint32_t ticks_so_far) {
 	int32_t eye[3];
 	you.eye(eye);
 	if (!mover::clear_line(*walk::world(), eye, bot.pos)) // it waits for the bot to come
-		return k | want(duel_bot::STAFF);
+		return k | want(staff);
 	const int32_t far = space::thousandths(space::length(dx, dz));
-	if (far > 5000 && you.mana >= duel::wizard::ball_brain::MANA_COST)
-		return k | want(duel_bot::FIREBALL) | when(aimed && you.held, act_attack) | when(far > 9000, act_forward);
-	return k | want(duel_bot::STAFF) | when(far > 1300, act_forward) | when(aimed && far < 1600 && !you.held, act_attack);
+	if (far > 5000 && you.mana >= fireball::brain<duel::ball>::MANA_COST)
+		return k | want(fireball) | when(aimed && you.held, act_attack) | when(far > 9000, act_forward);
+	return k | want(staff) | when(far > 1300, act_forward) | when(aimed && far < 1600 && !you.held, act_attack);
 }
 
 } // namespace autopilot

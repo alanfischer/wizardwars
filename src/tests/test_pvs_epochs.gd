@@ -100,6 +100,34 @@ func test_untracked_entity_epoch_resets() -> void:
 	vs.free()
 
 
+## Hears what the engine complains of: a script's error stops no test by itself.
+class Ear:
+	extends Logger
+	var heard: Array[String] = []
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String, _notify: bool,
+			_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		heard.append(code + rationale)
+
+
+## A node's move is told to its watcher at the frame's end. The system can be gone by then, and calling it was a crash, at
+## random, some tests later or as the game quit.
+func test_a_watcher_outlives_its_system() -> void:
+	var vs = _make_vs()
+	var node: Node3D = _keep(Node3D.new())
+	_root().add_child(node)
+	vs.track_node(45, node)
+	await _tree().process_frame
+	node.global_position = Vector3(25, 0, 25)
+	vs.free()
+	var ear := Ear.new()
+	OS.add_logger(ear)
+	await _tree().process_frame
+	await _tree().process_frame
+	OS.remove_logger(ear)
+	assert_eq(ear.heard, [] as Array[String], "the watcher called a system that was gone")
+
+
 ## RemotePlayer._net_visible_to gates on is_dead and team as well as PVS, so its row epoch has to
 ## represent them. This is the case a signal-based invalidation would most easily miss: a player
 ## dies on one of several paths and their corpse keeps streaming to everyone.

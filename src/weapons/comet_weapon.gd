@@ -3,15 +3,18 @@ extends Weapon
 
 ## Comet spell — homes a comet onto the nearest visible enemy in front of the caster.
 
-const COMET_RANGE := 102.4  # 4096 GS units * 0.025
-const COMET_FOV := 0.25    # tight forward cone (dot product threshold)
-const COOLDOWN := 3.0
-const MANA_COST := 45.0
+## Its numbers and whom it is for are CometBrain's, which the native builds share; this is its body as it casts.
+const CometBrain = preload("res://src/brains/comet_brain.gd")
+
+var _caster: Node3D
+var _from := Vector3.ZERO
+var _aim_dir := Vector3.FORWARD
+var _foes: Array[Node3D] = []  # those it could be for
 
 
 func _init() -> void:
-	cooldown = COOLDOWN
-	mana_cost = MANA_COST
+	cooldown = CometBrain.COOLDOWN
+	mana_cost = CometBrain.MANA
 
 
 func precache() -> void:
@@ -49,45 +52,38 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 
 
 func _find_target(attacker: Node3D, from: Vector3, aim_dir: Vector3) -> Node3D:
-	var best_target: Node3D = null
-	var best_dot := COMET_FOV
-
-	var space := attacker.get_world_3d().direct_space_state
+	_caster = attacker
+	_from = from
+	_aim_dir = aim_dir
 	for node in attacker.get_tree().get_nodes_in_group("damageable"):
-		if node == attacker:
-			continue
-		if not node.is_inside_tree():
-			continue
 		# Same rule as Combat.find_homing_target: a window and a bird are damageable, not
 		# targets. nodes_friendly spares neither — a team of NONE has no allies.
-		if node.is_in_group("unhunted"):
+		if node == attacker or not node.is_inside_tree() or node.is_in_group("unhunted") \
+				or Teams.nodes_friendly(attacker, node) or node.get("is_dead"):
 			continue
-		if Teams.nodes_friendly(attacker, node):
-			continue
-		if node.get("is_dead"):
-			continue
+		_foes.append(node)
+	var brain := CometBrain.new()  # one a cast: kept, it and the weapon would hold each other
+	brain.body = self
+	var best := brain.pick()
+	var target: Node3D = _foes[best] if best >= 0 else null
+	_foes.clear()
+	_caster = null
+	return target
 
-		var target_center: Vector3 = SpatialQuery.collision_center(node)
-		var to_target := target_center - from
-		var dist := to_target.length()
-		if dist > COMET_RANGE or dist < 0.1:
-			continue
 
-		var dir := to_target / dist
-		var dot := aim_dir.dot(dir)
-		if dot < COMET_FOV:
-			continue
+# --- What CometBrain.pick asks (comet_brain_host.gd) ---
 
-		var params := PhysicsRayQueryParameters3D.create(from, target_center)
-		params.collision_mask = GameConsts.MASK_WORLD
-		params.exclude = [attacker.get_rid(), node.get_rid()]
-		var result := space.intersect_ray(params)
-		if not result.is_empty():
-			continue
+func foes() -> int:
+	return _foes.size()
 
-		# "best" = most centered in view (highest dot), not nearest
-		if dot > best_dot:
-			best_dot = dot
-			best_target = node
 
-	return best_target
+func how_far(i: int) -> float:
+	return _from.distance_to(SpatialQuery.collision_center(_foes[i]))
+
+
+func facing(i: int) -> float:
+	return _aim_dir.dot(_from.direction_to(SpatialQuery.collision_center(_foes[i])))
+
+
+func in_sight(i: int) -> bool:
+	return not Combat.los_blocked(_caster.get_world_3d().direct_space_state, _from, _foes[i])

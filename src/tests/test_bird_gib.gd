@@ -60,7 +60,7 @@ func test_the_last_blow_is_what_counts_not_the_total() -> void:
 func test_a_bird_on_its_way_out_cannot_be_shot_down() -> void:
 	# It spent itself and is climbing away as scenery; nothing touches it, so nothing can burst it.
 	var b := _bird()
-	b._begin_escape()
+	b._brain.leave()
 	b.take_damage(GameConsts.GIB_DAMAGE * 10.0)
 	assert_eq(b.bursts, 0, "a bird already leaving takes no hit")
 	assert_eq(b.deaths, 0, "and is not killed a second time")

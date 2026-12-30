@@ -2,17 +2,56 @@ class_name CloneWeapon
 extends Weapon
 
 ## Aeromancer 5th spell — deflects the caster ±45° and spawns a decoy drifting the mirror
-## direction, so caster and clone diverge 90° from the original path. Requires grounded + MIN_SPEED.
+## direction, so caster and clone diverge 90° from the original path. Requires grounded + CloneBrain.MIN_SPEED.
 
-const MIN_SPEED := 5.0      # 200 GS units * scale
-const DEFLECT_DEG := 45.0
-const COOLDOWN := 3.0
-const MANA_COST := 15.0
+## Its rules and numbers, which the native builds share.
+const CloneBrain = preload("res://src/brains/clone_brain.gd")
+
+
+## The caster, for as long as the spell asks after them (clone_brain_host.gd).
+class Caster:
+	extends RefCounted
+	var _attacker: Node3D
+	var _flat := Vector3.ZERO  # how they went as they cast it
+
+	func _init(attacker: Node3D) -> void:
+		_attacker = attacker
+		if attacker is CharacterBody3D:
+			var vel := (attacker as CharacterBody3D).velocity
+			_flat = Vector3(vel.x, 0.0, vel.z)
+
+	func on_ground() -> bool:
+		var grounded = _attacker.get("grounded")
+		return grounded == null or grounded
+
+	func speed() -> float:
+		return _flat.length()
+
+	func send(degrees: float) -> void:
+		if not NetworkManager.is_authoritative_fire(_attacker):
+			return
+		var staff_path := ""
+		if _attacker.weapons.size() > 0 and _attacker.weapons[0] is Staff:
+			staff_path = _attacker.weapons[0].staff_model_path
+		NetworkManager.spawn_dynamic_entity({
+			"script_path": "res://src/effects/wizard_clone.gd",
+			"position": _attacker.global_position,
+			"direction": _flat.normalized().rotated(Vector3.UP, deg_to_rad(degrees)),
+			"speed": speed(),
+			"model_path": Wizard.create(_attacker.element).player_model_path,
+			"staff_path": staff_path,
+			"team": _attacker.get("team"),
+		})
+
+	func turn(degrees: float) -> void:
+		var body := _attacker as CharacterBody3D
+		var way := _flat.rotated(Vector3.UP, deg_to_rad(degrees))
+		body.velocity = Vector3(way.x, body.velocity.y, way.z)
 
 
 func _init() -> void:
-	cooldown = COOLDOWN
-	mana_cost = MANA_COST
+	cooldown = CloneBrain.COOLDOWN
+	mana_cost = CloneBrain.MANA
 	weapon_name = "Clone"
 
 
@@ -29,50 +68,19 @@ func play_attack_sound(attacker: Node3D) -> void:
 func can_fire(attacker: Node3D, _aim_dir: Vector3 = Vector3.ZERO) -> bool:
 	if not NetworkManager.is_authoritative_fire(attacker):
 		return true  # server is authoritative; client always sends the request
-	var grounded = attacker.get("grounded")
-	if grounded != null and not grounded:
-		return false
-	if attacker is CharacterBody3D:
-		var vel: Vector3 = (attacker as CharacterBody3D).velocity
-		if Vector2(vel.x, vel.z).length() < MIN_SPEED:
-			return false
-	return true
+	return _spell_of(attacker).ready()
 
 
 ## primary: caster left, clone right. secondary: mirrored.
 func fire(attacker: Node3D, _aim_from: Vector3 = Vector3.INF, _aim_dir: Vector3 = Vector3.ZERO, _charge_percent: float = 0.0, secondary: bool = false) -> bool:
 	if attacker is CharacterBody3D:
-		var body := attacker as CharacterBody3D
-		var vel := body.velocity
-		var flat_vel := Vector3(vel.x, 0.0, vel.z)
-		var flat_speed := flat_vel.length()
-		var original_dir := flat_vel.normalized()
-
-		# positive rotation = left (CCW from above); secondary inverts it
-		var deflect_sign := -1.0 if secondary else 1.0
-		var deflect_rad := deg_to_rad(DEFLECT_DEG * deflect_sign)
-
-		var player_dir := original_dir.rotated(Vector3.UP, deflect_rad)
-		var clone_dir := original_dir.rotated(Vector3.UP, -deflect_rad)
-
-		body.velocity = player_dir * flat_speed
-		body.velocity.y = vel.y
-
-		if NetworkManager.is_authoritative_fire(attacker):
-			var wizard := Wizard.create(attacker.element)
-			var staff_path := ""
-			if attacker.weapons.size() > 0 and attacker.weapons[0] is Staff:
-				staff_path = attacker.weapons[0].staff_model_path
-
-			NetworkManager.spawn_dynamic_entity({
-				"script_path": "res://src/effects/wizard_clone.gd",
-				"position": attacker.global_position,
-				"direction": clone_dir,
-				"speed": flat_speed,
-				"model_path": wizard.player_model_path,
-				"staff_path": staff_path,
-				"team": attacker.get("team"),
-			})
+		_spell_of(attacker).cast(secondary)
 
 	_fire_tail(attacker)
 	return true
+
+
+func _spell_of(attacker: Node3D) -> CloneBrain:
+	var spell := CloneBrain.new()
+	spell.body = Caster.new(attacker)
+	return spell

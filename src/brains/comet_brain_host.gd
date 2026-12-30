@@ -1,6 +1,6 @@
 extends RefCounted
 ## What a comet's rules (comet_brain.gd) ask of the comet itself: Comet in Godot, a struct in the native builds
-## (native/wizardwars/duel.h). It is after one wizard.
+## (native/wizardwars/duel.h). It is after one wizard. And of whoever casts it (pick): CometWeapon in Godot, a wizard there.
 
 var body
 
@@ -32,3 +32,22 @@ func hurt_near(damage: float, radius: float) -> void:
 
 func gone() -> void:
 	body.gone()
+
+
+## How many the caster could send it after: i in the next three is one of them.
+func foes() -> int:
+	return body.foes()
+
+
+func how_far(i: int) -> float:
+	return body.how_far(i)
+
+
+## 1 for one right in the middle of the caster's view, 0 for one to a side: a cosine.
+func facing(i: int) -> float:
+	return body.facing(i)
+
+
+## Whether the map isn't in the way.
+func in_sight(i: int) -> bool:
+	return body.in_sight(i)

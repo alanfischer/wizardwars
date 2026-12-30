@@ -16,7 +16,7 @@ template <typename Host> struct SpawnsBrain : Host {
 	// TFC's game code started with only the home spawns in use, and nothing in a map says which those are: by its
 	// convention a base's have the lowest group_no of their team's, and the forward ones, for points taken, higher.
 	void begin() {
-		for (int32_t i = 0; i < this->count(); ++i) {
+		for (int32_t i = 0, i_end = this->count(); i < i_end; ++i) {
 			if (!is_home(i)) {
 				this->remove_group(this->group(i));
 			}
@@ -27,7 +27,7 @@ template <typename Host> struct SpawnsBrain : Host {
 		if (this->side(spawn) == 0 || this->group(spawn) == 0) {
 			return true;
 		}
-		for (int32_t i = 0; i < this->count(); ++i) {
+		for (int32_t i = 0, i_end = this->count(); i < i_end; ++i) {
 			if (this->side(i) == this->side(spawn) && this->group(i) != 0 && this->group(i) < this->group(spawn)) {
 				return false;
 			}
@@ -45,7 +45,7 @@ template <typename Host> struct SpawnsBrain : Host {
 			return -1;
 		}
 		left = this->roll(left);
-		for (int32_t i = 0; i < this->count(); ++i) {
+		for (int32_t i = 0, i_end = this->count(); i < i_end; ++i) {
 			if (fits(i, whose, but)) {
 				if (left == 0) {
 					return i;
@@ -58,7 +58,7 @@ template <typename Host> struct SpawnsBrain : Host {
 
 	int32_t many(int32_t whose, int32_t but) {
 		int32_t n = 0;
-		for (int32_t i = 0; i < this->count(); ++i) {
+		for (int32_t i = 0, i_end = this->count(); i < i_end; ++i) {
 			if (fits(i, whose, but)) {
 				n += 1;
 			}

@@ -17,9 +17,17 @@ std::vector<uint8_t> pack;
 renderer::pixel fb[renderer::max_cells];
 uint32_t clock_us = 0, tick_no = 0;
 
+// The worlds made while a duel was on: none, whoever dies or is put somewhere.
+int worlds = 0;
+bool dueling = false;
+uint32_t made = 0;
+
 uint32_t drive() {
+	worlds += dueling && !game::choosing() && walk::generation() != made;
+	dueling = !game::choosing();
+	made = walk::generation();
 	if (tick_no % 20 == 0) {
-		char line[200];
+		char line[240];
 		autopilot::describe(tick_no, line);
 		puts(line);
 	}
@@ -60,7 +68,7 @@ void show_picture(const resources::image *, int) {}
 } // namespace platform
 
 int main(int argc, char ** argv) {
-	if (argc != 3 + 2 * game::num_maps || (autopilot::leg = atoi(argv[1])) < 0 || autopilot::leg >= game::num_maps) {
+	if (argc != 3 + 2 * game::num_maps || (autopilot::leg = atoi(argv[1])) < 0 || autopilot::leg >= autopilot::legs) {
 		fprintf(stderr, "usage: %s LEG RESOURCES.res (MAP.bin HULLS.bin) x %d\n", argv[0], game::num_maps);
 		return 2;
 	}
@@ -73,12 +81,50 @@ int main(int argc, char ** argv) {
 		places[i] = { game::map_names[i], { blobs[2 * i].data(), blobs[2 * i + 1].data() } };
 	}
 	// The walks before the game, as on the GBA (check_gba.h).
-	if (!climbs::on(places[autopilot::leg], [](const char * line) { puts(line); }) || !game::init(places, game::num_maps)) {
+	if (!climbs::on(places[autopilot::home_of(autopilot::leg)], [](const char * line) { puts(line); }) || !game::init(places, game::num_maps)) {
 		fprintf(stderr, "duel: a map or hull blob was rejected, or has too many brush entities\n");
 		return 1;
 	}
+	game::theirs = wizards::FIRE;
 	loop::drive(drive);
 	while (loop::frame()) {
+	}
+	if (worlds) {
+		fprintf(stderr, "duel: THE WORLD WAS MADE ANEW %d TIMES IN THE MIDDLE OF A DUEL\n", worlds);
+		return 1;
+	}
+	if (autopilot::leg == autopilot::bouts_leg) {
+		int failed = tick_no < autopilot::ticks();
+		static constexpr struct {
+			int bit;
+			const char * said;
+			wizards::element whose; // it is to do so
+		} marks[] = {
+			{ 1 << status::POISON, ", poisoned", wizards::DEATH }, { 1 << status::BURNING, ", burnt", wizards::FIRE }, { 1 << status::FROSTED, ", froze", wizards::ICE },
+			{ autopilot::a_bear, ", was a bear", wizards::EARTH }, { autopilot::bit, ", bit", wizards::EARTH }, { autopilot::ate, ", ate", wizards::DEATH },
+			{ autopilot::rose, ", rose", wizards::WIND }, { autopilot::cracked, ", cracked the air", wizards::FIRE }, { autopilot::doubled, ", was two", wizards::WIND },
+			{ autopilot::climbed, ", climbed", wizards::NATURE }, { autopilot::stung, ", stung", wizards::NATURE },
+		};
+		for (int e = 0; e < wizards::elements; e++) {
+			const wizards::wizard & w = wizards::all[e];
+			const autopilot::bout & b = autopilot::bouts[e];
+			fprintf(stderr, "duel: the %s did %d harm", w.name, b.harm / 1000);
+			int should = 0; // nobody else's spells do any such thing
+			for (const auto & m : marks) {
+				fprintf(stderr, "%s", b.seen & m.bit ? m.said : "");
+				should |= m.whose == e ? m.bit : 0;
+			}
+			failed |= !b.harm || b.seen != should;
+			for (int i = 1; i < w.slots; i++)
+				if (spells::here(w.carries[i])) {
+					fprintf(stderr, ", cast %s %u", spells::name_of(w.carries[i]), b.casts[i]);
+					failed |= !b.casts[i];
+				}
+			fprintf(stderr, "\n");
+		}
+		if (failed)
+			fprintf(stderr, "duel: THE BOUTS DID NOT GO AS THEY SHOULD\n");
+		return failed;
 	}
 	int failed = tick_no < autopilot::ticks() || game::chosen() != (autopilot::leg + 1) % game::num_maps;
 	const autopilot::tried & t = autopilot::after_duel[autopilot::leg];

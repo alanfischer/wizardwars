@@ -7,8 +7,11 @@ extends RefCounted
 
 ## -1 means no charge is in progress.
 var weapon_idx := -1
-var time := 0.0
+var time: float:
+	get: return _clock.time
 
+## How long it has been, and when that is too long, which the native builds share.
+var _clock := preload("res://src/brains/charge_brain.gd").new()
 var _host: Node3D
 
 
@@ -26,13 +29,13 @@ func begin(idx: int) -> bool:
 		return false
 	if charging_weapon.mana_cost > 0.0 and _host.mana < charging_weapon.mana_cost:
 		return false
-	time = 0.0
+	_clock.begin()
 	weapon_idx = idx
 	return true
 
 
 func clear() -> void:
-	time = 0.0
+	_clock.clear()
 	weapon_idx = -1
 
 
@@ -52,9 +55,13 @@ func tick(delta: float) -> void:
 		return
 	# The clock always advances (charge_percent_at reads it); overcharge_time() == 0
 	# just means this weapon never backfires.
-	time += delta
-	var overcharge := charging_weapon.overcharge_time()
-	if overcharge > 0.0 and time >= overcharge:
-		clear()
-		_host.take_damage(charging_weapon.backfire_damage(),
-			charging_weapon.backfire_damage_type(), _host)
+	_clock.body = self  # for the call alone, or the two would hold each other
+	_clock.think(delta, charging_weapon.overcharge_time())
+	_clock.body = null
+
+
+## It went off in the caster's hand (charge_brain_host.gd).
+func backfire() -> void:
+	var charged: Weapon = _host.weapon_at(weapon_idx)
+	weapon_idx = -1
+	_host.take_damage(charged.backfire_damage(), charged.backfire_damage_type(), _host)

@@ -33,7 +33,10 @@ class Watcher extends Node3D:
 		set_notify_transform(true)
 
 	func _notification(what: int) -> void:
-		if entity_id != -1 and (what == NOTIFICATION_TRANSFORM_CHANGED or what == NOTIFICATION_ENTER_TREE):
+		if entity_id == -1 or (what != NOTIFICATION_TRANSFORM_CHANGED and what != NOTIFICATION_ENTER_TREE):
+			return
+		# A move is told at the frame's end, by when the system may be gone: calling it then is a crash.
+		if is_instance_valid(system):
 			system._wake(entity_id)
 
 ## Per-worldspawn-leaf-set tracking record (static geometry groups).
@@ -147,6 +150,8 @@ func teardown() -> void:
 	_last_local_pos = Vector3.INF
 	_last_culled_leaf = _LEAF_NONE
 	_disabled_reason = ""
+	for entry: EntityEntry in _entities.values():
+		_retire(entry)
 	_entities.clear()
 	_leaf_sets.clear()
 	_player_entries.clear()
@@ -338,9 +343,7 @@ func untrack_node(entity_id: int) -> void:
 	var h: int = entry.handle
 	if _vm and h != -1:
 		_vm.unregister_entity(h)
-	if is_instance_valid(entry.watcher):
-		entry.watcher.entity_id = -1
-		entry.watcher.queue_free()
+	_retire(entry)
 	_entities.erase(entity_id)
 	_dirty.erase(entity_id)
 	_awake.erase(entity_id)
@@ -349,6 +352,13 @@ func untrack_node(entity_id: int) -> void:
 	# always comes with a NEW synchronizer, and the send filter caches per synchronizer, so a
 	# recycled id can never collide with a stale cached row.
 	_entity_epoch.erase(entity_id)
+
+
+## Its node's moves are nothing to anyone any more.
+func _retire(entry: EntityEntry) -> void:
+	if is_instance_valid(entry.watcher):
+		entry.watcher.entity_id = -1
+		entry.watcher.queue_free()
 
 
 ## Register a player puppet for server-side PVS send filtering (host-only consumer).

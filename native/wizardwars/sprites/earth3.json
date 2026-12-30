@@ -1,0 +1,20 @@
+{
+	"anims": [
+		[
+			"idle",
+			1,
+			1000
+		],
+		[
+			"cast",
+			5,
+			193
+		]
+	],
+	"below": 0,
+	"cell": 168,
+	"dirs": 1,
+	"reach": 1.5,
+	"screen": true,
+	"span": 0.0
+}

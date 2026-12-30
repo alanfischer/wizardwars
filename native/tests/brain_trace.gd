@@ -28,13 +28,23 @@ class FakeBody:
 		return _num("charge")
 	func hold_over() -> void: _note("hold_over")
 	# The fireball's.
-	func fly(dt: float) -> bool:
+	func fly(dt: float) -> int:  # a seeker's Met; for the others, whether it met something
 		_note("fly %.3f" % dt)
-		return _on("met")
+		return int(_num("met"))
 	func show_burst() -> void: _note("show_burst")
 	func push_out(speed: float, radius: float) -> void: _note("push_out %.3f %.3f" % [speed, radius])
 	func hurt_near(damage: float, radius: float) -> void: _note("hurt_near %.3f %.3f" % [damage, radius])
 	func gone() -> void: _note("gone")
+	# The bolt's.
+	func rock() -> void: _note("rock")
+	func press() -> void: _note("press")
+	func show_hit() -> void: _note("show_hit")
+	# The pellets'.
+	func stray(most: float) -> float: return most * _num("stray")
+	func pellet(right: float, up: float, reach: float, damage: float) -> bool:
+		_note("pellet %.3f %.3f %.3f %.3f" % [right, up, reach, damage])
+		return _on("met")
+	func splash(radius: float, damage: float) -> void: _note("splash %.3f %.3f" % [radius, damage])
 	# The staff's.
 	func meets(reach: float) -> bool:
 		_note("meets %.3f" % reach)
@@ -42,8 +52,11 @@ class FakeBody:
 	func strike(damage: float) -> void: _note("strike %.3f" % damage)
 	# The bot's.
 	func foe_seen() -> bool: return _on("seen")
+	func foe_hidden() -> bool: return _on("hidden")
 	func foe_distance() -> float: return _num("distance")
 	func can_cast() -> bool: return _on("mana")
+	func bursts() -> bool: return _on("bursts")
+	func spell_range() -> float: return _num("range")
 	func face(dt: float) -> void: _note("face %.3f" % dt)
 	func faced() -> bool: return _on("faced")
 	func go(ahead: int, side: int) -> void: _note("go %d %d" % [ahead, side])
@@ -137,6 +150,96 @@ class FakeBody:
 	# The comet's.
 	func hunted_dead() -> bool: return _on("dead")
 	func distance() -> float: return _num("distance")
+	# The rays' and the bursts'.
+	func mend(health: float) -> void: _note("mend %.3f" % health)
+	func feed(health: float) -> void: _note("feed %.3f" % health)
+	func land(reach: float) -> void: _note("land %.3f" % reach)
+	func lift(speed: float, radius: float) -> void: _note("lift %.3f %.3f" % [speed, radius])
+	func kick(speed: float) -> void: _note("kick %.3f" % speed)
+	func blow(speed: float, radius: float, damage: float) -> void: _note("blow %.3f %.3f %.3f" % [speed, radius, damage])
+	# The comet's spell's: how each foe is, turned about by what is sensed.
+	func foes() -> int: return int(_num("foes"))
+	func how_far(i := -1) -> float: return _num("distance") if i < 0 else (i * 37 + int(_num("far"))) % 120
+	func facing(i := 0) -> float: return ((i * 29 + int(_num("faces"))) % 200 - 100) / 100.0
+	func in_sight(i: int) -> bool: return (i * 5 + int(_num("hides"))) % 3 != 0
+	# What seeks.
+	func prey_lives() -> bool: return _on("lives")
+	func find(sees: float) -> bool:
+		_note("find %.3f" % sees)
+		return _on("there")
+	func found() -> void: _note("found")
+	func turn(degrees: float, dt := 0.0) -> void: _note("turn %.3f %.3f" % [degrees, dt])
+	func steer(dt: float) -> void: _note("steer %.3f" % dt)
+	func drop(struck: bool) -> void: _note("drop %d" % int(struck))
+	func show_leaving(seconds: float) -> void: _note("show_leaving %.3f" % seconds)
+	func climb(degrees: float, dt: float) -> void: _note("climb %.3f %.3f" % [degrees, dt])
+	# The stone's.
+	func show_bounce() -> void: _note("show_bounce")
+	func smash(whole: float, impact: float, full: float) -> void: _note("smash %.3f %.3f %.3f" % [whole, impact, full])
+	func show_fading(seconds: float) -> void: _note("show_fading %.3f" % seconds)
+	# A held spell's, and the bear's.
+	func mana_left() -> float: return _num("left")
+	func drink(rate: float, dt: float) -> void:
+		_note("drink %.3f %.3f" % [rate, dt])
+		drink_at_once(roundi(rate) * dt)
+	func drink_at_once(amount: float) -> void:
+		_note("less %.3f" % amount)
+		sense["left"] = maxf(_num("left") - amount, 0.0)
+	func ran_dry() -> void: _note("ran_dry")
+	func change(bear: bool) -> void: _note("change %d" % int(bear))
+	# What has health; a fissure, a charge and a clone.
+	func felled() -> void: _note("felled")
+	func show_widening() -> void: _note("show_widening")
+	func go_off(damage: float, radius: float) -> void: _note("go_off %.3f %.3f" % [damage, radius])
+	func backfire() -> void: _note("backfire")
+	func on_ground() -> bool: return _on("ground")
+	func speed() -> float: return _num("speed")
+	func send(degrees: float) -> void: _note("send %.3f" % degrees)
+	func drift(dt: float) -> void: _note("drift %.3f" % dt)
+	# A planter's, and a thornplant's.
+	func now() -> float: return _num("clock")
+	func stands() -> bool: return _on("stands")
+	func warn() -> void: _note("warn")
+	func take_down() -> void:
+		_note("take_down")
+		sense["stands"] = 0.0
+	func plant() -> bool:
+		_note("plant")
+		return _on("planted")
+	func stand_still(still: bool) -> void: _note("stand_still %d" % int(still))
+	func top_stands() -> bool: return _on("top")
+	func roof_within(height: float) -> bool:
+		_note("roof_within %.3f" % height)
+		return _on("roof")
+	func grow() -> void: _note("grow")
+	func wants_nothing() -> bool: return _on("nothing")
+	func mendable() -> bool: return _on("mendable")
+	func tend(cost: float) -> float:
+		_note("tend %.3f" % cost)
+		return _num("took")
+	func shoot(harm: float, speed_: float, spits: bool) -> void: _note("shoot %.3f %.3f %d" % [harm, speed_, int(spits)])
+	func missing() -> float: return _num("missing")
+	# The spells' about a death.
+	func show_ring() -> void: _note("show_ring")
+	func foes_near(radius: float) -> int:
+		_note("foes_near %.3f" % radius)
+		return int(_num("foes"))
+	func bless(i: int, health: float) -> void: _note("bless %d %.3f" % [i, health])
+	func blind(i: int) -> void: _note("blind %d" % i)
+	func life_of(i: int) -> float: return _num("life") + i * 2
+	func wound(i: int, damage: float) -> void: _note("wound %d %.3f" % [i, damage])
+	func perish() -> void: _note("perish")
+	func eat(radius: float) -> bool:
+		_note("eat %.3f" % radius)
+		return _on("there")
+	func feast() -> void: _note("feast")
+	# The ailments'.
+	func hurt(damage: float) -> void:
+		_note("hurt %.3f" % damage)
+		sense["life"] = _num("life") - damage
+	func life() -> float: return _num("life")
+	func living() -> bool: return _num("life") > 0.0
+	func ended(status: int) -> void: _note("ended %d" % status)
 	# PotatoC's: its variables by name.
 	var code := PackedByteArray()
 	var names := {}  # number -> name: from 1000 the globals
@@ -212,8 +315,49 @@ func _play(path: String) -> Variant:
 			"trigger reset": brain.reset()
 			"trigger clear": brain.clear()
 			"trigger let_go": brain.let_go()
-			"fireball think", "duel_bot think", "door think", "goal think", "hurt think", "item think", "touch think", "comet think", "train think": brain.think(float(w[1]))
-			"fireball burst", "comet burst": brain.burst()
+			"fireball think", "bolt think", "duel_bot think", "door think", "goal think", "hurt think", "item think", "touch think", "comet think", "train think", "seeker think", "stone think", "bear think", "vitals think", "fissure think", "clone think", "thornplant think": brain.think(float(w[1]))
+			"fireball burst", "comet burst", "seeker burst": brain.burst()
+			"comet pick": said = " -> %d" % brain.pick()
+			"homing steer": brain.steer(float(w[1]))
+			"homing sees": brain.sees = float(w[1])
+			"homing looks_every": brain.looks_every = float(w[1])
+			"seeker begin": brain.begin(int(w[1]))
+			"seeker found": brain.found()
+			"seeker leave": brain.leave()
+			"stone knock": brain.knock(float(w[1]), w[2] == "1")
+			"hold price": said = " -> %.3f" % brain.price(float(w[1]), float(w[2]))
+			"hold cast": brain.cast(float(w[1]))
+			"hold let_go": brain.let_go()
+			"hold think": brain.think(float(w[1]), float(w[2]))
+			"vitals begin": brain.begin(float(w[1]))
+			"vitals mends":
+				brain.regen_amount = float(w[1])
+				brain.regen_interval = float(w[2])
+			"vitals hurt": brain.hurt(float(w[1]))
+			"vitals mend": brain.mend(float(w[1]))
+			"vitals fell": brain.fell()
+			"charge begin": brain.begin()
+			"charge clear": brain.clear()
+			"charge think": brain.think(float(w[1]), float(w[2]))
+			"charge share": said = " -> %.3f %.3f" % [brain.share_at(brain.time), brain.harm_of(brain.share_at(brain.time))]
+			"clone ready": said = " -> %d" % int(brain.ready())
+			"clone cast": brain.cast(w[1] == "1")
+			"planter stalk_ready": said = " -> %d" % int(brain.stalk_ready())
+			"planter cast_stalk": brain.cast_stalk()
+			"planter let_go": brain.let_go()
+			"planter thorn_ready": said = " -> %d" % int(brain.thorn_ready())
+			"planter thorn_price": said = " -> %.3f" % brain.thorn_price()
+			"planter cast_thorn": said = " -> %.3f" % brain.cast_thorn()
+			"thornplant grown": brain.grown()
+			"thornplant shot": brain.shot()
+			"thornplant is": said = " -> %.3f %.3f %.3f %.3f %.3f %.3f" % [brain.whole(), brain.damage(), brain.rests(), brain.reach(), brain.prick(), brain.push()]
+			"thornplant nothing": said = " -> %d" % int(brain.wants_nothing())
+			"thornplant tend": said = " -> %.3f" % brain.tend(float(w[1]), float(w[2]))
+			"bear turn": brain.turn()
+			"bear clear": brain.clear()
+			"bolt kind": brain.kind = int(w[1])
+			"bolt hit": brain.hit()
+			"pellets cast": brain.cast(int(w[1]))
 			"staff swing": said = " -> %d" % int(brain.swing(float(w[1]), float(w[2])))
 			"door wait", "goal wait", "item wait": brain.wait = float(w[1])
 			"door damage": brain.damage = float(w[1])
@@ -271,6 +415,14 @@ func _play(path: String) -> Variant:
 			"hurt enter": brain.enter(int(w[1]))
 			"hurt empty": brain.empty()
 			"hurt toggle": brain.toggle()
+			"ray land": brain.land(int(w[1]), w[2] == "1", w[3] == "1")
+			"burst cast", "rite cast": brain.cast(int(w[1]))
+			"status poison": said = " -> %d" % int(brain.poison())
+			"status burn": said = " -> %d" % int(brain.burn())
+			"status frost": said = " -> %d" % int(brain.frost(float(w[1])))
+			"status clear": said = " -> %d" % int(brain.clear(int(w[1])))
+			"status clear_all": brain.clear_all()
+			"status think": brain.think(float(w[1]), w[2] == "1")
 			"hurt hurts": said = " -> %d" % int(brain.hurts(int(w[1])))
 			"item pause": brain.pause = float(w[1])
 			"item fixed", "item home_when_dropped", "item remove_after_pause", "item home_after_pause", "item home_when_removed":
@@ -299,18 +451,33 @@ func _play(path: String) -> Variant:
 			"trigger": state = "down %d %d cooldown %d auto %d charging %d" % [int(brain.fire_down), int(brain.alt_down),
 					brain.cooldown_ms, int(brain.auto_firing), int(brain.charging)]
 			"fireball": state = "flying %d age %.3f" % [int(brain.flying), brain.age]
+			"bolt": state = "flying %d age %.3f speed %.3f" % [int(brain.flying), brain.age, brain.speed()]
+			"pellets": state = "-"
 			"staff": state = "%.3f %.3f %.3f" % [brain.COOLDOWN, brain.DAMAGE, brain.REACH]
 			"door": state = "state %d waiting %d flip %d touch %d" % [brain.state, int(brain.waiting), int(brain.pending_flip), int(brain.opens_on_touch())]
 			"goal": state = "state %d pending %d resetting %d" % [brain.state, int(brain.pending), int(brain.resetting)]
 			"hurt": state = "on %d occupied %d fired %d left %.3f" % [int(brain.on), int(brain.occupied), int(brain.fired), brain.left]
 			"item": state = "state %d held %d moved %d pending %d lying %d %.3f home %d untouched %.3f" % [brain.state, int(brain.held),
 					int(brain.moved), int(brain.pending), int(brain.lying), brain.lie_left, int(brain.going_home), brain.untouched_left]
-			"goal_rules", "spawns": state = "-"
+			"goal_rules", "spawns", "ray", "burst", "rite": state = "-"
+			"homing": state = "hunting %d wait %.3f" % [int(brain.hunting), brain.look_wait]
+			"seeker": state = "flying %d leaving %d age %.3f life %.3f speed %.3f" % [int(brain.flying), int(brain.leaving), brain.age, brain.life, brain.speed()]
+			"stone": state = "flying %d fading %d age %.3f" % [int(brain.flying), int(brain.fading), brain.age]
+			"hold": state = "paid %d left %.3f" % [int(brain.paid), body._num("left")]
+			"bear": state = "bear %d wait %.3f left %.3f" % [int(brain.is_bear), brain.wait, body._num("left")]
+			"vitals": state = "health %.3f of %.3f dead %d last %.3f wait %.3f" % [brain.health, brain.max_health, int(brain.is_dead), brain.last_damage, brain.regen_wait]
+			"fissure": state = "phase %d age %.3f" % [brain.phase, brain.age]
+			"charge": state = "charging %d %.3f" % [int(brain.charging), brain.time]
+			"clone": state = "age %.3f" % brain.age
+			"planter": state = "building %d warned %.3f" % [int(brain.building), brain.warned_at]
+			"thornplant": state = "level %d growing %d shooting %d wait %.3f" % [brain.level, int(brain.growing), int(brain.shooting), brain.wait]
 			"touch": state = "fired %d rest %.3f" % [int(brain.fired), brain.rest_left]
 			"train": state = "at %d holding %d rolling %d cut %d waiting %d %.3f speed %.3f hurt %.3f" % [brain.corner, int(brain.holding),
 					int(brain.rolling), int(brain.cut_short), int(brain.waiting), brain.wait_left, brain.speed, brain.hurt_left]
 			"relay": state = "running %d" % int(brain.running)
 			"comet": state = "flying %d age %.3f" % [int(brain.flying), brain.age]
+			"status": state = "poison %d burn %.3f frost %.3f dot %.3f well %d grip %.3f" % [int(brain.has(1)), brain.burn_left, brain.frost_left,
+					brain.dot_wait, int(brain.well()), brain.grip()]
 			"potatoc": state = "a %d b %d" % [body.values.get(1000, 0), body.values.get(1001, 0)]
 			"duel_bot": state = "side %d step %.3f seen %.3f lost %.3f near %.3f" % [brain.side, brain.step_left, brain.seen_for, brain.lost_for, brain.near_for]
 		trace += "%s%s:%s | %s\n" % [w[0], said, body.did if body.did else " -", state]

@@ -6,6 +6,7 @@ extends Node
 # A shot leaves the eye a little low: GoldSrc's own view offset, shared by the projectile spawn
 # point and the beam-origin fallback so the two cannot drift.
 const _EYE_DROP := Vector3(0, -8 * GameConsts.SCALE_FACTOR, 0)
+const _MUZZLE_GAP := 0.05  # how far short of what is in its way a shot starts
 
 # CBaseMonster::TakeDamage/DamageForce: a blow shoves its victim 5 u/s per point (a player's
 # hull), capped at 1000, away from an inflictor taken to sit 10 units low so bodies lift.
@@ -81,8 +82,22 @@ func _eye_origin(attacker: Node3D) -> Vector3:
 	return attacker.global_position + Vector3(0, eye_y, 0)
 
 
-## Compute projectile spawn position offset from aim origin.
-func get_spawn_pos(aim: Dictionary) -> Vector3:
+## Compute projectile spawn position offset from aim origin, and `aside` from there. With its
+## `attacker`, it stops just short of the first thing on the way: this is over a metre out, so a
+## shot would otherwise start beyond someone toe to toe, or beyond the wall it was cast against.
+func get_spawn_pos(aim: Dictionary, attacker: Node3D = null, aside := Vector3.ZERO) -> Vector3:
+	var to := _muzzle(aim) + aside
+	if attacker == null:
+		return to
+	var from: Vector3 = aim.from
+	var way := from.direction_to(to)
+	var trace := raycast_world(attacker, from, way, from.distance_to(to),
+			(attacker as CollisionObject3D).get_rid(),
+			GameConsts.MASK_WORLD | GameConsts.MASK_ENTITY | GameConsts.MASK_PLAYER)
+	return to if trace.result.is_empty() else trace.impact_pos - way * _MUZZLE_GAP
+
+
+func _muzzle(aim: Dictionary) -> Vector3:
 	var base: Vector3 = aim.from
 	var aim_dir: Vector3 = aim.aim_dir
 	if XRManager.is_vr and XRManager.hand_tracking:
@@ -303,16 +318,19 @@ func damage_force(victim: Node3D, damage: float, attacker: Node3D) -> Vector3:
 	return dir.normalized() * minf(damage * _DAMAGE_FORCE_PER_POINT, _DAMAGE_FORCE_MAX)
 
 
+## Whether a hitscan's collider is a body's head: a per-bone hitbox of that group.
+func is_head(collider: Node) -> bool:
+	return collider != null and collider.has_meta("hitbox_group") \
+			and int(collider.get_meta("hitbox_group")) == GameConsts.HITBOX_GROUP_HEAD
+
+
 ## Apply damage to the target of a hitscan ray, honoring headshot multipliers
 ## on per-bone hitbox colliders. Returns true if damage was applied.
 func apply_hitscan_damage(ray: Dictionary, damage: float, damage_type: int, attacker: Node3D) -> bool:
 	if ray.is_empty() or ray.result.is_empty():
 		return false
 	var collider: Node = ray.result.collider
-	var damage_mult := 1.0
-	if collider and collider.has_meta("hitbox_group"):
-		if int(collider.get_meta("hitbox_group")) == GameConsts.HITBOX_GROUP_HEAD:
-			damage_mult = GameConsts.HEADSHOT_MULT
+	var damage_mult := GameConsts.HEADSHOT_MULT if is_head(collider) else 1.0
 	return damage_chain(collider, damage * damage_mult, damage_type, attacker) != null
 
 
@@ -420,13 +438,14 @@ func apply_aoe_knockback(space: PhysicsDirectSpaceState3D, impact_pos: Vector3, 
 		pushed[node] = factor
 		var push := push_dir * strength * factor
 		if node is CharacterBody3D:
-			node.velocity = _push_onto(node.velocity, push_dir, push, set_along)
+			node.velocity = push_onto(node.velocity, push_dir, push, set_along)
 		elif node is RigidBody3D:
-			node.linear_velocity = _push_onto(node.linear_velocity, push_dir, push, set_along)
+			node.linear_velocity = push_onto(node.linear_velocity, push_dir, push, set_along)
 	return pushed
 
 
-func _push_onto(velocity: Vector3, push_dir: Vector3, push: Vector3, set_along: bool) -> Vector3:
+## velocity with push on top; or, set along, as fast that way as push and no faster for having gone that way before.
+func push_onto(velocity: Vector3, push_dir: Vector3, push: Vector3, set_along: bool) -> Vector3:
 	if set_along:
 		return velocity - push_dir * velocity.dot(push_dir) + push
 	return velocity + push

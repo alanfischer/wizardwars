@@ -1,5 +1,5 @@
 class_name MagicMissile
-extends Projectile
+extends Bolt
 
 ## Magic missile — straight-line flight, direct hit damage (no splash). Shared by both
 ## the single and double missile weapons.
@@ -9,22 +9,16 @@ extends Projectile
 ## a poison missile, green all the way through, which is also what lets him re-element his own
 ## skull with it (see Skull.take_damage).
 
-const MISSILE_SPEED := 50.0    # 2000 GS * 0.025
-const MISSILE_DAMAGE := 15.0
-const MISSILE_LIFETIME := 5.0
+const MISSILE_SPEED := BoltBrain.MAGIC_SPEED
+const MISSILE_DAMAGE := BoltBrain.MAGIC_DAMAGE
 const PLAIN_COLOR := Color(0.7, 0.8, 1.0)
 
-## Rides the spawn data, so both peers build the same coloured missile and it never has to be
+
+## The damage type rides the spawn data, so both peers build the same coloured missile and it never has to be
 ## replicated again — unlike a skull's, a missile's type is fixed the moment it is cast.
-var damage_type := GameConsts.DamageType.PHYSICAL
-
-
 func setup(data: Dictionary, is_host := true) -> void:
-	speed = MISSILE_SPEED
-	lifetime = MISSILE_LIFETIME
-	contact_radius = 0.5
 	damage_type = data.get("damage_type", GameConsts.DamageType.PHYSICAL)
-	super(data, is_host)
+	_setup_bolt(BoltBrain.Kind.MAGIC, data, is_host)
 
 
 func _ready() -> void:
@@ -60,17 +54,5 @@ func _ready() -> void:
 		})
 
 
-func _on_world_hit(result: Dictionary) -> void:
-	_hit_target(result.collider)
-
-
-func _on_actor_hit(victim) -> void:
-	_hit_target(victim)
-
-
-func _hit_target(collider) -> void:
-	Combat.damage_chain(collider, MISSILE_DAMAGE, damage_type, owner_node, global_position)
-
+func show_hit() -> void:
 	SoundSystem.play_3d("weapons/xbow_hitbod1.wav", global_position)
-
-	_die()

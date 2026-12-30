@@ -4,17 +4,17 @@ extends Weapon
 ## Invisibility — hold attack to fade invisible; speed affects visibility (still = fully
 ## invisible, full sprint = 50% visible). Releasing or running out of mana restores it.
 
-const MANA_COST := 8.0
-const MANA_DRAIN := 2.5
+## Its numbers, which the native builds share.
+const HoldBrain = preload("res://src/brains/hold_brain.gd")
 
 var _invisible := false
 
 
 func _init() -> void:
 	auto_repeat = true
-	cooldown = 0.1
-	mana_cost = MANA_COST
-	mana_drain = MANA_DRAIN
+	cooldown = HoldBrain.COOLDOWN
+	mana_cost = HoldBrain.INVISIBILITY_MANA
+	mana_drain = HoldBrain.INVISIBILITY_DRAIN
 	weapon_name = "Invisibility"
 
 

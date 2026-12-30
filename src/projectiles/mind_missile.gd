@@ -1,24 +1,20 @@
 class_name MindMissile
-extends Projectile
+extends Bolt
 
 ## Mind missile — what Ice and Wind cast instead of the magic missile. Slower and dearer for
 ## twice the damage, and it does two things the plain missile doesn't: it rocks the view of
 ## whoever it hits, and it presses whatever it lands on, so those two classes work a button or
 ## a door from across a room (proj_mindmissle, projectiles.cpp).
 
-const MISSILE_SPEED := 40.0     # 1200 GS, against the magic missile's 1500
-const MISSILE_DAMAGE := 30.0
-const MISSILE_LIFETIME := 5.0
+const MISSILE_SPEED := BoltBrain.MIND_SPEED
+const MISSILE_DAMAGE := BoltBrain.MIND_DAMAGE
 const PUNCH_ROLL := 20.0        # degrees either way, as GoldSrc's own RANDOM_FLOAT(-20,20)
 const SPRITE := "sprites/xspark1.spr"
 const HIT_SOUND := "weapons/xbow_hitbod1.wav"
 
 
 func setup(data: Dictionary, is_host := true) -> void:
-	speed = MISSILE_SPEED
-	lifetime = MISSILE_LIFETIME
-	contact_radius = 0.5
-	super(data, is_host)
+	_setup_bolt(BoltBrain.Kind.MIND, data, is_host)
 
 
 func _ready() -> void:
@@ -38,34 +34,22 @@ func _ready() -> void:
 	], 0.08, 0.25)
 
 
-func _on_world_hit(result: Dictionary) -> void:
-	_hit_target(result.collider)
-
-
-func _on_actor_hit(victim) -> void:
-	_hit_target(victim)
-
-
-func _hit_target(collider) -> void:
-	var target := Combat.damage_chain(collider, MISSILE_DAMAGE, GameConsts.DamageType.PHYSICAL,
-		owner_node, global_position)
+func rock() -> void:
 	# The original punches whatever it touches; sparing allies keeps it from being a
 	# way to rock a teammate's aim in a game that has no friendly fire to answer with.
-	if target != null and not Teams.nodes_friendly(owner_node, target):
-		NetworkManager.send_view_punch(target, randf_range(-PUNCH_ROLL, PUNCH_ROLL))
+	if _hurt != null and not Teams.nodes_friendly(owner_node, _hurt):
+		NetworkManager.send_view_punch(_hurt, randf_range(-PUNCH_ROLL, PUNCH_ROLL))
 
-	_press(collider)
 
+func show_hit() -> void:
 	SoundSystem.play_3d(HIT_SOUND, global_position)
-
-	_die()
 
 
 ## The reach the spell is really for: the missile works whatever it hit as if its caster had
 ## walked up and pressed it. Same walk up the parents as a player's own +use, so a shape child
 ## or a plain wall in front of a button is climbed past rather than stopped on.
-func _press(collider: Node) -> void:
-	var node: Node = collider
+func press() -> void:
+	var node := _met as Node
 	while node:
 		if GoldSrcEntity.is_player_usable(node) and node.has_method("trigger"):
 			node.trigger(owner_node, TriggerSystem.Type.TOGGLE)

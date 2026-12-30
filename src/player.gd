@@ -32,9 +32,10 @@ var health := 100.0
 var max_health := 100.0
 var mana := 100.0
 var max_mana := 100.0
-## Server-authoritative: this player is sustaining a mana-draining beam (rays,
-## levitate). Ticked from RemotePlayer._physics_process like the satchel fuse.
-var mana_drain_active := false
+## A held spell's mana (HoldBrain, which the native builds share): paid for once, then it drinks. The server's says whether this
+## player is sustaining one (a ray, levitate); it is ticked from RemotePlayer._physics_process like the satchel fuse.
+const HoldBrain = preload("res://src/brains/hold_brain.gd")
+var hold := HoldBrain.new()
 var _mana_drain_sync_timer := 0.0
 ## Server-side cooldown gate for call_for_help (Time.get_ticks_msec()/1000.0).
 var _next_help_call := 0.0
@@ -112,10 +113,12 @@ const _INVIS_SPEED_REF := 8.0
 @onready var ladder_detector: Area3D = get_node_or_null("LadderDetector")
 @onready var water_detector: Area3D = get_node_or_null("WaterDetector")
 
-var is_bear := false
-var _bear_mana_drain_timer := 0.0
-const BEAR_DRAIN_INTERVAL := 2.5
-const BEAR_DRAIN_AMOUNT := 5.0
+## Being a bear (BearBrain, which the native builds share).
+const BearBrain = preload("res://src/brains/bear_brain.gd")
+var bear := BearBrain.new()
+var is_bear: bool:
+	get: return bear.is_bear
+	set(v): bear.is_bear = v
 # Set by trigger_push each frame; consumed by get_movement_modifiers to suppress ground friction.
 @warning_ignore("unused_private_class_variable")
 var _push_base_vel: Vector3 = Vector3.ZERO
@@ -142,6 +145,8 @@ func mover_obstruction(mover: Object) -> float:
 
 func _init() -> void:
 	add_to_group("damageable")
+	hold.body = self
+	bear.body = self
 	for behavior in [satchel_pack, plants, charge]:
 		behavior.initialize(self)
 
@@ -530,8 +535,7 @@ func die(attacker: Node3D = null, type: int = GameConsts.DamageType.PHYSICAL,
 
 
 func _cleanup_on_death() -> void:
-	if is_bear:
-		_revert_bear_form()
+	bear.clear()
 
 	if is_dragon_mounted:
 		dismount_dragon()
@@ -571,36 +575,49 @@ static func death_type_leaves_corpse(type: int) -> bool:
 	return type != GameConsts.DamageType.RAISING
 
 
-func _revert_bear_form() -> void:
-	is_bear = false
-	_bear_mana_drain_timer = 0.0
+# --- What HoldBrain and BearBrain ask (hold_brain_host.gd, bear_brain_host.gd) ---
+
+func mana_left() -> float:
+	return mana
 
 
-func _tick_bear_mana_drain(delta: float) -> void:
-	if not is_bear or not NetworkManager.is_authority() or is_dead:
-		return
-	_bear_mana_drain_timer += delta
-	if _bear_mana_drain_timer < BEAR_DRAIN_INTERVAL:
-		return
-	_bear_mana_drain_timer -= BEAR_DRAIN_INTERVAL
-	mana = maxf(mana - BEAR_DRAIN_AMOUNT, 0.0)
-	if mana <= 0.0:
-		_on_bear_mana_empty()
-		return
-	_on_bear_drain_tick()
+func drink(rate: float, dt: float) -> void:
+	mana = maxf(mana - rate * dt, 0.0)
 
 
-func _on_bear_drain_tick() -> void:
+## Out of mana — force-stop. Reliable sync_mana so the "stop" is guaranteed. LocalPlayer's, offline, is its own.
+func ran_dry() -> void:
+	var fired_weapon := last_fired_weapon()
+	end_sustained_fire(fired_weapon)
+	NetworkManager.sync_mana_to_owner(self)
+	# No-op today (end_sustained_fire already cleared PLAYER_FLAG_FIRING) but keeps
+	# the stop path correct if a future discrete drain weapon needs it.
+	NetworkManager.broadcast_stop_attack(peer_id, fired_weapon)
+
+
+func drink_at_once(amount: float) -> void:
+	mana = maxf(mana - amount, 0.0)
+
+
+## The body, speed and spells of a bear, or of a wizard: each kind of player's own.
+func change(_to_bear: bool) -> void:
 	pass
 
 
-func _on_bear_mana_empty() -> void:
-	pass
+## The same share of a new most as of the old.
+func _rescale_health(most: float) -> void:
+	health = health / max_health * most
+	max_health = most
+
+
+func _tick_bear(delta: float) -> void:
+	if NetworkManager.is_authority() and not is_dead:
+		bear.think(delta)
 
 func _stop_all_attacks() -> void:
 	for w in weapons:
 		w.stop_firing(self)
-	mana_drain_active = false
+	hold.let_go()
 	fire.reset()
 
 func _drop_all_items() -> void:
@@ -620,8 +637,7 @@ func reset_for_spawn(new_element: int = -1, reload_loadout: bool = true, dismoun
 	else:
 		_mounted_dragon = null
 		_dragon_entity_id = -1
-	is_bear = false
-	_bear_mana_drain_timer = 0.0
+	bear.clear()
 	is_invisible = false
 	_invis_alpha = 1.0
 	if new_element >= 0:
@@ -821,8 +837,7 @@ func cleanup_for_class_change() -> void:
 	if NetworkManager.is_authority():
 		StatusSystem.clear_all(self)
 	
-	if is_bear:
-		_revert_bear_form()
+	bear.clear()
 
 	if is_dragon_mounted:
 		dismount_dragon()
@@ -883,24 +898,17 @@ func call_for_help() -> Array:
 ## draining value on the throttled unreliable channel (newer values supersede, so
 ## a dropped update self-heals). Called each physics tick from the puppet.
 func tick_mana_drain(delta: float) -> void:
-	if not mana_drain_active:
+	if not hold.paid:
 		return
 	if is_dead:
-		mana_drain_active = false
+		hold.let_go()
 		return
 	var fired_weapon := last_fired_weapon()
 	if fired_weapon == null or fired_weapon.mana_drain <= 0.0:
-		mana_drain_active = false
+		hold.let_go()
 		return
-	mana = maxf(mana - fired_weapon.mana_drain * delta, 0.0)
-	if mana <= 0.0:
-		# Out of mana — force-stop. Reliable sync_mana so the "stop" is guaranteed.
-		mana_drain_active = false
-		end_sustained_fire(fired_weapon)
-		NetworkManager.sync_mana_to_owner(self)
-		# No-op today (end_sustained_fire already cleared PLAYER_FLAG_FIRING) but keeps
-		# the stop path correct if a future discrete drain weapon needs it.
-		NetworkManager.broadcast_stop_attack(peer_id, fired_weapon)
+	hold.think(delta, fired_weapon.mana_drain)
+	if not hold.paid:
 		return
 	_mana_drain_sync_timer += delta
 	if _mana_drain_sync_timer >= NetworkManager.NET_TICK_INTERVAL:

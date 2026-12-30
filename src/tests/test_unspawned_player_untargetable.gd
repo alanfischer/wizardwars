@@ -40,7 +40,7 @@ func test_unspawned_puppet_takes_no_damage() -> void:
 	p.free()
 
 
-## The reported bug, at the scan Thornplant._scan_for_enemies runs.
+## The reported bug, at the scan Thornplant.find runs.
 func test_thornplant_scan_skips_the_unspawned_puppet() -> void:
 	var plant := Node3D.new()
 	_root().add_child(plant)

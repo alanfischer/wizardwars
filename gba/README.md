@@ -1,7 +1,7 @@
 # Wizard Wars on the Game Boy Advance
 
-A first slice: you and a bot, both Fire Wizards, with the staff and the fireball, on `ww_wstland4`,
-`ww_chasm`, `ww_2fort` or `ww_checkmate`, chosen from a menu. It runs on [lite-godot](https://github.com/alanfischer/lite-godot), and has only been run in an emulator
+You, as any of the nine wizards, on `ww_wstland4`, `ww_chasm`, `ww_2fort` or `ww_checkmate`, alone or against a
+bot that is any of them too. The menu chooses all three. It runs on [lite-godot](https://github.com/alanfischer/lite-godot), and has only been run in an emulator
 (mGBA) so far.
 
 ```sh
@@ -18,12 +18,55 @@ make -C gba -j8 check    # plays each map in mGBA, all at once, and on the PC, w
 | L, R | strafe |
 | A | jump |
 | B | swing or cast (held, the staff swings again and again) |
-| Select + left or right | the other spell |
+| Select + left or right | the next spell, or the one before |
 | Select + up or down | look up or down |
 | Select + B | use what you look at: a button |
 | Select, then L or R | the view: half the rows (the fastest), more, the whole screen |
 | Start | fly, for looking round the map |
 | Select + Start | back to the menu |
+
+In the menu, left and right choose the map, up and down who you are, L and R who you are against (nobody, at first), and A plays.
+
+## The wizards
+
+| Wizard | Spells here, besides the staff |
+|---|---|
+| Archmage | Missile, Comet |
+| Sanomancer (life) | Dual Missile, Life Ray, Force Blast, Sacrifice |
+| Necromancer (death) | Poison Missile, Death Ray, Skull, Grimfeast |
+| Pyromancer (fire) | Missile, Flame Lick, Fireball, Fissure |
+| Cryomancer (ice) | Mind Missile, Ice Poke, Freeze Ray, Invisibility |
+| Fulgomancer (lightning) | Lightning Bolt, Spot Bolt |
+| Phytomancer (nature) | Missile, Thornblast, Beanstalk, Thornplant |
+| Geomancer (earth) | Rolling Stone, Pebbleblast, Bird, Bear Form |
+| Aeromancer (wind) | Mind Missile, Updraft, Levitate, Clone |
+
+Their speed, health and spells are the game's own: `native/tools/wizards.py` makes `wizards_gen.h` of its scripts, and
+`native/tests/run.sh` checks that it is up to date. They have all their spells (`spells.h`).
+
+Looking up and down is slow on a pad, so your shots and your staff aim themselves: face the other wizard, within ten degrees or so,
+and they go as high or as low as they must, and a few degrees to the side. The game itself does not do this. A shot sixty degrees
+or more from them, as a fireball at your own feet is, goes where you look.
+
+Fire burns for five seconds, or till you are in water. Poison lasts till you are healed, or have 1 health left. Ice takes the
+grip from your feet. The screen says which you have, over your health, and the bot has a light on it: orange, green or pale blue.
+
+A stone falls as it goes, so it is thrown as high as it takes to come down on them, and a comet is called down on whoever you face.
+
+The rays, Levitate and Invisibility are paid for once and then drink mana for as long as B is held; the screen says HIDDEN while nobody
+sees you. The game's own bots see you all the same, but this one loses you, unless you are within two metres. A bear has a bite and
+the way back; it drinks mana too, and out of it is a wizard again. Grimfeast wants a body, and whoever dies of more than 30 harm at once
+leaves none, as in the game.
+
+Hold B to charge a Spot Bolt: the dot where it will strike goes from yellow to red. It is whole after 11 seconds, crackles from 12, and
+goes off in your hand at 16. There is no zoom. Hold B for a Beanstalk too, which grows a piece at a time while you stand still, up to 24
+of them; walk at it and look up to climb it. A Thornplant takes ten seconds to grow. Cast at it again from near by to make more of it, or
+to mend it. The screen says what health your plants have (a stalk's, that of its weakest piece). Casting either spell again elsewhere asks
+first: do it twice within two seconds, and the old one goes. A Fissure holds you still for three seconds. For a Clone you must be running;
+the bot goes after the wrong one of you half the time, till it fades or you hurt the bot. The bot itself plants nothing, opens no
+fissures, sends no clones, and doesn't charge a Spot Bolt.
+
+A body here is one box, so there is no hitting a head for twice the harm, as the game's beams do.
 
 ## One copy of the rules
 
@@ -33,6 +76,11 @@ The rules are GDScript in `src/brains/`, and the game itself runs on them:
 |---|---|---|
 | `trigger_brain.gd`: when a held button fires, cooldowns | `FireControl` extends it | both wizards' |
 | `fireball_brain.gd`: a fireball's numbers, flight and burst | `Fireball` is its body | `duel.h`'s `ball` |
+| `bolt_brain.gd`: the missiles' and ice shards' numbers, flight and hit | `Bolt` is its body | `duel.h`'s `dart` |
+| `pellets_brain.gd`: a Thornblast's or a Pebbleblast's pellets | `PelletWeapon` is its body | `duel.h`'s `wizard` |
+| `ray_brain.gd`: the three rays' and the lightning bolt's numbers, and what they do to whom they meet | `RayWeapon` and `LightningboltWeapon` are its bodies | `duel.h`'s `arena::pulse` |
+| `burst_brain.gd`: Flame Lick, Updraft and Force Blast | each one's weapon is its body | `duel.h`'s `arena::burst_of` |
+| `status_brain.gd`: burning, poison and frost | `StatusLogic` has one for each target | `duel.h`'s `wizard` |
 | `staff_brain.gd`: a staff's blow | every `Staff` | `duel.h`'s `wizard` |
 | `duel_bot_brain.gd`: this build's simple bot | not used | `duel.h`'s `rival` |
 | `door_brain.gd`: when a door opens, waits, shuts and turns back | `FuncDoorBase` is its body | `doors.h` |
@@ -45,7 +93,19 @@ The rules are GDScript in `src/brains/`, and the game itself runs on them:
 | `relay_brain.gd`: what fires others, at once or in turn | `MultiManager` and `TriggerRelay` are its bodies | `chains.h`'s `relay` |
 | `potatoc_brain.gd`: the language of the maps' scripts | `PotatoC` is its body | `scripts.h` |
 | `spawns_brain.gd`: which spawn points a round begins with, and which one you get | `SpawnSystem` is its body | `spawns.h` |
-| `comet_brain.gd`: a spawn guard's comet | `Comet` is its body | `duel.h`'s `meteor` |
+| `comet_brain.gd`: a comet, a spawn guard's or the archmage's, and whom that is for | `Comet` and `CometWeapon` are its bodies | `duel.h`'s `meteor` and `arena::call_comet` |
+| `homing_brain.gd`: how what seeks someone finds them and keeps to them | `HomingBehavior` is its body | `duel.h`'s `hunter` |
+| `seeker_brain.gd`: a skull and a bird | `Skull` and `Bird` are its bodies | `duel.h`'s `hunter` |
+| `stone_brain.gd`: a rolling stone's numbers, and what it does to what it hits | `RollingStone` is its body | `duel.h`'s `boulder` |
+| `hold_brain.gd`: a spell that lasts while it is held, and its mana | `Player` is its body | `duel.h`'s `wizard` |
+| `bear_brain.gd`: the geomancer as a bear | `Player` is its body | `duel.h`'s `wizard` |
+| `fissure_brain.gd`: a fissure | `Fissure` is its body | `duel.h`'s `rift` |
+| `charge_brain.gd`: a Spot Bolt's charge, and what it is worth | `ChargeBehavior` has one | `duel.h`'s `wizard` |
+| `clone_brain.gd`: when a clone can be cast, where it and its caster go, and how long it lasts | `CloneWeapon` and `WizardClone` are its bodies | `duel.h`'s `likeness` |
+| `planter_brain.gd`: when a press plants a stalk or a thornplant, grows it, tends it or takes it down | `BeanstalkWeapon` and `ThornplantWeapon` are its bodies | `duel.h`'s `stalk` and `thorns` |
+| `thornplant_brain.gd`: a thornplant, at each of its sizes | `Thornplant` is its body | `duel.h`'s `thorns` |
+| `vitals_brain.gd`: the health of what has some | `HealthBehavior` is one | `duel.h`'s `stalk` and `thorns` |
+| `rite_brain.gd`: Sacrifice and Grimfeast | each one's weapon is its body | `duel.h`'s `arena::rite_of` |
 
 `gdsub.py` turns each into C++ (`native/wizardwars/*_gen.h`). After changing one:
 
@@ -64,10 +124,10 @@ node in Godot, `native/wizardwars/` here.
 
 | Map | Faces | A frame, on average |
 |---|---|---|
-| `ww_wstland4` | 2,381 | 66 ms, 15 fps |
-| `ww_chasm` | 9,679 | 89 ms, 11 fps |
-| `ww_2fort` | 7,044 | 106 ms, 9 fps |
-| `ww_checkmate` | 3,148 | 91 ms, 11 fps |
+| `ww_wstland4` | 2,381 | 46 ms, 22 fps |
+| `ww_chasm` | 9,679 | 55 ms, 18 fps |
+| `ww_2fort` | 7,044 | 66 ms, 15 fps |
+| `ww_checkmate` | 3,148 | 45 ms, 22 fps |
 
 `ww_chasm`'s sun is on a lightstyle that the map's script dims as the storm comes; the converter is told
 what it is at the start of a round (`--style 42=f`), and there it stays.
@@ -128,8 +188,10 @@ sides are a little out of place.
 
 ## What is not here yet
 
-- The other seven classes, the Fire Wizard's other spells, and satchels. Goals on a timer, and the announcer.
-- Of what the maps' scripts do: plants. Of what chains set off: glows, beams and fades of the screen.
+- Satchels, and the spells two wizards make together.
+- A skull or a bird can't be shot down, nor a skull set alight by a friend; and what is left of one that hits a wall doesn't fall.
+- Goals on a timer, and the announcer.
+- Of what chains set off: glows, beams and fades of the screen.
 - What turns (doors, buttons, `func_tracktrain` and `func_platrot`), and buttons that are shot: they stand still. `func_plat`, which no
   map of the game has.
 - A bot that climbs ladders or takes lifts.

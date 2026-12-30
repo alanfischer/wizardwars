@@ -1,8 +1,8 @@
 class_name BearBiteWeapon
-extends Weapon
+extends "res://src/weapons/melee_weapon.gd"
 
-var melee_damage := 150.0
-var melee_range := 48.0 * GameConsts.SCALE_FACTOR  # 1.2 m
+## Its numbers, which the native builds share.
+const BearBrain = preload("res://src/brains/bear_brain.gd")
 
 const HIT_SOUNDS := [
 	"spells/bearbite_hitbod1.wav",
@@ -20,22 +20,16 @@ func _init() -> void:
 	hand_attack_anims.assign(["biteattack"])
 	hand_hit_anims.assign(["biteattack"])
 	player_attack_prefix = "bearbite"
-	cooldown = 1.0
+	cooldown = BearBrain.BITE_COOLDOWN
 
 
 func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = Vector3.ZERO, _charge: float = 0.0, secondary: bool = false) -> bool:
 	if secondary:
 		return false
 	var anim_player: AnimationPlayer = attacker.get("_hand_anim_player")
-	var aim := Combat.get_aim(attacker, aim_from, aim_dir)
-
-	var ray := Combat.raycast_world(
-		attacker, aim.from, aim.aim_dir, melee_range, attacker.get_rid(), GameConsts.MASK_MELEE)
-	var hit = not ray.result.is_empty()
-	var hit_body =  hit and ray.result.collider is StaticBody3D
-
-	if hit and NetworkManager.is_authoritative_fire(attacker):
-		Combat.damage_chain(ray.result.collider, melee_damage, GameConsts.DamageType.PHYSICAL, attacker)
+	var met := _swing(attacker, aim_from, aim_dir, BearBrain.BITE_REACH, BearBrain.BITE_DAMAGE)
+	var hit := not met.is_empty()
+	var hit_body: bool = hit and met.collider is StaticBody3D
 
 	if hit and not hit_body:
 		SoundSystem.spawn_on(attacker, HIT_SOUNDS[randi() % HIT_SOUNDS.size()])
@@ -50,6 +44,13 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 		anim_player.stop()
 		anim_player.play("biteattack")
 	return true
+
+
+# --- The brain's body (staff_brain_host.gd) ---
+
+func strike(damage: float) -> void:
+	if NetworkManager.is_authoritative_fire(_swinger):
+		Combat.damage_chain(_met.collider, damage, GameConsts.DamageType.PHYSICAL, _swinger)
 
 
 func precache() -> void:
