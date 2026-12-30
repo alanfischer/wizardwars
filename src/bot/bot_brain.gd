@@ -464,14 +464,14 @@ func setup(bot: CharacterBody3D, main: Node, graph: WaypointGraph,
 	for g in GoalSystem.get_all_goals():
 		if GoalSystem.is_carriable_flag(g):
 			_is_ctf = true
-			if g.req_team == _bot.team:
+			if g.team_no == _bot.team:
 				_my_flags.append(g)
 		# Territorial control (ww_monoliths' warpath runes): an info_tfgoal brush volume our team
 		# takes by running through it. Not carriable, so the flag branch misses it, and baked
 		# graphs carry no FL_CAP node to stand in — without this the bot has no objective here.
 		# goal_no != 0 drops the message/effect helper goals sharing the volume.
 		elif g is InfoTFGoal and g.is_brush_entity() and g.goal_no != 0 \
-				and g.req_team == _bot.team \
+				and g.team_no == _bot.team \
 				and g.item_is_needed == 0 and g.item_to_give == 0:
 			_cap_zones.append(g)
 			_cap_zone_pos.append(_goal_center(g))
@@ -2191,7 +2191,7 @@ func _capture_zone_target() -> Vector3:
 
 
 ## The nearest grabbable flag this bot's team can take (from the static set found at setup —
-## the game only lets a player grab the flag whose req_team matches its team).
+## the game only lets a player grab the flag whose team_no matches its team).
 func _find_grabbable_flag() -> Node3D:
 	var best: Node3D = null
 	var best_d := INF

@@ -1,9 +1,8 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/thornplant_brain.gd, whose host is src/brains/thornplant_brain_host.gd: edit
-// those, not this. gdsub.py --check says whether it is up to date.
+// Made by lite-godot's tools/gdsub.py from src/shared/thornplant.gd, which is its own host: edit
+// that, not this. gdsub.py --check says whether it is up to date.
 //
 // The phytomancer's thornplant: it grows, then shoots at whoever it sees, harder and further the more has been made of it; the
-// biggest spits a spore after that. One copy for every build: Godot runs this (src/monsters/thornplant.gd), and the native builds its
-// C++ (native/wizardwars/thornplant_gen.h, made by extern/lite-godot/tools/gdsub.py). Metres and seconds.
+// biggest spits a spore after that. Metres and seconds.
 #pragma once
 #include <stdint.h>
 
@@ -11,7 +10,7 @@ namespace thornplant {
 
 constexpr int32_t LEVELS = 3;
 
-template <typename Host> struct ThornplantBrain : Host {
+template <typename Host> struct Thornplant : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -183,8 +182,8 @@ template <typename Host> struct ThornplantBrain : Host {
 	}
 };
 
-// The host, as src/brains/thornplant_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -200,7 +199,7 @@ protected:
 	void mend(real amount) { body->mend(amount); }
 };
 
-// The script on a body: ThornplantBrain<host<Body>>.
-template <typename Body> using brain = ThornplantBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Thornplant<host<Body>>;
 
 } // namespace thornplant

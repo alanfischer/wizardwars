@@ -78,14 +78,14 @@ func test_the_registry_offers_both_halves() -> void:
 func test_it_trades_rate_for_weight() -> void:
 	assert_eq(MindMissileWeapon.MANA_COST, MissileWeapon.MANA_COST * 2.0, "twice the mana")
 	assert_eq(MindMissileWeapon.COOLDOWN, MissileWeapon.COOLDOWN * 2.0, "half the rate")
-	assert_eq(MindMissile.MISSILE_DAMAGE, MagicMissile.MISSILE_DAMAGE * 2.0, "twice the damage")
-	assert_lt(MindMissile.MISSILE_SPEED, MagicMissile.MISSILE_SPEED, "and slower in the air")
+	assert_eq(MindMissile.MIND_DAMAGE, MagicMissile.MAGIC_DAMAGE * 2.0, "twice the damage")
+	assert_lt(MindMissile.MIND_SPEED, MagicMissile.MAGIC_SPEED, "and slower in the air")
 
 
 ## As its flight would have it.
 func _hit(m: MindMissile, what: Object) -> void:
 	m._met = what
-	m._brain.hit()
+	m.hit()
 
 
 func test_it_damages_what_it_hits() -> void:
@@ -95,7 +95,7 @@ func test_it_damages_what_it_hits() -> void:
 
 	_hit(_missile(), target)
 
-	assert_eq(target.damage_taken, MindMissile.MISSILE_DAMAGE, "the hit lands")
+	assert_eq(target.damage_taken, MindMissile.MIND_DAMAGE, "the hit lands")
 
 
 ## The reach the spell is for: a mind wizard works a button from across the room.

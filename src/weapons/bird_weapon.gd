@@ -1,12 +1,10 @@
 class_name BirdWeapon
 extends Weapon
 
-const SeekerBrain = preload("res://src/brains/seeker_brain.gd")
-
 
 func _init() -> void:
-	cooldown = SeekerBrain.BIRD_COOLDOWN
-	mana_cost = SeekerBrain.BIRD_MANA
+	cooldown = Bird.BIRD_COOLDOWN
+	mana_cost = Bird.BIRD_MANA
 
 
 func precache() -> void:

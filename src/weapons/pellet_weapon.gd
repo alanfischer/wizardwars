@@ -1,17 +1,15 @@
 class_name PelletWeapon
-extends Weapon
+extends "res://src/shared/pellets.gd"
 
-## A shotgun spell: a spread of pellets that hit at once, each with a tracer beam. The rules, which the
-## native builds share, are PelletsBrain's; this is its body while it casts.
+## A shotgun spell: a spread of pellets that hit at once, each with a tracer beam. How many, how wide and
+## how hard is src/shared/pellets.gd's.
 
-const PelletsBrain = preload("res://src/brains/pellets_brain.gd")
 const HAND_OFFSET := 0.3  # the tracers leave the hand this far to the left
 
-var _kind := PelletsBrain.Kind.THORNS
+var _kind := Kind.THORNS
 var _beam_color := Color.WHITE
 
-# The cast under way, for the brain's questions.
-var _caster: Node3D
+# The cast under way.
 var _aim := {}
 var _right := Vector3.ZERO
 var _up := Vector3.ZERO
@@ -31,7 +29,6 @@ func play_attack_sound(attacker: Node3D) -> void:
 func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = Vector3.ZERO, _charge_percent: float = 0.0, secondary: bool = false) -> bool:
 	if secondary:
 		return false
-	_caster = attacker
 	_aim = Combat.get_aim(attacker, aim_from, aim_dir)
 	var axes := GeomUtil.perpendicular_axes(_aim.aim_dir)
 	_right = axes[0]
@@ -39,17 +36,12 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 	var hand_right: Vector3 = _aim.aim_dir.cross(Vector3.UP).normalized()
 	_hand = _aim.from + _aim.aim_dir * 1.0 - hand_right * HAND_OFFSET + Vector3(0, -0.3, 0)
 	_excludes = Combat.collect_hitscan_excludes(attacker)
-	var brain := PelletsBrain.new()  # one a cast: kept, it and the weapon would hold each other
-	brain.body = self
-	brain.cast(_kind)
-	_caster = null
+	_ask(cast.bind(_kind), attacker)
 	_aim = {}
 	_ray = {}
 	_fire_tail(attacker)
 	return true
 
-
-# --- The brain's body (pellets_brain_host.gd) ---
 
 func stray(most: float) -> float:
 	return randf_range(-most, most)

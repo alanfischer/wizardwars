@@ -1,10 +1,10 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/duel_bot_brain.gd, whose host is src/brains/duel_bot_brain_host.gd: edit
-// those, not this. gdsub.py --check says whether it is up to date.
+// Made by lite-godot's tools/gdsub.py from src/shared/duel_bot.gd, which is its own host: edit
+// that, not this. gdsub.py --check says whether it is up to date.
 //
-// A simple bot for the native builds: a wizard who duels one foe, a spell from a distance and
-// the staff up close, or the staff alone if its class has no spell. The game's own bots (src/bot/bot_brain.gd) know the maps
-// and every spell; this one only goes at whoever it sees. In GDScript all the same, so that it can be tested against its
-// C++ (native/wizardwars/duel_bot_gen.h, made by extern/lite-godot/tools/gdsub.py). Metres and seconds.
+// A simple bot for the native builds: a wizard who duels one foe, a spell from a distance and the staff up close, or the staff
+// alone if its class has no spell. The game's own bots (src/bot/bot.gd) know the maps and every spell; this one only goes
+// at whoever it sees. In GDScript all the same, so that it can be tested against its C++ (native/wizardwars/duel_bot_gen.h,
+// made by extern/lite-godot/tools/gdsub.py). Metres and seconds.
 #pragma once
 #include <stdint.h>
 
@@ -17,7 +17,7 @@ enum Hold : uint8_t {
 constexpr int Hold_size = 2;
 constexpr const char * Hold_names[] = { "STAFF", "SPELL" };
 
-template <typename Host> struct DuelBotBrain : Host {
+template <typename Host> struct DuelBot : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -67,8 +67,8 @@ template <typename Host> struct DuelBotBrain : Host {
 	}
 };
 
-// The host, as src/brains/duel_bot_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -85,12 +85,12 @@ protected:
 	real spell_range() { return body->spell_range(); }
 	void face(real dt) { body->face(dt); }
 	bool faced() { return body->faced(); }
-	void go(int32_t ahead, int32_t side) { body->go(ahead, side); }
+	void go(int32_t ahead, int32_t across) { body->go(ahead, across); }
 	void hold(int32_t weapon, bool down) { body->hold(weapon, down); }
 	int32_t roll(int32_t n) { return body->roll(n); }
 };
 
-// The script on a body: DuelBotBrain<host<Body>>.
-template <typename Body> using brain = DuelBotBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = DuelBot<host<Body>>;
 
 } // namespace duel_bot

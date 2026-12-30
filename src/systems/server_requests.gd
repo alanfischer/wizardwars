@@ -34,7 +34,7 @@ static func attack(remote: RemotePlayer, aim_from: Vector3, aim_dir: Vector3, ch
 	if remote.is_dead or weapon == null:
 		return FireControl.Shot.REFUSED
 	var fire_aim_dir := aim_dir.normalized() if aim_dir.length_squared() > 0.001 else Vector3.ZERO
-	# A held spell already paid for costs nothing more (HoldBrain): it drains.
+	# A held spell already paid for costs nothing more (HoldBehavior): it drains.
 	if weapon.mana_cost > 0.0 \
 			and remote.mana < remote.hold.price(weapon.min_mana_to_fire(remote, fire_aim_dir), weapon.mana_drain):
 		return FireControl.Shot.DENIED

@@ -1,18 +1,15 @@
 class_name Fissure
-extends Node3D
+extends "res://src/shared/fissure.gd"
 
 ## Fissure entity — plays seq "long" 1s, then "wide" 1s, then detonates for 500 fire
-## damage in a 3m radius, activates nearby GA_DETPACK_EXPLOSION goals, and dies.
-
-## When it does what, and how hard, which the native builds share; this is its body.
-const FissureBrain = preload("res://src/brains/fissure_brain.gd")
+## damage in a 3m radius, activates nearby GA_DETPACK_EXPLOSION goals, and dies. When it does
+## what, and how hard, is src/shared/fissure.gd's.
 
 var owner_node: Node3D
 
 var _entity := EntityBehavior.new()
 var _model: Node3D
 var _anim_player: AnimationPlayer
-var _brain := FissureBrain.new()
 var _team: int = GameConsts.Team.NONE
 var _direction := Vector3.FORWARD
 
@@ -21,7 +18,6 @@ func setup(data: Dictionary, is_host := true) -> void:
 	position = data.get("position", Vector3.ZERO)
 	_team = data.get("team", GameConsts.Team.NONE)
 	_entity.initialize(self, is_host)
-	_brain.body = self
 
 	var dir: Vector3 = data.get("direction", Vector3.FORWARD)
 	if dir.length_squared() > 0.001:
@@ -47,10 +43,8 @@ func _physics_process(delta: float) -> void:
 	# a freed object at a typed `attacker: Node3D` parameter drops the whole damage call.
 	if not is_instance_valid(owner_node):
 		owner_node = null
-	_brain.think(delta)
+	think(delta)
 
-
-# --- The brain's body (fissure_brain_host.gd) ---
 
 func show_widening() -> void:
 	_play_seq(2)  # seq 2 = index 1 = going wide

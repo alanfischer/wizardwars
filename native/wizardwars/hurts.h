@@ -1,5 +1,5 @@
 // The map's trigger_hurts: the bottom of ww_chasm's chasm, the doors of ww_wstland4's bases. Whom each hurts,
-// and when again, is the game's own GDScript, src/brains/hurt_brain.gd, as the C++ lite-godot's gdsub.py makes
+// and when again, is the game's own GDScript, src/shared/hurt.gd, as the C++ lite-godot's gdsub.py makes
 // of it (hurt_gen.h). This is its body, as trigger_hurt.gd is in Godot.
 #pragma once
 #include <stdint.h>
@@ -14,12 +14,12 @@ struct one {
 	const map::entity * is; // null: free
 	int32_t damage; // thousandths; below 0 it heals
 	uint8_t was_in; // the visitors in it, a bit each
-	uint8_t who[max_visitors]; // those the brain is told of, by its numbers
+	uint8_t who[max_visitors]; // those the script asks after, by its numbers
 	int num;
 	visitor * visitors; // this tick's
-	::hurt::brain<one> mind;
+	::hurt::rules<one> mind;
 
-	// The brain's (hurt_brain_host.gd).
+	// What hurt.gd asks for.
 	int32_t inside() { return num; }
 	bool alive(int32_t) { return true; } // the dead aren't there at all
 	int32_t side(int32_t i) { return visitors[who[i]].team; }
@@ -49,13 +49,13 @@ public:
 				left_out_++;
 				continue;
 			}
-			set_on(count_, !(e[i].number("spawnflags") & 1));
+			set_on(count_, !(e[i].number("spawnflags") & ::hurt::SF_START_OFF));
 			all_[count_++] = &e[i];
 		}
 	}
 
 	// ms on, and what that does to the wizards. A map can have a hundred and more of them, a small flame each, so a
-	// brain is only kept for those with someone in: one that nobody is in is as it was at the start.
+	// mind is only kept for those with someone in: one that nobody is in is as it was at the start.
 	template <int N> void tick(int32_t ms, visitor (&visitors)[N]) {
 		static_assert(N <= max_visitors);
 		uint8_t here = 0;
@@ -127,7 +127,7 @@ private:
 	one busy_[max_busy] {};
 	int count_ = 0, left_out_ = 0;
 
-	static int32_t damage_of(const map::entity & e) { return e.thousandths("dmg", 10000); }
+	static int32_t damage_of(const map::entity & e) { return e.thousandths("dmg", ::hurt::rules<one>::DEFAULT_DAMAGE); }
 	bool on(int i) const { return on_[i >> 3] >> (i & 7) & 1; }
 	void set_on(int i, bool now) { on_[i >> 3] = static_cast<uint8_t>((on_[i >> 3] & ~(1 << (i & 7))) | now << (i & 7)); }
 	one * busy(int i) {
@@ -147,8 +147,7 @@ private:
 			h.mind.on = on(i);
 			h.damage = damage_of(e);
 			h.mind.team_no = team_of(i);
-			const int32_t delay = e.thousandths("delay", 500);
-			h.mind.delay = delay > 0 ? delay : 500;
+			h.mind.set_delay(e.thousandths("delay", h.mind.DEFAULT_DELAY));
 			return;
 		}
 		left_out_++;

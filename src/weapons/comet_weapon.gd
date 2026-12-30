@@ -1,20 +1,18 @@
 class_name CometWeapon
-extends Weapon
+extends "res://src/shared/comet_spell.gd"
 
 ## Comet spell — homes a comet onto the nearest visible enemy in front of the caster.
 
-## Its numbers and whom it is for are CometBrain's, which the native builds share; this is its body as it casts.
-const CometBrain = preload("res://src/brains/comet_brain.gd")
+## Its numbers and whom it is for are src/shared/comet_spell.gd's.
 
-var _caster: Node3D
 var _from := Vector3.ZERO
 var _aim_dir := Vector3.FORWARD
 var _foes: Array[Node3D] = []  # those it could be for
 
 
 func _init() -> void:
-	cooldown = CometBrain.COOLDOWN
-	mana_cost = CometBrain.MANA
+	cooldown = COOLDOWN
+	mana_cost = MANA
 
 
 func precache() -> void:
@@ -52,7 +50,6 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 
 
 func _find_target(attacker: Node3D, from: Vector3, aim_dir: Vector3) -> Node3D:
-	_caster = attacker
 	_from = from
 	_aim_dir = aim_dir
 	for node in attacker.get_tree().get_nodes_in_group("damageable"):
@@ -62,16 +59,11 @@ func _find_target(attacker: Node3D, from: Vector3, aim_dir: Vector3) -> Node3D:
 				or Teams.nodes_friendly(attacker, node) or node.get("is_dead"):
 			continue
 		_foes.append(node)
-	var brain := CometBrain.new()  # one a cast: kept, it and the weapon would hold each other
-	brain.body = self
-	var best := brain.pick()
+	var best: int = _ask(pick, attacker)
 	var target: Node3D = _foes[best] if best >= 0 else null
 	_foes.clear()
-	_caster = null
 	return target
 
-
-# --- What CometBrain.pick asks (comet_brain_host.gd) ---
 
 func foes() -> int:
 	return _foes.size()

@@ -552,7 +552,7 @@ func _altar_candidates() -> Array:
 				_any_fixtures.append(g.global_position)
 			continue
 		if GoalSystem.is_carriable_flag(g):
-			# owned_by, NOT req_team. req_team on a grail is who is allowed to CARRY it, which on
+			# owned_by, NOT team_no. team_no on a grail is who is allowed to CARRY it, which on
 			# the enemy's grail is us — matching on it put both teams' grails in the running and
 			# left the right one to be picked by distance, which is luck rather than a rule.
 			if int(g.get("owned_by")) == defender_team:
@@ -566,7 +566,7 @@ func _altar_candidates() -> Array:
 				and defender_team < scores.size() and int(scores[defender_team]) != 0:
 			tiers[Tier.CAP].append(_goal_center(g))
 		elif g is InfoTFGoal and g.is_brush_entity() and int(g.get("goal_no")) != 0 \
-				and int(g.get("req_team")) == defender_team \
+				and int(g.get("team_no")) == defender_team \
 				and int(g.get("item_is_needed")) == 0 and int(g.get("item_to_give")) == 0:
 			tiers[Tier.ZONE].append(_goal_center(g))
 	# A map whose grails declare no owner at all (a single neutral grail) would otherwise have

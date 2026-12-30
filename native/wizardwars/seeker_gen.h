@@ -1,10 +1,9 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/seeker_brain.gd, whose host is src/brains/seeker_brain_host.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/shared/seeker.gd, whose host is src/projectiles/projectile.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
-// The spells that fly after someone: the necromancer's skull, which goes off, and the geomancer's bird, which strikes and leaves.
-// Their numbers, how long they fly and what becomes of them; how they find someone is homing_brain.gd's. One copy for every
-// build: Godot runs this (src/projectiles/skull.gd, bird.gd), and the native builds its C++ (native/wizardwars/seeker_gen.h, made
-// by extern/lite-godot/tools/gdsub.py). Metres, seconds and degrees.
+// The spells that fly after someone: the necromancer's skull, which goes off, and the geomancer's bird, which strikes and
+// leaves. Their numbers, how long they fly and what becomes of them; how they find someone is homing.gd's. Metres,
+// seconds and degrees.
 #pragma once
 #include <stdint.h>
 
@@ -17,15 +16,7 @@ enum Kind : uint8_t {
 constexpr int Kind_size = 2;
 constexpr const char * Kind_names[] = { "SKULL", "BIRD" };
 
-enum Met : uint8_t {
-	NOTHING = 0,
-	MAP = 1,
-	SOMEONE = 2,
-};
-constexpr int Met_size = 3;
-constexpr const char * Met_names[] = { "NOTHING", "MAP", "SOMEONE" };
-
-template <typename Host> struct SeekerBrain : Host {
+template <typename Host> struct Seeker : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -64,14 +55,14 @@ template <typename Host> struct SeekerBrain : Host {
 		life = (kind == Kind::SKULL ? SKULL_LIFE : BIRD_LIFE);
 	}
 
-	real speed() {
+	real pace() {
 		if (kind == Kind::SKULL) {
 			return SKULL_SPEED;
 		}
 		return (leaving ? BIRD_CLIMBS : BIRD_SPEED);
 	}
 
-	// What its homing_brain.gd goes by: how far it finds someone, how fast it turns to them, a second, and how often it looks.
+	// What its homing.gd goes by: how far it finds someone, how fast it turns to them, a second, and how often it looks.
 	real sees() {
 		return (kind == Kind::SKULL ? SKULL_SEES : BIRD_SEES);
 	}
@@ -84,7 +75,7 @@ template <typename Host> struct SeekerBrain : Host {
 		return (kind == Kind::SKULL ? SKULL_LOOKS : BIRD_LOOKS);
 	}
 
-	// It has found someone (homing_brain.gd).
+	// It has found someone (homing.gd).
 	void found() {
 		life = (kind == Kind::SKULL ? age + SKULL_HUNTS : BIRD_HUNTS);
 	}
@@ -112,23 +103,17 @@ template <typename Host> struct SeekerBrain : Host {
 			return;
 		}
 		this->steer(dt);
-		switch (this->fly(dt)) {
-		case Met::MAP: { // a wall is no target: it falls dead
+		if (!this->fly(dt)) {
+			return;
+		}
+		if (!this->met_someone()) { // a wall is no target: it falls dead
 			flying = false;
 			this->drop(true);
-			break;
-		}
-		case Met::SOMEONE: {
-			if (kind == Kind::SKULL) {
-				burst();
-			} else {
-				this->strike(BIRD_DAMAGE);
-				leave();
-			}
-			break;
-		}
-		default:
-			break;
+		} else if (kind == Kind::SKULL) {
+			burst();
+		} else {
+			this->strike(BIRD_DAMAGE);
+			leave();
 		}
 	}
 
@@ -154,8 +139,8 @@ template <typename Host> struct SeekerBrain : Host {
 	}
 };
 
-// The host, as src/brains/seeker_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -164,18 +149,19 @@ template <typename Body> struct host {
 	Body * body = nullptr;
 
 protected:
+	bool fly(real dt) { return body->fly(dt); }
+	void gone() { body->gone(); }
 	void steer(real dt) { body->steer(dt); }
-	int32_t fly(real dt) { return body->fly(dt); }
+	bool met_someone() { return body->met_someone(); }
 	void strike(real damage) { body->strike(damage); }
 	void show_burst() { body->show_burst(); }
 	void hurt_near(real damage, real radius) { body->hurt_near(damage, radius); }
 	void drop(bool struck) { body->drop(struck); }
 	void show_leaving(real seconds) { body->show_leaving(seconds); }
 	void climb(real degrees, real dt) { body->climb(degrees, dt); }
-	void gone() { body->gone(); }
 };
 
-// The script on a body: SeekerBrain<host<Body>>.
-template <typename Body> using brain = SeekerBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Seeker<host<Body>>;
 
 } // namespace seeker

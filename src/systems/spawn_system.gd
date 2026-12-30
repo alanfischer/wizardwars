@@ -1,14 +1,9 @@
-extends Node
+extends "res://src/shared/spawns.gd"
 # Manages player spawn points with team filtering and dynamic activation/deactivation
 # for control point maps: goals can remove/restore individual spawns (by goal_no) or
 # groups (by group_no) to progressively move spawn locations as points are captured.
 # Spawn nodes must have team_no, goal_no, group_no properties and get_spawn_position().
-# Which are in use as a round begins, and which one a wizard gets, is src/brains/spawns_brain.gd's, which the native
-# builds share; this is its body.
-
-const SpawnsBrain = preload("res://src/brains/spawns_brain.gd")
-
-var brain := SpawnsBrain.new()
+# Which are in use as a round begins, and which one a wizard gets, is src/shared/spawns.gd's.
 
 # All registered spawn points
 var _spawns: Array[Node3D] = []
@@ -27,10 +22,6 @@ var _disabled_goals: Dictionary = {}
 
 # Last spawn picked per team (team_no -> Node3D) to avoid back-to-back repeats
 var _last_spawn: Dictionary = {}
-
-
-func _init() -> void:
-	brain.body = self
 
 
 func register(spawn: Node3D, goal_no: int, group_no: int) -> void:
@@ -118,7 +109,7 @@ func is_active(spawn: Node3D) -> bool:
 ## Falls back to team_no=0 (deathmatch/generic) spawns if no team-specific ones exist.
 func get_spawn_for_team(team: int) -> Node3D:
 	var last: int = _spawns.find(_last_spawn[team]) if _last_spawn.has(team) else -1
-	var at := brain.pick(team, last)
+	var at := pick(team, last)
 	if at < 0:
 		Log.info("SpawnSystem: no active spawns for team %d (total %d)" % [team, _spawns.size()])
 		return null
@@ -127,12 +118,7 @@ func get_spawn_for_team(team: int) -> Node3D:
 	return _spawns[at]
 
 
-## The map's spawns are all there: only each team's home ones are in use.
-func begin_round() -> void:
-	brain.begin()
-
-
-# --- The brain's body (spawns_brain_host.gd) ---
+# --- What src/shared/spawns.gd asks for ---
 
 func count() -> int:
 	return _spawns.size()

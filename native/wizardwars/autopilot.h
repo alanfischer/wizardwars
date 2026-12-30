@@ -54,7 +54,7 @@ inline tried after_duel[game::num_maps];
 struct bout {
 	uint8_t casts[5];
 	int32_t harm;
-	uint16_t seen; // what it left the other with, a bit for each status::Status; and what became of itself and its own, some of these
+	uint16_t seen; // what it left the other with, a bit for each ailments::Status; and what became of itself and its own, some of these
 };
 enum marks : uint16_t { a_bear = 1 << 4, bit = 1 << 5, ate = 1 << 6, rose = 1 << 7, cracked = 1 << 8, doubled = 1 << 9, climbed = 1 << 10, stung = 1 << 11 };
 inline bout bouts[wizards::elements];
@@ -69,7 +69,7 @@ inline char * line_of(char * p, const duel::wizard & w) {
 	p = hud::cat(hud::cat(p, " MANA "), hud::utoa(static_cast<uint32_t>(w.mana / 1000), num));
 	p = hud::cat(hud::cat(hud::cat(p, " "), spells::name_of(w.weapon())), " ");
 	static constexpr const char * ailments[] = { "", "POISON ", "FIRE ", "FROST " };
-	for (int s = status::POISON; s <= status::FROSTED; s++)
+	for (int s = ailments::POISON; s <= ailments::FROSTED; s++)
 		p = hud::cat(p, w.ailing(s) ? ailments[s] : "");
 	return hud::cat(hud::cat(p, "KILLS "), hud::itoa(w.kills, num));
 }
@@ -103,7 +103,7 @@ inline void after(const duel::arena & a) {
 	tried & t = after_duel[game::chosen()];
 	const duel::wizard & you = a.who(duel::you);
 	const goals::all & on = a.goals();
-	auto gives = [&](int i) { return on.at(i).mind.by_touch && on.at(i).mind.team_no != duel::red && (goals::deed::health_of(*on.at(i).is) > 0 || goals::deed::mana_of(*on.at(i).is) > 0); };
+	auto gives = [&](int i) { return on.at(i).mind.by_touch && on.at(i).team_no != duel::red && (goals::deed::health_of(*on.at(i).is) > 0 || goals::deed::mana_of(*on.at(i).is) > 0); };
 	if (you.dead) {
 		t.fell |= t.dropped;
 		return;
@@ -144,13 +144,13 @@ inline void after(const duel::arena & a) {
 // The flag you can take, and the goal it is wanted at; null if the map has none.
 inline const goals::item * your_flag(const goals::all & on) {
 	for (int i = 0; i < on.num_items(); i++)
-		if (on.item_at(i).mind.by_touch && on.item_at(i).mind.team_no == duel::blue)
+		if (on.item_at(i).mind.by_touch && on.item_at(i).team_no == duel::blue)
 			return &on.item_at(i);
 	return nullptr;
 }
 inline const goals::goal * wanted_at(const goals::all & on, const goals::item & flag) {
 	for (int i = 0; i < on.count(); i++)
-		if (on.at(i).mind.team_no == duel::blue && on.at(i).is->number("items_allowed") == flag.no)
+		if (on.at(i).team_no == duel::blue && on.at(i).is->number("items_allowed") == flag.no)
 			return &on.at(i);
 	return nullptr;
 }
@@ -384,7 +384,7 @@ inline uint32_t bout_keys(uint32_t ticks_so_far) {
 		}
 		return a.clock() / 50 % 2 ? uint32_t(you.held != slot ? act_item_next : act_attack) : 0u;
 	}
-	for (int s = status::POISON; s <= status::FROSTED; s++)
+	for (int s = ailments::POISON; s <= ailments::FROSTED; s++)
 		b.seen |= bot.ailing(s) << s;
 	// What needs all their mana, or a run, or time: before anything else.
 	const uint32_t since = into - menu_ticks;
@@ -511,7 +511,7 @@ inline uint32_t keys(uint32_t ticks_so_far) {
 	if (!mover::clear_line(*walk::world(), eye, bot.pos)) // it waits for the bot to come
 		return k | want(staff);
 	const int32_t far = space::thousandths(space::length(dx, dz));
-	if (far > 5000 && you.mana >= fireball::brain<duel::ball>::MANA_COST)
+	if (far > 5000 && you.mana >= fireball::rules<duel::ball>::MANA_COST)
 		return k | want(fireball) | when(aimed && you.held, act_attack) | when(far > 9000, act_forward);
 	return k | want(staff) | when(far > 1300, act_forward) | when(aimed && far < 1600 && !you.held, act_attack);
 }

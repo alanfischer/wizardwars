@@ -1,18 +1,13 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/potatoc_brain.gd, whose host is src/brains/potatoc_brain_host.gd: edit
-// those, not this. gdsub.py --check says whether it is up to date.
+// Made by lite-godot's tools/gdsub.py from src/shared/potatoc.gd, which is its own host: edit
+// that, not this. gdsub.py --check says whether it is up to date.
 //
-// PotatoC, the language of the maps' own scripts (potatoc entities). One copy for every build: Godot runs this
-// (src/systems/potatoc.gd), and the native builds its C++ (native/wizardwars/potatoc_gen.h, made by
-// extern/lite-godot/tools/gdsub.py). A port of the original's potatoc.cpp (Alan Fischer, 12/17/00), but it runs
-// the text as it reads it, with no tree kept of it.
-//
-// An expression is split at its loosest operator, the first of those. That is the original's order with one
-// correction: there `<` and `>` were as loose as `&&` and `||`, so `x<-400&&y>-1200` read as
-// `x < ((-400) && (y > -1200))`. ww_golem's spawn-group check is written exactly that way, and silently broke
-// (blue spawned in its forward house from map load).
-//
-// Two divergences from C remain, inherited and unexercised by any shipped map: `||` still ties with `&&`
-// (`a&&b||c` groups as `a&&(b||c)`), and `==`/`!=` still bind tighter than `+`/`-` (`a+b==c` groups as `a+(b==c)`).
+// PotatoC, the language of the maps' own scripts (potatoc entities). A port of the original's potatoc.cpp (Alan Fischer,
+// 12/17/00), but it runs the text as it reads it, with no tree kept of it.  An expression is split at its loosest operator, the
+// first of those. That is the original's order with one correction: there `<` and `>` were as loose as `&&` and `||`, so
+// `x<-400&&y>-1200` read as `x < ((-400) && (y > -1200))`. ww_golem's spawn-group check is written exactly that way, and
+// silently broke (blue spawned in its forward house from map load).  Two divergences from C remain, inherited and unexercised
+// by any shipped map: `||` still ties with `&&` (`a&&b||c` groups as `a&&(b||c)`), and `==`/`!=` still bind tighter than
+// `+`/`-` (`a+b==c` groups as `a+(b==c)`).
 #pragma once
 #include <stdint.h>
 
@@ -64,7 +59,7 @@ constexpr int32_t BEGIN = 91;
 constexpr int32_t END = 93;
 constexpr int32_t BAR = 124;
 
-template <typename Host> struct PotatocBrain : Host {
+template <typename Host> struct Potatoc : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -476,8 +471,8 @@ template <typename Host> struct PotatocBrain : Host {
 	}
 };
 
-// The host, as src/brains/potatoc_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -494,13 +489,13 @@ protected:
 	int32_t own(int32_t at, int32_t end) { return body->own(at, end); }
 	int32_t global(int32_t at, int32_t end) { return body->global(at, end); }
 	int32_t add_own(int32_t at, int32_t end) { return body->add_own(at, end); }
-	int32_t read(int32_t variable) { return body->read(variable); }
-	void write(int32_t variable, int32_t value_) { body->write(variable, value_); }
+	int32_t read(int32_t named) { return body->read(named); }
+	void write(int32_t named, int32_t to) { body->write(named, to); }
 	int32_t quotient(int32_t a, int32_t b) { return body->quotient(a, b); }
 	int32_t run_function(int32_t at, int32_t end, int32_t text_1, int32_t end_1, int32_t number_1, int32_t text_2, int32_t end_2, int32_t number_2) { return body->run_function(at, end, text_1, end_1, number_1, text_2, end_2, number_2); }
 };
 
-// The script on a body: PotatocBrain<host<Body>>.
-template <typename Body> using brain = PotatocBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Potatoc<host<Body>>;
 
 } // namespace potatoc

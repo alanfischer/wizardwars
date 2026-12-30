@@ -4,12 +4,10 @@ extends Weapon
 ## Skull spell — fires a homing skull projectile that seeks enemies.
 ## Costs mana, 1.5s cooldown. Based on ww_skull.cpp.
 
-const SeekerBrain = preload("res://src/brains/seeker_brain.gd")
-
 
 func _init() -> void:
-	cooldown = SeekerBrain.SKULL_COOLDOWN
-	mana_cost = SeekerBrain.SKULL_MANA
+	cooldown = Skull.SKULL_COOLDOWN
+	mana_cost = Skull.SKULL_MANA
 
 
 func precache() -> void:

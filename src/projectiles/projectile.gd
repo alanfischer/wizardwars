@@ -3,6 +3,9 @@ extends Node3D
 
 ## Base class for projectiles (fireball, magic missile, skull, comet, ice shard, bird).
 ## RollingStone extends RigidBody3D directly and does not use this base class.
+##
+## What a spell's projectile does is in src/shared/, for the native builds too: a script there extends this one, and the
+## projectile extends that. It overrides think() and asks this for fly() and gone().
 
 var direction := Vector3.FORWARD
 var speed := 0.0
@@ -47,6 +50,8 @@ var _hazard_volume: Node = null
 ## Segment travelled by the last _trace_step, for _player_contact and the post-move write.
 var _step_from := Vector3.ZERO
 var _step_to := Vector3.ZERO
+## What the last tick's flight ended at: a wall's collider, a live body, or null for nothing.
+var _met: Object
 
 ## Radius around the swept segment that counts as touching an actor — the projectile's own
 ## girth. The bigger spells (a skull, a bird) widen it; the small fast ones narrow it.
@@ -129,7 +134,7 @@ func _player_contact(seg_from: Vector3, seg_to: Vector3, radius := 0.6) -> Node3
 
 ## One host tick of straight-line flight: expire, sweep the path, advance. Every projectile
 ## that flies in a line runs this rather than repeating the sweep, and says what each outcome
-## means by overriding the three hooks below.
+## means by overriding the three hooks below. (One with a script in src/shared/ asks fly() instead.)
 func _fly_step(delta: float, life: float) -> void:
 	_age += delta
 	if _age >= life:
@@ -138,9 +143,20 @@ func _fly_step(delta: float, life: float) -> void:
 	_sweep_and_advance(delta)
 
 
-## The sweep half of _fly_step, without the clock. Split out for the projectiles that age on
-## their own schedule (the bird fades out over its last half-second).
+## On for dt seconds, straight; true if it met something, and it is there now.
+func fly(dt: float) -> bool:
+	_sweep_and_advance(dt)
+	return _met != null
+
+
+## The end of it.
+func gone() -> void:
+	_die()
+
+
+## The sweep half of _fly_step, without the clock. Split out for fly(), whose scripts keep their own.
 func _sweep_and_advance(delta: float) -> void:
+	_met = null
 	_blow(delta)
 	var result := _trace_step(delta)
 	var victim: Node3D = null
@@ -150,10 +166,12 @@ func _sweep_and_advance(delta: float) -> void:
 		victim = result.collider
 	else:
 		global_position = result.position
+		_met = result.collider
 		_on_world_hit(result)
 		return
 	if victim != null:
 		global_position = SpatialQuery.collision_center(victim)
+		_met = victim
 		_on_actor_hit(victim)
 		return
 	global_position = _step_to
@@ -199,12 +217,12 @@ func _on_expired() -> void:
 ## Deliberately NOT chained into _on_actor_hit: what a wall gets is not what a body gets, and
 ## `result.collider` is usually a StaticBody3D with nothing to take.
 func _on_world_hit(_result: Dictionary) -> void:
-	_die()
+	pass
 
 
 ## Reached a live body. Position is already at that body's centre.
 func _on_actor_hit(_victim) -> void:
-	_die()
+	pass
 
 
 func _orient_to_direction() -> void:
@@ -294,14 +312,14 @@ func _stop_trail() -> void:
 
 
 ## The host flies the projectile; every peer feeds the visuals from the position it has.
-## A subclass with a different flight (homing, a locked target) overrides _host_physics; one
+## A subclass with a different flight (homing, a locked target) overrides think(); one
 ## with more to draw than a trail overrides _update_visuals.
 func _physics_process(delta: float) -> void:
 	if _is_host:
 		_forget_freed_owner()
 		if _process_pending_death(delta):
 			return
-		_host_physics(delta)
+		think(delta)
 	_update_visuals(delta)
 
 
@@ -309,15 +327,16 @@ func _physics_process(delta: float) -> void:
 ## must not reach damage credit. GDScript refuses a freed object at a typed `attacker: Node3D`
 ## parameter, and that refusal drops the WHOLE damage call: the hit then deals nothing at all
 ## (seen as damage_chain errors from a bolt). The summons do the same at the
-## top of their own tick; every host tick entry here has to call this, including a subclass that
-## replaces _physics_process rather than _host_physics (see Bird).
+## top of their own tick; every host tick entry here has to call this, including that of a subclass
+## that replaces _physics_process rather than think().
 func _forget_freed_owner() -> void:
 	if not is_instance_valid(owner_node):
 		owner_node = null
 
 
-func _host_physics(delta: float) -> void:
-	_fly_step(delta, lifetime)
+## One host tick.
+func think(dt: float) -> void:
+	_fly_step(dt, lifetime)
 
 
 func _update_visuals(_delta: float) -> void:

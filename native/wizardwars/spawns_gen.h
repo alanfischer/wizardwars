@@ -1,15 +1,13 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/spawns_brain.gd, whose host is src/brains/spawns_brain_host.gd: edit
-// those, not this. gdsub.py --check says whether it is up to date.
+// Made by lite-godot's tools/gdsub.py from src/shared/spawns.gd, which is its own host: edit
+// that, not this. gdsub.py --check says whether it is up to date.
 //
-// The map's spawn points: which are in use as a round begins, and which a wizard starts from. One copy for every
-// build: Godot runs this (src/systems/spawn_system.gd), and the native builds its C++
-// (native/wizardwars/spawns_gen.h, made by extern/lite-godot/tools/gdsub.py).
+// The map's spawn points: which are in use as a round begins, and which a wizard starts from.
 #pragma once
 #include <stdint.h>
 
 namespace spawns {
 
-template <typename Host> struct SpawnsBrain : Host {
+template <typename Host> struct Spawns : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -71,8 +69,8 @@ template <typename Host> struct SpawnsBrain : Host {
 	}
 };
 
-// The host, as src/brains/spawns_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -89,7 +87,7 @@ protected:
 	int32_t roll(int32_t n) { return body->roll(n); }
 };
 
-// The script on a body: SpawnsBrain<host<Body>>.
-template <typename Body> using brain = SpawnsBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Spawns<host<Body>>;
 
 } // namespace spawns

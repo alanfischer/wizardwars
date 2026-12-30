@@ -1,5 +1,5 @@
 class_name BeanstalkWeapon
-extends "res://src/weapons/planting_weapon.gd"
+extends "res://src/shared/beanstalk_spell.gd"
 
 ## A stalk to climb, a segment at a time for as long as the trigger is held.
 
@@ -9,8 +9,8 @@ var _platform: Node3D  # moving brush the stalk rides, if any
 
 
 func _init() -> void:
-	cooldown = PlanterBrain.STALK_COOLDOWN
-	mana_cost = PlanterBrain.STALK_MANA
+	cooldown = COOLDOWN
+	mana_cost = MANA
 
 
 func precache() -> void:
@@ -20,27 +20,27 @@ func precache() -> void:
 
 
 func can_fire(attacker: Node3D, _aim: Vector3 = Vector3.ZERO) -> bool:
-	return _ask(_planter.stalk_ready, attacker)
+	return _ask(ready, attacker)
 
 
 func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = Vector3.ZERO, _charge_percent: float = 0.0, secondary: bool = false) -> bool:
 	if secondary:
 		return false
 	if NetworkManager.is_authoritative_fire(attacker):
-		_ask(_planter.cast_stalk, attacker, aim_from, aim_dir)
-	elif not _planter.building:
+		_ask(cast, attacker, aim_from, aim_dir)
+	elif not building:
 		_freeze_player(attacker)
-		_planter.building = true
+		building = true
 	_fire_tail(attacker)
 	return true
 
 
 func stop_firing(attacker: Node3D, _secondary: bool = false) -> void:
-	_ask(_planter.let_go, attacker)
+	_ask(let_go, attacker)
 
 
 func cleanup(attacker: Node3D) -> void:
-	_ask(_planter.let_go, attacker)
+	_ask(let_go, attacker)
 
 
 func _freeze_player(attacker: Node3D) -> void:
@@ -57,20 +57,18 @@ func _unfreeze_player(attacker: Node3D) -> void:
 			attacker.remove_meta("beanstalk_saved_speed")
 
 
-# --- The planter's body (planter_brain_host.gd) ---
-
 func stands() -> bool:
-	var plants := PlantBehavior.of(_attacker)
+	var plants := PlantBehavior.of(_caster)
 	return plants != null and plants.has_beanstalk
 
 
 func take_down() -> void:
-	if NetworkManager.is_authoritative_fire(_attacker):
-		PlantBehavior.of(_attacker).beanstalk._kill_chain(false)
+	if NetworkManager.is_authoritative_fire(_caster):
+		PlantBehavior.of(_caster).beanstalk._kill_chain(false)
 
 
 func plant() -> bool:
-	var ground := PlantBehavior.ground_before(_attacker, _aim_from, _aim_dir)
+	var ground := PlantBehavior.ground_before(_caster, _aim_from, _aim_dir, BEFORE, GROUND)
 	if ground.is_empty():
 		return false
 	_platform = GoldSrcEntity.get_mover_root(ground.get("collider"))
@@ -78,7 +76,7 @@ func plant() -> bool:
 	if not _last_segment:
 		return false
 	_stalk_root = _last_segment
-	var plants := PlantBehavior.of(_attacker)
+	var plants := PlantBehavior.of(_caster)
 	if plants:
 		plants.set_beanstalk(_stalk_root)
 	return true
@@ -86,9 +84,9 @@ func plant() -> bool:
 
 func stand_still(still: bool) -> void:
 	if still:
-		_freeze_player(_attacker)
+		_freeze_player(_caster)
 	else:
-		_unfreeze_player(_attacker)
+		_unfreeze_player(_caster)
 		_last_segment = null
 		_platform = null
 
@@ -105,7 +103,7 @@ func roof_within(height: float) -> bool:
 		if seg._collision_body:
 			excludes.append(seg._collision_body.get_rid())
 		seg = seg.next_segment
-	return not Combat.raycast_world(_attacker, _next_pos(), Vector3.UP, height, RID(), GameConsts.MASK_WORLD, false, excludes).result.is_empty()
+	return not Combat.raycast_world(_caster, _next_pos(), Vector3.UP, height, RID(), GameConsts.MASK_WORLD, false, excludes).result.is_empty()
 
 
 func grow() -> void:
@@ -118,7 +116,7 @@ func grow() -> void:
 
 
 func _next_pos() -> Vector3:
-	return _last_segment.global_position + Vector3(0, PlanterBrain.SEGMENT, 0)
+	return _last_segment.global_position + Vector3(0, SEGMENT, 0)
 
 
 func _segment_at(pos: Vector3, is_first: bool) -> Beanstalk:

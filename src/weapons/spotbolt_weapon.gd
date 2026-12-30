@@ -5,20 +5,28 @@ extends Weapon
 ## Hold attack to charge, targeting dot appears on ground, release to fire.
 ## Damage scales 10%-100% with charge time. Overcharging past 16s backfires.
 
-## Its rules and numbers, which the native builds share. This one is the caster's own view of the charge; the server's is
-## ChargeBehavior's.
-const ChargeBrain = preload("res://src/brains/charge_brain.gd")
+## Its rules and numbers are src/shared/charge.gd's.
+const Charge := preload("res://src/shared/charge.gd")
 const EFFECT_OFFSET := 0.1
 
 const ZOOM_FOV := 25.0  # degrees — roughly 3x magnification for sniping
 
-var _clock := ChargeBrain.new()
-var _caster: Node3D  # while the clock thinks
+var _clock := Clock.new()
 var _was_full := false
 var _crackle_started := false
 var _zoomed := false
 var _dot: MeshInstance3D
 var _dot_mat: ShaderMaterial
+
+
+
+## The caster's own view of the charge; the server's is ChargeBehavior's.
+class Clock:
+	extends "res://src/shared/charge.gd"
+
+	func backfire() -> void:
+		pass  # update_charge() sees that it is over
+
 
 static var _dot_tex: ImageTexture
 static var _projector_shader: Shader = preload("res://shaders/decal_projector.gdshader")
@@ -50,8 +58,8 @@ func precache() -> void:
 
 func _init() -> void:
 	supports_charging = true
-	cooldown = ChargeBrain.COOLDOWN
-	mana_cost = ChargeBrain.MANA
+	cooldown = Charge.COOLDOWN
+	mana_cost = Charge.MANA
 
 
 func begin_charge(attacker: Node3D) -> void:
@@ -71,17 +79,14 @@ func begin_charge(attacker: Node3D) -> void:
 func update_charge(attacker: Node3D, delta: float) -> void:
 	if not _clock.charging:
 		return
-	_caster = attacker
-	_clock.body = self  # for the call alone, or the two would hold each other
 	_clock.think(delta, overcharge_time())
-	_clock.body = null
-	_caster = null
-	if not _clock.charging:
+	if not _clock.charging:  # held too long
+		_backfire(attacker)
 		return
 	_update_dot_position(attacker)
 
 	# Crackling sound when nearing overcharge (last 4 seconds)
-	if _clock.time >= ChargeBrain.CRACKLES_AT and not _crackle_started:
+	if _clock.time >= Charge.CRACKLES_AT and not _crackle_started:
 		_crackle_started = true
 		SoundSystem.spawn_on(attacker, "spells/lightningzap.wav", true, 15.0, "SpotboltCrackle")
 
@@ -109,16 +114,15 @@ func update_charge(attacker: Node3D, delta: float) -> void:
 		var r := 1.0
 		var g := 0.9 * (1.0 - t)
 		var b := 0.1 * (1.0 - t)
-		if _clock.time >= ChargeBrain.FLASHES_AT:
+		if _clock.time >= Charge.FLASHES_AT:
 			var flash := 0.5 + 0.5 * sin(_clock.time * 12.0)
 			g *= flash
 			b *= flash
 		_dot_mat.set_shader_parameter("modulate", Color(r, g, b, 0.9))
 
 
-## It was held too long (charge_brain_host.gd).
-func backfire() -> void:
-	var attacker := _caster
+## It was held too long.
+func _backfire(attacker: Node3D) -> void:
 	_cleanup_dot()
 	_stop_crackle(attacker)
 	SoundSystem.spawn_on(attacker, "spells/spotbolt.wav")
@@ -173,25 +177,25 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 		return true
 	var aim := Combat.get_aim(attacker, aim_from, aim_dir)
 	var excludes := Combat.collect_hitscan_excludes(attacker)
-	var ray := Combat.hitscan(attacker, aim.from, aim.aim_dir, ChargeBrain.RANGE, RID(),
+	var ray := Combat.hitscan(attacker, aim.from, aim.aim_dir, Charge.RANGE, RID(),
 		GameConsts.MASK_HITSCAN, true, excludes)
 
 	if NetworkManager.is_authoritative_fire(attacker):
 		Combat.apply_hitscan_damage(ray, _clock.harm_of(charge_percent), GameConsts.DamageType.LIGHTNING, attacker)
-		SpotBoltStrike.summon(ray.impact_pos + ray.impact_norm * EFFECT_OFFSET, clampf(charge_percent, ChargeBrain.LEAST, 1.0))
+		SpotBoltStrike.summon(ray.impact_pos + ray.impact_norm * EFFECT_OFFSET, clampf(charge_percent, Charge.LEAST, 1.0))
 
 	_fire_tail(attacker)
 	return true
 
 
-## Calculate charge percentage (0.1 to 1.0, linear over ChargeBrain.WHOLE_AT seconds).
+## Calculate charge percentage (0.1 to 1.0, linear over Charge.WHOLE_AT seconds).
 func _get_charge_percent() -> float:
 	return charge_percent_at(_clock.time)
 
 
 # --- Server-authoritative charge model (see Weapon base) ---
-func overcharge_time() -> float: return ChargeBrain.BACKFIRES_AT
-func backfire_damage() -> float: return ChargeBrain.SELF_DAMAGE
+func overcharge_time() -> float: return Charge.BACKFIRES_AT
+func backfire_damage() -> float: return Charge.SELF_DAMAGE
 func backfire_damage_type() -> int: return GameConsts.DamageType.LIGHTNING
 func charge_percent_at(elapsed: float) -> float:
 	return _clock.share_at(elapsed)
@@ -223,7 +227,7 @@ func _update_dot_position(attacker: Node3D) -> void:
 		return
 	var aim := Combat.get_aim(attacker)
 	var excludes := Combat.collect_hitscan_excludes(attacker)
-	var ray := Combat.raycast_world(attacker, aim.from, aim.aim_dir, ChargeBrain.RANGE, RID(),
+	var ray := Combat.raycast_world(attacker, aim.from, aim.aim_dir, Charge.RANGE, RID(),
 		GameConsts.MASK_HITSCAN, true, excludes)
 
 	if not ray.result.is_empty():

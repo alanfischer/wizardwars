@@ -160,7 +160,7 @@ func _add_map(map_root: Node3D) -> void:
 	_parent.add_child(map_root)  # entity _ready runs here, info_wwdetect included
 	if GoalSystem.is_combo_chaos():
 		Log.info("Combo chaos ON: this map's weapon/ammo pickups are combo spellbooks")
-	SpawnSystem.begin_round()
+	SpawnSystem.begin()  # the map's spawns are all there
 
 
 func _register_worldspawn_pvs_groups(map_root: Node3D) -> void:

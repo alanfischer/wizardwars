@@ -2,16 +2,17 @@ class_name FuncPlat
 extends FuncDoorBase
 # func_plat — elevator platform brush entity.
 # No targetname: starts at bottom, rises when player enters the travel zone.
-#   Auto-returns to bottom after wait_time seconds at top.
+#   Auto-returns to bottom after wait seconds at top.
 # Has targetname: starts at top, descends when triggered.
 
+# When it moves is a door's (src/shared/door.gd), one that is open at the top.
 # position1 = top, position2 = bottom
 
 
 func _ready() -> void:
 	super()
 	_parse_common_properties(get_meta("entity", {}))
-	wait_time = parse_float(ent, "wait", 3.0)
+	no_auto_return = named  # what set it off sends it down too: it goes by itself only if nothing does
 	move_speed = parse_float(ent, "speed", 150.0) * GameConsts.SCALE_FACTOR
 
 	var aabb := _compute_brush_aabb()
@@ -27,7 +28,7 @@ func _ready() -> void:
 
 	_build_body(aabb)
 
-	if _has_targetname:
+	if named:
 		# Triggered: start at top, player cannot call it — only external triggers move it
 		position = _base_position + position1
 		state = State.AT_TOP
@@ -46,20 +47,12 @@ func _ready() -> void:
 	EntityRender.apply_render_properties(self, ent)
 
 
-func _door_hit_top() -> void:
-	state = State.AT_TOP
+func at_top() -> void:
 	_play_door_sound(_stop_sound, false)
 	_fire_target()
-	if not _has_targetname and wait_time >= 0.0:
-		get_tree().create_timer(wait_time).timeout.connect(
-			func():
-				if is_instance_valid(self) and state == State.AT_TOP:
-					_door_go_down(),
-			CONNECT_ONE_SHOT)
 
 
-func _door_hit_bottom() -> void:
-	state = State.AT_BOTTOM
+func at_bottom() -> void:
 	_play_door_sound(_stop_sound, false)
 	_fire_target()
 	_retouch()   # whoever it just landed under is still asking for it
@@ -75,36 +68,19 @@ func trigger(_activator: Node, _type: TriggerSystem.Type) -> void:
 	if _is_network_client():
 		return
 	if state == State.AT_TOP:
-		_door_go_down()
-
-
-func _door_activate(_activator: Node3D = null) -> void:
-	if _is_network_client():
-		return
-	if state == State.AT_BOTTOM:
-		_door_go_up()
-	elif state == State.AT_TOP and _has_targetname:
-		_door_go_down()
-
-
-func _door_go_up(_activator: Node3D = null) -> void:
-	state = State.GOING_UP
-	_play_door_sound(_move_sound)
-	_move_closed(_door_hit_top)
-
-
-func _door_go_down() -> void:
-	state = State.GOING_DOWN
-	_play_door_sound(_move_sound)
-	_move_open(_door_hit_bottom)
+		close()
 
 
 func _move_open(callback: Callable) -> void:
-	_linear_move(position2, callback)
+	_travel(position1, callback)
 
 
 func _move_closed(callback: Callable) -> void:
-	_linear_move(position1, callback)
+	_travel(position2, callback)
+
+
+func _travel(dest: Vector3, callback: Callable) -> void:
+	_linear_move(dest, callback)
 
 
 ## CFuncPlat::Blocked — a plat is not a door: it always crushes for 1 and always
@@ -116,7 +92,4 @@ func _handle_blocked(blocker: CharacterBody3D) -> void:
 	_push_frames = 0
 	if blocker and blocker.has_method("take_damage"):
 		blocker.take_damage(1.0)
-	if state == State.GOING_UP:
-		_door_go_down()
-	elif state == State.GOING_DOWN:
-		_door_go_up()
+	reverse()

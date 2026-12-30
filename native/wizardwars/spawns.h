@@ -1,5 +1,5 @@
 // The map's spawn points. Which are in use as a round begins, and which one a wizard gets, is the game's own
-// GDScript, src/brains/spawns_brain.gd, as the C++ lite-godot's gdsub.py makes of it (spawns_gen.h). This is its
+// GDScript, src/shared/spawns.gd, as the C++ lite-godot's gdsub.py makes of it (spawns_gen.h). This is its
 // body, as spawn_system.gd is in Godot.
 #pragma once
 #include <stdint.h>
@@ -71,7 +71,7 @@ public:
 	void turn(int i, bool on) { point_[i].on = on; }
 	bool active(int32_t i) const { return point_[i].on; }
 
-	// The brain's (spawns_brain_host.gd), with active().
+	// What spawns.gd asks for, with active().
 	int32_t count() const { return count_; }
 	int32_t side(int32_t i) const { return point_[i].team; }
 	int32_t group(int32_t i) const { return point_[i].group; }
@@ -91,7 +91,7 @@ private:
 	int count_ = 0, left_out_ = 0;
 	int8_t last_[teams] {}; // the one each team got last
 	space::dice dice_;
-	::spawns::brain<all> mind_;
+	::spawns::rules<all> mind_;
 };
 
 } // namespace spawns

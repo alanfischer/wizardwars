@@ -1,6 +1,6 @@
 extends "res://src/tests/test_base.gd"
 ## A capture-the-flag map's flag and capture zone, with ww_wstland4's keys, from the taking to the scoring:
-## src/brains/item_brain.gd and goal_rules_brain.gd through their Godot bodies.
+## src/shared/item.gd and goal_rules.gd, as Godot has them.
 
 const BLUE := 1
 const RED := 2
@@ -92,7 +92,7 @@ func test_a_dropped_flag_lies_there_then_goes_home() -> void:
 	assert_eq(flag.get_carrier(), null, "it is let go of")
 	assert_true(flag.is_moved(), "where they were")
 	assert_almost_eq(flag.global_position.x, home.x + 5.0, 0.01, "not at home")
-	assert_false(flag.brain.touchable(), "and can't be taken at once")
+	assert_false(flag.touchable(), "and can't be taken at once")
 	await _tick(30)
 	assert_eq(flag.goal_state, TFGoalBase.GoalState.INACTIVE, "after its pause")
 	assert_false(flag.is_moved(), "it is home")
@@ -103,7 +103,7 @@ func test_a_flag_with_nobody_left_to_take_it_isnt_stuck() -> void:
 	var flag := _flag({"delay_time": "0.1"})
 	var blue := _taker(BLUE)
 	flag.goal_activate(blue)
-	assert_true(flag.brain.pending, "it waits its delay")
+	assert_true(flag.pending, "it waits its delay")
 	blue.free()
 	await _tick(15)
 	assert_eq(flag.goal_state, TFGoalBase.GoalState.INACTIVE, "and is there for someone else")

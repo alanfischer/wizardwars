@@ -1,5 +1,5 @@
 class_name FuncDoorBase
-extends EntityBase
+extends "res://src/shared/door.gd"
 # Base door logic shared by the sliding movers (func_door, func_button, func_plat)
 # and the rotating ones (func_door_rotating, func_rot_button).
 #
@@ -10,16 +10,9 @@ extends EntityBase
 #   +-- BlockedDetector (Area3D)
 #   +-- TouchArea (Area3D) <- legacy activation helper; should become separate entity
 #
-# When a door opens, waits, shuts and turns back is src/brains/door_brain.gd's, which the native builds share. This
-# is its body: it finds who is at the door and moves the brush. Plats, buttons and trains have rules of
-# their own, and use the brain for their state alone or for part of it.
+# When a door opens, waits, shuts and turns back is src/shared/door.gd's. This finds who is at the door and moves the
+# brush. Plats, buttons and trains have rules of their own, and use a door's for their state alone or for part of it.
 
-const DoorBrain = preload("res://src/brains/door_brain.gd")
-const State = DoorBrain.State
-
-const SF_START_OPEN := 1
-const SF_NO_AUTO_RETURN := 32
-const SF_USE_ONLY := 256
 const SF_SILENT := 0x80000000
 const TOUCH_MARGIN := 0.5
 const DOOR_CLASSNAMES := ["func_door", "func_door_rotating"]  # the gang CBaseDoor::Blocked reverses
@@ -27,26 +20,12 @@ const PUSH_GRACE_FRAMES := 3
 const BLOCK_SLOP_MARGINS := 2.0  # resting depth allowed, in the blocker's own safe_margins
 const BLOCK_DEPTH_GROWTH := 0.002  # per-frame deepening that reads as the mover gaining
 
-var brain := DoorBrain.new()
-var state: State:
-	get: return brain.state
-	set(value): brain.state = value
-var wait_time: float:
-	get: return brain.wait
-	set(value): brain.wait = value
-var damage: float:
-	get: return brain.damage
-	set(value): brain.damage = value
 var spawn_flags: int:
 	set(value):
 		spawn_flags = value
-		brain.use_only = (value & SF_USE_ONLY) != 0
-		brain.no_auto_return = (value & SF_NO_AUTO_RETURN) != 0
+		use_only = (value & SF_USE_ONLY) != 0
+		no_auto_return = (value & SF_NO_AUTO_RETURN) != 0
 var target_key: String
-var req_team: int:
-	get: return brain.team_no
-	set(value): brain.team_no = value
-var _has_targetname: bool
 
 var move_speed: float
 var rot_speed: float  # degrees/second (rotating movers)
@@ -68,28 +47,22 @@ var _block_id := 0
 var _blocked_hold := false  # stopped on a blocker, still owes the move it was told to make
 var _move_sound: AudioStream
 var _stop_sound: AudioStream
-var _opener: Node3D  # who the brain is being told of
-var _in_the_way: Node3D  # who is in the way, while it is told
-
-
-func _init() -> void:
-	brain.body = self
-
+var _opener: Node3D  # who is working it
+var _in_the_way: Node3D  # who is in the way, while blocked() asks
 
 
 # --- Common setup helpers (called from subclass _ready) ---
 
 func _parse_common_properties(p_ent: Dictionary) -> void:
 	ent = p_ent
-	wait_time = parse_float(ent, "wait", 3.0)
+	wait = parse_float(ent, "wait", 3.0)
 	damage = parse_float(ent, "dmg", 0.0)
 	spawn_flags = parse_spawnflags(ent)
 	target_key = ent.get("target", "")
-	req_team = parse_int(ent, "team_no", 0)
+	team_no = parse_int(ent, "team_no", 0)
 	# EntityBase._ready already registers the targetname; re-registering would give
 	# TriggerSystem.fire() two entries and call trigger() twice.
-	_has_targetname = not (ent.get("targetname", "") as String).is_empty()
-	brain.named = _has_targetname
+	named = not (ent.get("targetname", "") as String).is_empty()
 
 	var movesnd := parse_int(ent, "movesnd", 0)
 	var stopsnd := parse_int(ent, "stopsnd", 0)
@@ -217,13 +190,13 @@ func _on_touch_body_entered(body: Node3D) -> void:
 ## `team_no` on a door says whose base it guards. Whose side a body counts as at a gate is Teams', because the
 ## trigger that fires a door asks the same question of the same body.
 func _check_team(activator: Node) -> bool:
-	return brain.lets_in(Teams.side_at_gate(activator))
+	return lets_in(Teams.side_at_gate(activator))
 
 
 ## CBaseDoor::ObjectCaps — only a "use only" door answers +use; the rest open
 ## on touch or on being triggered.
 func is_player_usable() -> bool:
-	return brain.use_only
+	return use_only
 
 
 func trigger(_activator: Node, _type: TriggerSystem.Type) -> void:
@@ -232,7 +205,7 @@ func trigger(_activator: Node, _type: TriggerSystem.Type) -> void:
 	if not _check_team(_activator):
 		return
 	_opener = _activator as Node3D if is_instance_valid(_activator) else null
-	brain.toggle(_is_scripted_mover())
+	toggle(_is_scripted_mover())
 	_opener = null
 
 
@@ -246,22 +219,22 @@ func _door_activate(activator: Node3D = null) -> void:
 	if _is_network_client():
 		return
 	_opener = activator if is_instance_valid(activator) else null
-	brain.work()
+	work()
 	_opener = null
 
 
-# --- The brain's body (door_brain_host.gd) ---
+# --- What src/shared/door.gd asks for ---
 
 func rise() -> void:
 	_blocked_hold = false
 	_play_door_sound(_move_sound)
-	_move_open(_door_hit_top)
+	_move_open(hit_top)
 
 
 func fall() -> void:
 	_blocked_hold = false
 	_play_door_sound(_move_sound)
-	_move_closed(_door_hit_bottom)
+	_move_closed(hit_bottom)
 
 
 func at_top() -> void:
@@ -291,28 +264,10 @@ func reverse_gang() -> void:
 		var sibling: FuncDoorBase = node
 		if not (sibling.ent.get("classname", "") in DOOR_CLASSNAMES):
 			continue
-		if sibling.wait_time < 0:
+		if sibling.wait < 0:
 			continue
 		_blocked_realign(sibling)
-		sibling.brain.reverse()
-
-
-# --- What moves it, for the movers with rules of their own ---
-
-func _door_go_up(_activator: Node3D = null) -> void:
-	brain.open()
-
-
-func _door_hit_top() -> void:
-	brain.hit_top()
-
-
-func _door_go_down() -> void:
-	brain.close()
-
-
-func _door_hit_bottom() -> void:
-	brain.hit_bottom()
+		sibling.reverse()
 
 
 # --- Virtual methods (override in subclass) ---
@@ -343,14 +298,14 @@ func _get_active_blocker() -> CharacterBody3D:
 	return null
 
 
-## Being blocked for a few frames running is what the brain calls blocked.
+## Being blocked for a few frames running is what blocked() takes for blocked.
 func _handle_blocked(blocker: CharacterBody3D) -> void:
 	_push_frames += 1
 	if _push_frames < PUSH_GRACE_FRAMES:
 		return
 	_push_frames = 0
 	_in_the_way = blocker
-	brain.blocked()
+	blocked()
 	_in_the_way = null
 
 
@@ -378,9 +333,9 @@ func _resume_after_block() -> void:
 		return
 	_blocked_hold = false
 	if state == State.GOING_DOWN:
-		_door_go_down()
+		close()
 	elif state == State.GOING_UP:
-		_door_go_up()
+		open()
 
 
 # --- Late-join state sync ---
@@ -451,14 +406,6 @@ func _retouch() -> void:
 		_on_touch_body_entered(body)   # same admission rules as the crossing itself
 
 
-func _disable_touch() -> void:
-	pass  # monitoring stays on; state machine guards prevent spurious re-triggers
-
-
-func _enable_touch() -> void:
-	pass  # monitoring stays on; state machine guards prevent spurious re-triggers
-
-
 func _fire_target() -> void:
 	if not target_key.is_empty():
 		TriggerSystem.fire(target_key, self, TriggerSystem.Type.TOGGLE)
@@ -476,7 +423,7 @@ func _play_door_sound(stream: AudioStream, static_channel := true) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	brain.think(delta)
+	think(delta)
 	_look_for_blocker()
 
 

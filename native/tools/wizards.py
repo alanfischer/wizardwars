@@ -38,8 +38,8 @@ def own_reach(spell):
     script = read(f"src/weapons/{spell.lower()}_weapon.gd") if os.path.exists(os.path.join(ROOT, f"src/weapons/{spell.lower()}_weapon.gd")) else ""
     if "extends RayWeapon" not in script:
         return 0
-    one(r"^\t(bot_range = RANGE)", read("src/weapons/ray_weapon.gd"), "RayWeapon")
-    return float(one(r"^const REACH := ([\d.]+)", read("src/brains/ray_brain.gd"), "RayBrain"))
+    one(r"^\t(bot_range = REACH)", read("src/weapons/ray_weapon.gd"), "RayWeapon")
+    return float(one(r"^const REACH := ([\d.]+)", read("src/shared/ray.gd"), "ray.gd"))
 
 
 def carried(script, item, what):
@@ -72,12 +72,12 @@ for element, number in elements:
     speed, health = (float(one(rf"^\t{k} = ([\d.]+)", script, f"{path}: {k}")) for k in ("speed_multiplier", "max_health"))
     rows.append(f'\t{{ "{labels[element].upper()}", "{names[element].capitalize()}", {round(speed * 1000)}, {round(health * 1000)}, {len(weapons)},\n'
                 f'\t  {{ {", ".join(weapons)} }} }},')
-# The bear a geomancer can be (EarthWizard.make_bear_loadout), its numbers BearBrain's: a bite in the staff's slot, and the way back.
-earth, bear = read("src/wizards/earth_wizard.gd"), read("src/brains/bear_brain.gd")
+# The bear a geomancer can be (EarthWizard.make_bear_loadout), its numbers src/shared/bear.gd's: a bite in the staff's slot, and the way back.
+earth, bear = read("src/wizards/earth_wizard.gd"), read("src/shared/bear.gd")
 made = dict(re.findall(r"var (\w+) := (\w+)Weapon\.new\(\)", one(r"^func make_bear_loadout\(.*?\n(.*)", earth, "make_bear_loadout")))
 carries = [re.sub(r"(?<!^)(?=[A-Z])", "_", made[k]).upper() for k in one(r"^\treturn \[(bite, spell)\]$", earth, "make_bear_loadout").split(", ")]
 spells += [s for s in carries if s not in spells]
-speed, health = (float(one(rf"^const {k} := ([\d.]+)", bear, f"BearBrain.{k}")) for k in ("SPEED", "HEALTH"))
+speed, health = (float(one(rf"^const {k} := ([\d.]+)", bear, f"bear.gd's {k}")) for k in ("SPEED", "HEALTH"))
 bear_row = (f'inline constexpr wizard bear = {{ "BEAR", "Bear", {round(speed * 1000)}, {round(health * 1000)}, {len(carries)},\n'
             f'\t{{ {", ".join(f"{{ {s}, harm::PHYSICAL, 0 }}" for s in carries)} }} }};')
 most = max(row.count("{") - 2 for row in rows)

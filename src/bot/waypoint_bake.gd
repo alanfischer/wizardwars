@@ -343,7 +343,7 @@ func _lift_entities() -> Array:
 	var out: Array = []
 	for m in _main.find_children("*", "FuncDoorBase", true, false):
 		var d := m as FuncDoorBase
-		var is_plat: bool = d is FuncPlat or d is FuncPlatRot
+		var is_plat: bool = d is FuncPlat
 		if not is_plat:
 			if not (d is FuncDoor) or d._touch_area == null:
 				continue

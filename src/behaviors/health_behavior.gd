@@ -1,8 +1,8 @@
 class_name HealthBehavior
-extends "res://src/brains/vitals_brain.gd"
+extends "res://src/shared/vitals.gd"
 
-## Manages health, death, and optional regen. Call initialize() then tick(delta) per physics frame. The rules are VitalsBrain's,
-## which the native builds share; what is here is whose health it is, and who is told.
+## Manages health, death, and optional regen. Call initialize() then tick(delta) per physics frame. The rules are
+## src/shared/vitals.gd's; what is here is whose health it is, and who is told.
 
 var _host: Node
 var _is_host: bool = false
@@ -39,7 +39,6 @@ func kill() -> void:
 		fell()
 
 
-## The brain's (vitals_brain_host.gd).
 func felled() -> void:
 	_host.remove_from_group("damageable")
 	if _on_death.is_valid():

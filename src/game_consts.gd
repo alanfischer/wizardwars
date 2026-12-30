@@ -29,14 +29,11 @@ const MOVER_TELEPORT_DIST := 12.0
 enum DamageType { PHYSICAL = 0, FIRE = 1, ICE = 2, LIGHTNING = 3, DEATH = 4, RAISING = 5 }
 enum StatusType { NONE = 0, POISON = 1, BURNING = 2, FROSTED = 3 }
 
-const OVERHEAL_FACTOR := 1.5     # life ray can overheal to 150% max
-const OVERHEAL_DRAIN := 1.0      # HP per second drain back to max_health
-
 ## A killing blow bigger than this tears the body apart instead of leaving it lying there —
 ## a wizard, a dragon, anything that would otherwise leave a corpse. It is the size of the
 ## LAST blow, not the overkill: a fireball bursts a wizard at full health as surely as a dying
 ## one, where a staff never does however little was left.
-const GIB_DAMAGE := preload("res://src/brains/rite_brain.gd").BURSTS_OVER
+const GIB_DAMAGE := preload("res://src/shared/vitals.gd").BURSTS_OVER
 
 
 ## Did this blow tear the body apart? Lives here rather than on any one of the things it can

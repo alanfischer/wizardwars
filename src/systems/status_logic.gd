@@ -1,24 +1,16 @@
 class_name StatusLogic
 
 const Movement = preload("res://addons/pmove/movement.gd")
-const StatusBrain = preload("res://src/brains/status_brain.gd")
+const Ailments := preload("res://src/shared/ailments.gd")
 
 ## Pure status-effect logic. No static state, no autoload dependencies.
 ## StatusSystem owns one instance; tests create their own per test.
-## What an ailment does and when it is over is StatusBrain's, one for each target: the native builds run the same.
-
-const POISON_DPS := StatusBrain.DOT_DAMAGE / StatusBrain.DOT_INTERVAL
-const BURN_DPS := StatusBrain.DOT_DAMAGE / StatusBrain.DOT_INTERVAL
-const BURN_DURATION := StatusBrain.BURN_TIME
-const DOT_INTERVAL := StatusBrain.DOT_INTERVAL
-const FROST_FRICTION_MULT := StatusBrain.FROST_GRIP
-const FROST_DURATION := StatusBrain.FROST_TIME
-const MAX_FROST_DURATION := StatusBrain.FROST_MOST
+## What an ailment does and when it is over is src/shared/ailments.gd's, one for each target.
 
 
-## A target as its brain knows it (status_brain_host.gd).
+## What ails one target.
 class Patient:
-	extends RefCounted
+	extends "res://src/shared/ailments.gd"
 	var target: Node
 	var events: Array  # the logic's
 
@@ -41,28 +33,29 @@ class Patient:
 			events.append({ "target": target, "status": status, "active": false })
 
 
-# Per-target brains keyed by instance ID.
-var _states: Dictionary[int, StatusBrain] = {}
+# Per target, keyed by instance ID.
+var _states: Dictionary[int, Patient] = {}
 var _events: Array = []  # this tick's
+var _nobody := Patient.new()  # to ask what is the same for all
+
+
+## What a blow of that DamageType leaves behind: a StatusType.
+func left_by(damage_type: int) -> int:
+	return _nobody.left_by(damage_type)
 
 
 ## Returns true if this is a new application (caller should propagate it to the network layer).
 func apply_status(target: Node, status_type: int) -> bool:
-	var fresh := false
-	match status_type:
-		GameConsts.StatusType.POISON:
-			fresh = _brain_for(target).poison()
-		GameConsts.StatusType.BURNING:
-			fresh = _brain_for(target).burn()
+	var fresh := _patient(target).fall_ill(status_type)
 	if fresh and target.has_method("show_status"):
 		target.show_status(status_type)
 	return fresh
 
 
-## Duration stacks additively, capped at MAX_FROST_DURATION. Returns true if this is the
+## Duration stacks additively, capped at Ailments.FROST_MOST. Returns true if this is the
 ## first frost application.
 func apply_frost(target: Node, duration: float) -> bool:
-	var fresh := _brain_for(target).frost(duration)
+	var fresh := _patient(target).frost(duration)
 	if fresh and target.has_method("show_status"):
 		target.show_status(GameConsts.StatusType.FROSTED)
 	return fresh
@@ -74,16 +67,16 @@ func contribute_movement_modifiers(target: Node, mods: Movement.MovementModifier
 	mods.accel_scale *= mult
 
 
-## Returns FROST_FRICTION_MULT if frosted, 1.0 otherwise.
+## Returns Ailments.FROST_GRIP if frosted, 1.0 otherwise.
 func get_friction_multiplier(target: Node) -> float:
-	var brain: StatusBrain = _states.get(target.get_instance_id())
-	return brain.grip() if brain else 1.0
+	var patient: Patient = _states.get(target.get_instance_id())
+	return patient.grip() if patient else 1.0
 
 
 ## Returns true if it was active (caller should sync).
 func clear_status(target: Node, status_type: int) -> bool:
-	var brain: StatusBrain = _states.get(target.get_instance_id())
-	if not brain or not brain.clear(status_type):
+	var patient: Patient = _states.get(target.get_instance_id())
+	if not patient or not patient.clear(status_type):
 		return false
 	if target.has_method("hide_status"):
 		target.hide_status(status_type)
@@ -102,8 +95,8 @@ func clear_all(target: Node) -> Dictionary:
 
 
 func has_status(target: Node, status_type: int) -> bool:
-	var brain: StatusBrain = _states.get(target.get_instance_id())
-	return brain != null and brain.has(status_type)
+	var patient: Patient = _states.get(target.get_instance_id())
+	return patient != null and patient.has(status_type)
 
 
 ## Tick all status effects. is_authority should be true on the host/offline client.
@@ -113,27 +106,25 @@ func has_status(target: Node, status_type: int) -> bool:
 func tick(delta: float, is_authority: bool) -> Array:
 	_events.clear()
 	for id: int in _states.keys():  # a copy: a death by burning clears its own
-		var brain: StatusBrain = _states.get(id)
-		if not brain:
+		var patient: Patient = _states.get(id)
+		if not patient:
 			continue
 		var target := instance_from_id(id)
 		if not is_instance_valid(target) or target.get("is_dead"):
 			_states.erase(id)
 			continue
-		brain.think(delta, is_authority)
+		patient.think(delta, is_authority)
 		# A client keeps one only for its frost: the host tells it of the rest.
-		if brain.well() or (not is_authority and brain.frost_left <= 0.0):
+		if patient.well() or (not is_authority and patient.frost_left <= 0.0):
 			_states.erase(id)
 	return _events.duplicate()
 
 
-func _brain_for(target: Node) -> StatusBrain:
+func _patient(target: Node) -> Patient:
 	var id := target.get_instance_id()
 	if not _states.has(id):
 		var patient := Patient.new()
 		patient.target = target
 		patient.events = _events
-		var brain := StatusBrain.new()
-		brain.body = patient
-		_states[id] = brain
+		_states[id] = patient
 	return _states[id]

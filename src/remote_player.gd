@@ -238,7 +238,7 @@ func shoot(cmd, secondary: bool, charge_percent: float) -> int:
 
 
 func begin_charge() -> bool:
-	return charge.begin(current_weapon_idx)
+	return charge.start(current_weapon_idx)
 
 
 ## Held duration on the server's charge clock sets the strength, not the client's own charge.
@@ -535,8 +535,8 @@ func toggle_bear_form() -> void:
 		bear.turn()
 
 
-## BearBrain's: the server's.
-func change(to_bear: bool) -> void:
+## The server's.
+func _change_shape(to_bear: bool) -> void:
 	if to_bear:
 		_rescale_health(EarthWizard.BEAR_MAX_HEALTH)
 		speed_multiplier = EarthWizard.BEAR_SPEED
@@ -554,7 +554,7 @@ func change(to_bear: bool) -> void:
 		[peer_id, to_bear, health, max_health])
 
 
-func drink_at_once(amount: float) -> void:
+func _spend_mana(amount: float) -> void:
 	super(amount)
 	NetworkManager.sync_mana_to_owner(self)
 
@@ -1082,7 +1082,7 @@ func _physics_process(delta: float) -> void:
 
 	# Overheal drain (server only — client drains via its own _physics_process)
 	if NetworkManager.is_authority() and health > max_health:
-		health = maxf(health - GameConsts.OVERHEAL_DRAIN * delta, max_health)
+		health = living.drained(health, max_health, delta)
 
 	_tick_bear(delta)
 

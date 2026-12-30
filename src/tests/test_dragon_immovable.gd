@@ -42,7 +42,7 @@ func test_a_blast_does_not_shove_a_parked_dragon() -> void:
 	var parked := d.global_position
 
 	Combat.apply_aoe_knockback(_space(), ARENA + Vector3(2.0, 0.0, 0.0),
-		Fireball.FIREBALL_KNOCKBACK, Fireball.FIREBALL_RADIUS)
+		Fireball.KNOCKBACK, Fireball.RADIUS)
 	await _tick(10)
 
 	assert_vec3_almost_eq(d.global_position, parked, 0.01, "the blast leaves the dragon parked")

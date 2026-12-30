@@ -26,7 +26,7 @@ func _space() -> PhysicsDirectSpaceState3D:
 
 
 func _blast(at: Vector3, attacker: Node3D = null) -> void:
-	Combat.apply_aoe_knockback(_space(), at, Fireball.FIREBALL_KNOCKBACK, Fireball.FIREBALL_RADIUS, attacker)
+	Combat.apply_aoe_knockback(_space(), at, Fireball.KNOCKBACK, Fireball.RADIUS, attacker)
 
 
 func test_the_blast_throws_people_away_from_it() -> void:
@@ -38,7 +38,7 @@ func test_the_blast_throws_people_away_from_it() -> void:
 	assert_almost_eq(victim.velocity.y, 0.0, 0.001, "and only along it — no upward bias")
 	assert_almost_eq(victim.velocity.z, 0.0, 0.001, "nor sideways")
 	# 2 m out of a 4 m radius is half strength.
-	assert_almost_eq(victim.velocity.x, Fireball.FIREBALL_KNOCKBACK * 0.5, 0.01, "half strength at half the radius")
+	assert_almost_eq(victim.velocity.x, Fireball.KNOCKBACK * 0.5, 0.01, "half strength at half the radius")
 
 
 func test_the_shove_fades_with_distance() -> void:
@@ -112,7 +112,7 @@ func test_it_reports_the_falloff_it_used() -> void:
 	var near := _target_at(ARENA + Vector3(1.0, 0.0, 0.0))
 	var outside := _target_at(ARENA + Vector3(4.5, 0.0, 0.0))
 	await _tick(2)
-	var pushed := Combat.apply_aoe_knockback(_space(), ARENA, Fireball.FIREBALL_KNOCKBACK, Fireball.FIREBALL_RADIUS)
+	var pushed := Combat.apply_aoe_knockback(_space(), ARENA, Fireball.KNOCKBACK, Fireball.RADIUS)
 
 	assert_almost_eq(pushed.get(near, 0.0), 0.75, 0.001, "1 m into a 4 m radius is three quarters")
 	assert_false(pushed.has(outside), "and nobody out of range is reported")

@@ -1,31 +1,18 @@
 class_name HomingBehavior
-extends RefCounted
+extends "res://src/shared/homing.gd"
 
-## Search-and-chase targeting for homing projectiles. Set the config fields after
-## initialize(), then call steer() once per host physics frame before moving.
+## Search-and-chase targeting for homing projectiles, whose rules are src/shared/homing.gd's. Set sees, turns and looks_every
+## after initialize(), then call steered() once per host physics frame before moving.
 ##
 ## Only re-acquires while unlocked — a live target is chased until it dies or leaves
-## the tree, so nothing switches targets mid-flight. The rules are HomingBrain's, which the native
-## builds share; this is its body while it steers.
-
-const HomingBrain = preload("res://src/brains/homing_brain.gd")
+## the tree, so nothing switches targets mid-flight.
 
 ## Current lock, null while hunting.
 var target: Node3D = null
 var team := 0
-var search_radius: float:
-	get: return _brain.sees
-	set(v): _brain.sees = v
-var turn_speed: float:    # degrees per second
-	get: return _brain.turns
-	set(v): _brain.turns = v
-var think_interval: float:  # seconds between searches while unlocked
-	get: return _brain.looks_every
-	set(v): _brain.looks_every = v
 
 var _host: Projectile
 var _on_acquire: Callable
-var _brain := HomingBrain.new()
 var _dir := Vector3.FORWARD  # the flight being steered
 
 
@@ -37,29 +24,25 @@ func initialize(host: Projectile, p_team: int, on_acquire: Callable = Callable()
 	_on_acquire = on_acquire
 
 
-## Turns `dir` toward the locked target by at most turn_speed * delta, searching for a
+## Turns `dir` toward the locked target by at most turns * delta, searching for a
 ## new one first if unlocked. Returns the steered direction, unchanged when there is
 ## nothing to chase. Host-only; call before applying this tick's movement.
-func steer(dir: Vector3, delta: float) -> Vector3:
+func steered(dir: Vector3, delta: float) -> Vector3:
 	_dir = dir
-	_brain.body = self  # for the while: kept, it and this would hold each other
-	_brain.steer(delta)
-	_brain.body = null
-	if not _brain.hunting:
+	steer(delta)
+	if not hunting:
 		target = null
 	return _dir
 
-
-# --- The brain's body (homing_brain_host.gd) ---
 
 func prey_lives() -> bool:
 	return is_instance_valid(target) and target.is_inside_tree() and not target.get("is_dead")
 
 
-func find(sees: float) -> bool:
+func find(within: float) -> bool:
 	# owner_node/exclude_rid are assigned by spawn_projectile AFTER setup(), so read them
 	# live rather than snapshotting them at initialize() time.
-	target = Combat.find_homing_target(_host, _host.owner_node, team, sees, _host.exclude_rid)
+	target = Combat.find_homing_target(_host, _host.owner_node, team, within, _host.exclude_rid)
 	return target != null
 
 

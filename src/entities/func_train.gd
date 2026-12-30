@@ -1,40 +1,23 @@
 class_name FuncTrain
-extends FuncDoorBase
+extends "res://src/shared/train.gd"
 # func_train — brush that rides a chain of path_corner entities (GoldSrc CFuncTrain).
 # Each corner names the next one and supplies the wait on arrival, the speed of the
 # leg leaving it, and an optional "message" target fired when the train gets there.
 # Untargeted trains run from map load; named ones start on their first trigger and
 # toggle stop/go after that.
 
-## What it does along them is train_brain.gd's, shared with the native builds; this is its body.
-
-const TrainBrain := preload("res://src/brains/train_brain.gd")
-
-const SF_TRAIN_WAIT_RETRIGGER := 1
-const SF_TRAIN_START_ON := 4
-const SF_TRAIN_PASSABLE := 8
-
-const SF_CORNER_WAIT_RETRIGGER := 1
-const SF_CORNER_TELEPORT := 2
-const SF_CORNER_FIRE_ONCE := 4
-
-var train := TrainBrain.new()
+## What it does along them is src/shared/train.gd's.
 
 var _pivot: Vector3          # brush centre in local space — a corner positions THIS point
-var _corners: Array[EntityBase] = []  # those it has been told of, by the brain's numbers
+var _corners: Array[EntityBase] = []  # those it has been told of, by number
 var _spent_messages := {}    # corners whose SF_CORNER_FIRE_ONCE message is used up
-
-
-func _init() -> void:
-	super()
-	train.body = self
 
 
 func _ready() -> void:
 	super()
 	_parse_common_properties(get_meta("entity", {}))
-	train.speed = parse_float(ent, "speed", 100.0) * GameConsts.SCALE_FACTOR
-	train.damage = parse_float(ent, "dmg", 2.0)
+	speed = parse_float(ent, "speed", 100.0) * GameConsts.SCALE_FACTOR
+	crush = parse_float(ent, "dmg", 2.0)
 
 	var aabb := _compute_brush_aabb()
 	_pivot = aabb.get_center()
@@ -46,8 +29,8 @@ func _ready() -> void:
 
 	# GoldSrc leaves the retrigger bit clear here, so a named train would need firing
 	# twice before it moves; every WW map that names one expects a single fire.
-	train.holding = (spawn_flags & SF_TRAIN_WAIT_RETRIGGER) != 0 \
-			or (_has_targetname and not (spawn_flags & SF_TRAIN_START_ON))
+	holding = (spawn_flags & SF_TRAIN_WAIT_RETRIGGER) != 0 \
+			or (named and not (spawn_flags & SF_TRAIN_START_ON))
 
 	state = State.AT_BOTTOM
 	EntityRender.apply_render_properties(self, ent)
@@ -59,55 +42,50 @@ func _ready() -> void:
 ## start rolling if nothing has to trigger us first.
 func _activate() -> void:
 	var first := _corner_named(target_key)
-	if first == TrainBrain.NOWHERE:
+	if first == NOWHERE:
 		Log.debug("func_train '%s': first corner '%s' not found" % [name, target_key])
 		return
-	train.begin(first)
+	begin(first)
 	if not _is_network_client():
-		train.start()
+		start()
 
 
 func trigger(_activator: Node, type: TriggerSystem.Type) -> void:
 	if not _is_network_client():
-		train.set_off(type)
+		set_off(type)
 
 
-func _physics_process(delta: float) -> void:
-	super(delta)
-	train.think(delta)
+# --- What src/shared/train.gd asks for ---
+
+func after(at: int) -> int:
+	return _corner_named(_corners[at].ent.get("target", "")) if at >= 0 else NOWHERE
 
 
-# --- The brain's body (train_brain_host.gd) ---
-
-func after(corner: int) -> int:
-	return _corner_named(_corners[corner].ent.get("target", "")) if corner >= 0 else TrainBrain.NOWHERE
+func speed_from(at: int) -> float:
+	return parse_float(_corners[at].ent, "speed", 0.0) * GameConsts.SCALE_FACTOR
 
 
-func speed_from(corner: int) -> float:
-	return parse_float(_corners[corner].ent, "speed", 0.0) * GameConsts.SCALE_FACTOR
+func wait_at(at: int) -> float:
+	return parse_float(_corners[at].ent, "wait", 0.0)
 
 
-func wait_at(corner: int) -> float:
-	return parse_float(_corners[corner].ent, "wait", 0.0)
+func holds_at(at: int) -> bool:
+	return (parse_spawnflags(_corners[at].ent) & SF_CORNER_WAIT_RETRIGGER) != 0
 
 
-func holds_at(corner: int) -> bool:
-	return (parse_spawnflags(_corners[corner].ent) & SF_CORNER_WAIT_RETRIGGER) != 0
+func teleports_to(at: int) -> bool:
+	return (parse_spawnflags(_corners[at].ent) & SF_CORNER_TELEPORT) != 0
 
 
-func teleports_to(corner: int) -> bool:
-	return (parse_spawnflags(_corners[corner].ent) & SF_CORNER_TELEPORT) != 0
+func put(at: int) -> void:
+	position = _base_position + _dest_offset(_corners[at])
 
 
-func put(corner: int) -> void:
-	position = _base_position + _dest_offset(_corners[corner])
-
-
-func slide_to(corner: int, speed: float) -> void:
+func slide_to(at: int, pace: float) -> void:
 	state = State.GOING_UP  # "moving" — drives the base class's blocked/push pass
-	move_speed = speed
+	move_speed = pace
 	_play_door_sound(_move_sound)
-	_linear_move(_dest_offset(_corners[corner]), _arrived)
+	_linear_move(_dest_offset(_corners[at]), _arrived)
 
 
 func halt() -> void:
@@ -121,8 +99,8 @@ func settle() -> void:
 
 
 ## Fires the corner's message.
-func reached(corner: int) -> void:
-	var at := _corners[corner]
+func reached(corner_: int) -> void:
+	var at := _corners[corner_]
 	var msg: String = at.ent.get("message", "")
 	if msg.is_empty() or _spent_messages.has(at):
 		return
@@ -133,27 +111,27 @@ func reached(corner: int) -> void:
 
 func _arrived() -> void:
 	state = State.AT_BOTTOM
-	train.arrive(true)
+	arrive(true)
 
 
-## The brain's number for the corner of that name.
+## The number for the corner of that name.
 func _corner_named(corner_name: String) -> int:
 	if corner_name.is_empty():
-		return TrainBrain.NOWHERE
+		return NOWHERE
 	for node in TriggerSystem.get_nodes(corner_name):
 		if node is EntityBase and node is Node3D:
 			if not _corners.has(node):
 				_corners.append(node)
 			return _corners.find(node)
-	return TrainBrain.NOWHERE
+	return NOWHERE
 
 
 ## Destination as an offset from _base_position (what _linear_move takes). GoldSrc puts
 ## the brush's bbox centre on the corner (origin - (mins+maxs)*0.5); for an ORIGIN-brush
 ## train the importer already placed the node at its pivot, so _pivot comes out ~zero.
-func _dest_offset(corner: Node3D) -> Vector3:
+func _dest_offset(stop: Node3D) -> Vector3:
 	var parent := get_parent_node_3d()
-	var local := parent.to_local(corner.global_position) if parent else corner.global_position
+	var local := parent.to_local(stop.global_position) if parent else stop.global_position
 	return local - _pivot - _base_position
 
 
@@ -163,7 +141,7 @@ func _dest_offset(corner: Node3D) -> Vector3:
 func _handle_blocked(blocker: CharacterBody3D) -> void:
 	_push_frames = 0
 	_in_the_way = blocker
-	train.blocked()
+	blocked()
 	_in_the_way = null
 
 

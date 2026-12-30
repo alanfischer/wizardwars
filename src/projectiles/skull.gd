@@ -8,9 +8,8 @@ extends "res://src/projectiles/seeker.gd"
 ##
 ## A skull leaves the hand as plain bone, carrying no element: it hits for PHYSICAL and leaves
 ## nothing behind. An ally's spell is what gives it one — see take_damage.
-## Its numbers and what becomes of it are SeekerBrain's, which the native builds share; this is its body.
+## Its numbers and what becomes of it are src/shared/seeker.gd's.
 
-const SPEED := SeekerBrain.SKULL_SPEED
 const PROJECTILE_HP := 25.0
 # Same file ww_feudal's breakable names as its gibmodel. The map hardcodes that path, so it is
 # the one copy of the asset that has to exist; pointing here rather than at a duplicate under
@@ -37,7 +36,7 @@ var damage_type := GameConsts.DamageType.PHYSICAL:
 
 
 func setup(data: Dictionary, is_host := true) -> void:
-	_setup_seeker(SeekerBrain.Kind.SKULL, PROJECTILE_HP, _brain.burst, data, is_host)
+	_setup_seeker(Kind.SKULL, PROJECTILE_HP, burst, data, is_host)
 
 
 func _ready() -> void:
@@ -70,10 +69,6 @@ func _update_visuals(_delta: float) -> void:
 	_feed_trail()
 
 
-func _host_physics(delta: float) -> void:
-	_brain.think(delta)
-
-
 ## A skull carries whatever damage it last survived, and who dealt it decides only whether it is
 ## hurt by it. So a flamelick makes a fire skull, a freeze ray an ice one, a necromancer's satchel
 ## a poisoned one — and so does flying through a trigger_hurt that burns, which nobody casts at
@@ -82,7 +77,7 @@ func _host_physics(delta: float) -> void:
 ## Its own side is the exception to the hurting: a teammate can re-dress your skull but never
 ## shoot it down. Everything else — an enemy, the map — takes its 25 HP off as before.
 func take_damage(amount: float, type: int = 0, attacker: Node3D = null) -> void:
-	if not _brain.flying:
+	if not flying:
 		return
 	if GameConsts.DAMAGE_TYPE_COLORS.has(type):
 		damage_type = type as GameConsts.DamageType
@@ -124,8 +119,6 @@ func net_sync_properties() -> PackedStringArray:
 	return PackedStringArray([":damage_type"])
 
 
-# --- The brain's body (seeker_brain_host.gd) ---
-
 func show_burst() -> void:
 	# Registered online (like the satchel's): this runs on the host alone, so every other
 	# peer needs the replicated effect — and a skull that drops instead has nothing to replicate.
@@ -135,8 +128,8 @@ func show_burst() -> void:
 			ExplosionEffect.DEFAULT_SPR, flash)
 
 
-func hurt_near(damage: float, radius: float) -> void:
-	Combat.apply_aoe_damage(get_world_3d().direct_space_state, global_position, damage, radius, {},
+func hurt_near(harm: float, radius: float) -> void:
+	Combat.apply_aoe_damage(get_world_3d().direct_space_state, global_position, harm, radius, {},
 		damage_type, owner_node)
 
 
@@ -144,14 +137,10 @@ func hurt_near(damage: float, radius: float) -> void:
 ## when it simply ran out of life mid-air, drifting on forward.
 func drop(struck: bool) -> void:
 	if struck:
-		TumblingCorpse.spawn_deflected(MODEL, global_position, direction, SPEED, _struck, MODEL_YAW)
+		TumblingCorpse.spawn_deflected(MODEL, global_position, direction, SKULL_SPEED, _struck, MODEL_YAW)
 	else:
-		TumblingCorpse.spawn(MODEL, global_position, direction * SPEED * DROP_SPEED, MODEL_YAW)
+		TumblingCorpse.spawn(MODEL, global_position, direction * SKULL_SPEED * DROP_SPEED, MODEL_YAW)
 	_perform_die()
-
-
-func gone() -> void:
-	_die()
 
 
 func _exit_tree() -> void:

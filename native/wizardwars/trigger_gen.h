@@ -1,9 +1,7 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/trigger_brain.gd, whose host is src/brains/trigger_brain_host.gd: edit
-// those, not this. gdsub.py --check says whether it is up to date.
+// Made by lite-godot's tools/gdsub.py from src/shared/trigger.gd, which is its own host: edit
+// that, not this. gdsub.py --check says whether it is up to date.
 //
-// The trigger: when a weapon fires, from the buttons held and the time that passed. One copy for
-// every build: Godot runs this (FireControl extends it), and the native builds its C++
-// (native/wizardwars/trigger_gen.h, made by extern/lite-godot/tools/gdsub.py).
+// The trigger: when a weapon fires, from the buttons held and the time that passed.
 #pragma once
 #include <stdint.h>
 
@@ -18,7 +16,7 @@ enum Shot : uint8_t {
 constexpr int Shot_size = 4;
 constexpr const char * Shot_names[] = { "FIRED", "REFUSED", "DENIED", "WARNED" };
 
-template <typename Host> struct TriggerBrain : Host {
+template <typename Host> struct Trigger : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -116,8 +114,8 @@ template <typename Host> struct TriggerBrain : Host {
 	}
 };
 
-// The host, as src/brains/trigger_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -136,7 +134,7 @@ protected:
 	void hold_over() { body->hold_over(); }
 };
 
-// The script on a body: TriggerBrain<host<Body>>.
-template <typename Body> using brain = TriggerBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Trigger<host<Body>>;
 
 } // namespace trigger

@@ -100,7 +100,7 @@ int main(int argc, char ** argv) {
 			const char * said;
 			wizards::element whose; // it is to do so
 		} marks[] = {
-			{ 1 << status::POISON, ", poisoned", wizards::DEATH }, { 1 << status::BURNING, ", burnt", wizards::FIRE }, { 1 << status::FROSTED, ", froze", wizards::ICE },
+			{ 1 << ailments::POISON, ", poisoned", wizards::DEATH }, { 1 << ailments::BURNING, ", burnt", wizards::FIRE }, { 1 << ailments::FROSTED, ", froze", wizards::ICE },
 			{ autopilot::a_bear, ", was a bear", wizards::EARTH }, { autopilot::bit, ", bit", wizards::EARTH }, { autopilot::ate, ", ate", wizards::DEATH },
 			{ autopilot::rose, ", rose", wizards::WIND }, { autopilot::cracked, ", cracked the air", wizards::FIRE }, { autopilot::doubled, ", was two", wizards::WIND },
 			{ autopilot::climbed, ", climbed", wizards::NATURE }, { autopilot::stung, ", stung", wizards::NATURE },

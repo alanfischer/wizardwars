@@ -41,7 +41,7 @@ func test_a_toggle_mid_move_still_lands() -> void:
 	assert_eq(d.state, FuncDoorBase.State.GOING_UP, "moving")
 
 	d.trigger(null, TriggerSystem.Type.TOGGLE)
-	assert_true(d.brain.pending_flip, "a toggle arriving mid-move is remembered, not dropped")
+	assert_true(d.pending_flip, "a toggle arriving mid-move is remembered, not dropped")
 	await _tick(60)
 	assert_eq(d.state, FuncDoorBase.State.AT_BOTTOM, "and applied on settle")
 
@@ -65,6 +65,6 @@ func test_a_player_door_still_ignores_a_mid_move_toggle() -> void:
 	assert_eq(d.state, FuncDoorBase.State.GOING_UP, "moving")
 
 	d.trigger(null, TriggerSystem.Type.TOGGLE)
-	assert_false(d.brain.pending_flip, "a touch-activated door has no parity to keep")
+	assert_false(d.pending_flip, "a touch-activated door has no parity to keep")
 	await _tick(60)
 	assert_eq(d.state, FuncDoorBase.State.AT_TOP, "so the extra toggle is dropped, as in GoldSrc")

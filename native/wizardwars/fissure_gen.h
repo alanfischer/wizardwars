@@ -1,9 +1,8 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/fissure_brain.gd, whose host is src/brains/fissure_brain_host.gd: edit
-// those, not this. gdsub.py --check says whether it is up to date.
+// Made by lite-godot's tools/gdsub.py from src/shared/fissure.gd, which is its own host: edit
+// that, not this. gdsub.py --check says whether it is up to date.
 //
-// The pyromancer's fissure: it opens before the caster, who can't move for a while, first long, then wide, and then goes off. One
-// copy for every build: Godot runs this (src/weapons/fissure_weapon.gd, src/monsters/fissure.gd), and the native builds its C++
-// (native/wizardwars/fissure_gen.h, made by extern/lite-godot/tools/gdsub.py). Metres and seconds.
+// The pyromancer's fissure: it opens before the caster, who can't move for a while, first long, then wide, and then goes off.
+// Metres and seconds.
 #pragma once
 #include <stdint.h>
 
@@ -17,7 +16,7 @@ enum Phase : uint8_t {
 constexpr int Phase_size = 3;
 constexpr const char * Phase_names[] = { "LENGTHENS", "WIDENS", "OVER" };
 
-template <typename Host> struct FissureBrain : Host {
+template <typename Host> struct Fissure : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -57,8 +56,8 @@ template <typename Host> struct FissureBrain : Host {
 	}
 };
 
-// The host, as src/brains/fissure_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -71,7 +70,7 @@ protected:
 	void go_off(real damage, real radius) { body->go_off(damage, radius); }
 };
 
-// The script on a body: FissureBrain<host<Body>>.
-template <typename Body> using brain = FissureBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Fissure<host<Body>>;
 
 } // namespace fissure

@@ -20,7 +20,7 @@ var _targets: Array[Dictionary] = []  # [{name: String, time: float, type: Trigg
 
 func _ready() -> void:
 	super()
-	brain.threaded = (parse_spawnflags(ent) & SF_THREAD) != 0
+	threaded = (parse_spawnflags(ent) & SF_THREAD) != 0
 
 	# Parse target+time pairs from unrecognized keys
 	for key in ent.keys():
@@ -46,8 +46,6 @@ func _ready() -> void:
 		return a["time"] < b["time"]
 	)
 
-
-# --- The brain's body (relay_brain_host.gd) ---
 
 func outputs() -> int:
 	return _targets.size()

@@ -6,9 +6,9 @@ extends RayWeapon
 
 func _init() -> void:
 	super()
-	_kind = RayBrain.Kind.LIFE
+	_kind = Kind.LIFE
 	_damage_type = GameConsts.DamageType.PHYSICAL
-	mana_cost = RayBrain.LIFE_MANA
+	mana_cost = LIFE_MANA
 
 
 func _get_outer_beam_color() -> Color:

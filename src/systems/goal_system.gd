@@ -128,7 +128,7 @@ func is_base_fixture(g) -> bool:
 ## of the test the two above share. Its origin is where it stands, so a caller may use the node's
 ## own position instead of measuring its mesh.
 static func _is_goal_prop(g) -> bool:
-	return g is ItemTFGoal and not g._is_brush and g._has_model
+	return g is ItemTFGoal and not g.fixed and g._has_model
 
 
 ## Every carriable flag currently in the world. Static for the map's lifetime, so callers that

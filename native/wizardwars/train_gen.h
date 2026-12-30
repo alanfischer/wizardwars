@@ -1,9 +1,8 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/train_brain.gd, whose host is src/brains/train_brain_host.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/shared/train.gd, whose host is src/entities/func_door_base.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
-// A func_train: where it goes next along its corners, how fast, when it waits, and what setting it off does
-// (GoldSrc's CFuncTrain). One copy for every build: Godot runs this (src/entities/func_train.gd), and the native
-// builds its C++ (native/wizardwars/train_gen.h, made by extern/lite-godot/tools/gdsub.py). Metres and seconds.
+// A func_train: where it goes next along its corners, how fast, when it waits, and what setting it off does (GoldSrc's
+// CFuncTrain). Metres and seconds.
 #pragma once
 #include <stdint.h>
 
@@ -17,9 +16,15 @@ enum Order : uint8_t {
 constexpr int Order_size = 3;
 constexpr const char * Order_names[] = { "OFF", "ON", "TOGGLE" };
 
+constexpr int32_t SF_TRAIN_WAIT_RETRIGGER = 1;
+constexpr int32_t SF_TRAIN_START_ON = 4;
+constexpr int32_t SF_TRAIN_PASSABLE = 8;
+constexpr int32_t SF_CORNER_WAIT_RETRIGGER = 1;
+constexpr int32_t SF_CORNER_TELEPORT = 2;
+constexpr int32_t SF_CORNER_FIRE_ONCE = 4;
 constexpr int32_t NOWHERE = -1; // of a corner: there is none
 
-template <typename Host> struct TrainBrain : Host {
+template <typename Host> struct Train : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -27,12 +32,12 @@ template <typename Host> struct TrainBrain : Host {
 
 	bool holding = false; // it waits to be set off
 	real speed = Host::lit(0.0);
-	real damage = Host::lit(0.0);
+	real crush = Host::lit(0.0); // what it does to who is in its way
 	int32_t corner = NOWHERE; // the one it is at, or is heading for
 	bool rolling = false;
 	bool cut_short = false; // stopped on its way to corner, so that is where it goes next
-	bool waiting = false;
-	real wait_left = Host::lit(0.0);
+	bool resting = false;
+	real rest_left = Host::lit(0.0);
 	real hurt_left = Host::lit(0.0); // till it hurts who is in its way again
 
 	// Onto its first corner, as the map begins.
@@ -55,18 +60,18 @@ template <typename Host> struct TrainBrain : Host {
 		if (hurt_left > Host::lit(0.0)) {
 			hurt_left -= dt;
 		}
-		if (!waiting) {
+		if (!resting) {
 			return;
 		}
-		wait_left -= dt;
-		if (wait_left <= Host::lit(0.0)) {
+		rest_left -= dt;
+		if (rest_left <= Host::lit(0.0)) {
 			advance();
 		}
 	}
 
 	// CFuncTrain::Next: heads for the next corner. How fast is up to the one it leaves.
 	void advance() {
-		waiting = false;
+		resting = false;
 		if (holding) {
 			return;
 		}
@@ -108,8 +113,8 @@ template <typename Host> struct TrainBrain : Host {
 		if (slid) {
 			this->settle();
 		}
-		waiting = true;
-		wait_left = left;
+		resting = true;
+		rest_left = left;
 	}
 
 	// CFuncTrain::Use.
@@ -122,7 +127,7 @@ template <typename Host> struct TrainBrain : Host {
 		}
 		if (!go) {
 			holding = true;
-			waiting = false;
+			resting = false;
 			if (rolling) {
 				rolling = false;
 				cut_short = true;
@@ -137,16 +142,16 @@ template <typename Host> struct TrainBrain : Host {
 
 	// Someone is in its way. It isn't a door: it never turns back.
 	void blocked() {
-		if (damage <= Host::lit(0.0) || hurt_left > Host::lit(0.0)) {
+		if (crush <= Host::lit(0.0) || hurt_left > Host::lit(0.0)) {
 			return;
 		}
 		hurt_left = HURT_EVERY;
-		this->hurt_blocker(damage);
+		this->hurt_blocker(crush);
 	}
 };
 
-// The host, as src/brains/train_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -155,20 +160,20 @@ template <typename Body> struct host {
 	Body * body = nullptr;
 
 protected:
-	int32_t after(int32_t corner) { return body->after(corner); }
-	real speed_from(int32_t corner) { return body->speed_from(corner); }
-	real wait_at(int32_t corner) { return body->wait_at(corner); }
-	bool holds_at(int32_t corner) { return body->holds_at(corner); }
-	bool teleports_to(int32_t corner) { return body->teleports_to(corner); }
-	void put(int32_t corner) { body->put(corner); }
-	void slide_to(int32_t corner, real speed) { body->slide_to(corner, speed); }
+	void hurt_blocker(real amount) { body->hurt_blocker(amount); }
+	int32_t after(int32_t at) { return body->after(at); }
+	real speed_from(int32_t at) { return body->speed_from(at); }
+	real wait_at(int32_t at) { return body->wait_at(at); }
+	bool holds_at(int32_t at) { return body->holds_at(at); }
+	bool teleports_to(int32_t at) { return body->teleports_to(at); }
+	void put(int32_t at) { body->put(at); }
+	void slide_to(int32_t at, real pace) { body->slide_to(at, pace); }
 	void halt() { body->halt(); }
 	void settle() { body->settle(); }
-	void reached(int32_t corner) { body->reached(corner); }
-	void hurt_blocker(real damage) { body->hurt_blocker(damage); }
+	void reached(int32_t at) { body->reached(at); }
 };
 
-// The script on a body: TrainBrain<host<Body>>.
-template <typename Body> using brain = TrainBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Train<host<Body>>;
 
 } // namespace train

@@ -2,7 +2,7 @@
 // Volumes that fire when walked into (trigger_multiple, trigger_once), what passes a trigger on or fires several in
 // turn (trigger_relay, trigger_auto, multi_manager), and the map's scripts (potatoc) are here; doors, buttons,
 // goals, trigger_hurts and spawn points are their own headers'. When each fires is the game's own GDScript,
-// touch_brain.gd and relay_brain.gd, as the C++ lite-godot's gdsub.py makes of them (touch_gen.h, relay_gen.h).
+// touch.gd and relay.gd, as the C++ lite-godot's gdsub.py makes of them (touch_gen.h, relay_gen.h).
 //
 // Left out: what only turns lights, glows, beams and sprites on and off, or fades the screen; what turns;
 // func_wall's other pictures; and of a script's functions, those of the weather, the light and where things are.
@@ -109,7 +109,7 @@ public:
 		deep_--;
 	}
 
-	// The brains' and the scripts' way in.
+	// The minds' and the maps' scripts' way in.
 	static all *& now() {
 		static constinit all * it = nullptr;
 		return it;
@@ -196,13 +196,13 @@ private:
 		all * world;
 		const map::entity * is;
 		int8_t by;
-		::touch::brain<volume> mind;
+		::touch::rules<volume> mind;
 
 		void work(int who, int side) {
 			by = static_cast<int8_t>(who);
 			mind.work(side);
 		}
-		// The brain's (touch_brain_host.gd).
+		// What touch.gd asks for.
 		void fire() {
 			world->fire(is->get("target"), by);
 			// What the map tells the team whose ground this is.
@@ -217,7 +217,7 @@ private:
 		const map::entity * is;
 		int8_t by;
 		bool several; // a multi_manager, not a relay
-		::relay::brain<relay> mind;
+		::relay::rules<relay> mind;
 
 		template <class Tell> void by_whom(int who, Tell tell) {
 			const int8_t before = by;
@@ -225,7 +225,7 @@ private:
 			tell(*this);
 			by = before;
 		}
-		// The brain's (relay_brain_host.gd).
+		// What relay.gd asks for.
 		int32_t outputs() {
 			if (!several)
 				return 1;

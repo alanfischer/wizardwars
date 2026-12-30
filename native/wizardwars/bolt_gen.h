@@ -1,10 +1,8 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/bolt_brain.gd, whose host is src/brains/bolt_brain_host.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/shared/bolt.gd, whose host is src/projectiles/projectile.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
-// What the spells that fly straight and hurt what they hit are: the magic missile (the plain one, the pair Life
-// throws and Death's poisoned one), the mind missile, the ice poke's shards and the thornplant's spores. One copy for every build: Godot runs this
-// (src/projectiles/bolt.gd), and the native builds its C++ (native/wizardwars/bolt_gen.h, made by
-// extern/lite-godot/tools/gdsub.py). Metres and seconds.
+// What the spells that fly straight and hurt what they hit are: the magic missile (the plain one, the pair Life throws and
+// Death's poisoned one), the mind missile, the ice poke's shards and the thornplant's spores. Metres and seconds.
 #pragma once
 #include <stdint.h>
 
@@ -21,7 +19,7 @@ constexpr const char * Kind_names[] = { "MAGIC", "MIND", "SHARD", "SPORE" };
 
 constexpr int32_t SHARDS = 6; // a cast's, in a ring
 
-template <typename Host> struct BoltBrain : Host {
+template <typename Host> struct Bolt : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -49,7 +47,7 @@ template <typename Host> struct BoltBrain : Host {
 	bool flying = true;
 	real age = Host::lit(0.0);
 
-	real speed() {
+	real pace() {
 		switch (kind) {
 		case Kind::MIND: {
 			return MIND_SPEED;
@@ -121,8 +119,8 @@ template <typename Host> struct BoltBrain : Host {
 	}
 };
 
-// The host, as src/brains/bolt_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -132,14 +130,14 @@ template <typename Body> struct host {
 
 protected:
 	bool fly(real dt) { return body->fly(dt); }
-	void strike(real damage) { body->strike(damage); }
+	void gone() { body->gone(); }
+	void strike(real harm) { body->strike(harm); }
 	void rock() { body->rock(); }
 	void press() { body->press(); }
 	void show_hit() { body->show_hit(); }
-	void gone() { body->gone(); }
 };
 
-// The script on a body: BoltBrain<host<Body>>.
-template <typename Body> using brain = BoltBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Bolt<host<Body>>;
 
 } // namespace bolt

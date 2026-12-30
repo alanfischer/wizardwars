@@ -1,16 +1,10 @@
-extends EntityBase
+@abstract
+extends "res://src/shared/relay.gd"
 # What passes triggers on to others: multi_manager, trigger_relay, trigger_auto. When it passes one on, and when it
-# takes another, is src/brains/relay_brain.gd's, which the native builds share; this is its body. What it passes
+# takes another, is src/shared/relay.gd's. What it passes
 # them on to, outputs(), delay_of() and fire(), is each one's own.
 
-const RelayBrain = preload("res://src/brains/relay_brain.gd")
-
-var brain := RelayBrain.new()
-var _activator: Node  # who set off what the brain is told of
-
-
-func _init() -> void:
-	brain.body = self
+var _activator: Node  # who set off what it is passing on
 
 
 func trigger(activator: Node, _type: TriggerSystem.Type) -> void:
@@ -18,7 +12,7 @@ func trigger(activator: Node, _type: TriggerSystem.Type) -> void:
 	# via TriggerSystem, so clients don't need to create local timers.
 	if _is_network_client():
 		return
-	_for(activator, brain.set_off)
+	_for(activator, set_off)
 
 
 func _for(activator: Variant, tell: Callable) -> void:
@@ -32,12 +26,10 @@ func _after(seconds: float) -> Signal:
 	return get_tree().create_timer(seconds).timeout
 
 
-# --- The brain's body (relay_brain_host.gd) ---
-
 func fire_later(output: int, seconds: float) -> void:
 	var activator := _activator
 	_after(seconds).connect(
 		func() -> void:
 			if is_instance_valid(self):
-				_for(activator, brain.due.bind(output)),
+				_for(activator, due.bind(output)),
 		CONNECT_ONE_SHOT)

@@ -1,15 +1,13 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/fireball_brain.gd, whose host is src/brains/fireball_brain_host.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/shared/fireball.gd, whose host is src/projectiles/projectile.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
-// What a fireball is: its numbers, how long it flies and what its burst does. One copy for every
-// build: Godot runs this (src/projectiles/fireball.gd), and the native builds its C++
-// (native/wizardwars/fireball_gen.h, made by extern/lite-godot/tools/gdsub.py). Metres and seconds.
+// What a fireball is: its numbers, how long it flies and what its burst does. Metres and seconds.
 #pragma once
 #include <stdint.h>
 
 namespace fireball {
 
-template <typename Host> struct FireballBrain : Host {
+template <typename Host> struct Fireball : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -29,9 +27,7 @@ template <typename Host> struct FireballBrain : Host {
 			return;
 		}
 		age += dt;
-		if (age >= LIFETIME) {
-			burst();
-		} else if (this->fly(dt)) {
+		if (age >= LIFETIME || this->fly(dt)) {
 			burst();
 		}
 	}
@@ -50,8 +46,8 @@ template <typename Host> struct FireballBrain : Host {
 	}
 };
 
-// The host, as src/brains/fireball_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -61,13 +57,13 @@ template <typename Body> struct host {
 
 protected:
 	bool fly(real dt) { return body->fly(dt); }
-	void show_burst() { body->show_burst(); }
-	void push_out(real speed, real radius) { body->push_out(speed, radius); }
-	void hurt_near(real damage, real radius) { body->hurt_near(damage, radius); }
 	void gone() { body->gone(); }
+	void show_burst() { body->show_burst(); }
+	void push_out(real pace, real radius) { body->push_out(pace, radius); }
+	void hurt_near(real harm, real radius) { body->hurt_near(harm, radius); }
 };
 
-// The script on a body: FireballBrain<host<Body>>.
-template <typename Body> using brain = FireballBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Fireball<host<Body>>;
 
 } // namespace fireball

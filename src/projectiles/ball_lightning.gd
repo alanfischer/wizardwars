@@ -67,11 +67,7 @@ func _ready() -> void:
 	_pick_drift()
 
 
-func _host_physics(delta: float) -> void:
-	# It outlives its caster: a freed owner must not reach target filtering or damage credit.
-	if not is_instance_valid(owner_node):
-		owner_node = null
-
+func think(delta: float) -> void:
 	_age += delta
 	if _age >= MAX_LIFETIME:
 		_die()

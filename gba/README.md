@@ -70,53 +70,35 @@ A body here is one box, so there is no hitting a head for twice the harm, as the
 
 ## One copy of the rules
 
-The rules are GDScript in `src/brains/`, and the game itself runs on them:
+The rules are GDScript in `src/shared/`, and the game itself runs on them. Each script there is what the node or the weapon it is
+about is made from: `Fireball` extends `shared/fireball.gd`, which has a fireball's numbers, its flight and its burst, and adds how
+it looks and sounds and what the physics does. Here the C++ that `gdsub.py` makes of the same script
+(`native/wizardwars/*_gen.h`) goes with a struct that adds this build's:
 
-| Script | In the game | On the GBA |
+| Scripts | In the game | On the GBA |
 |---|---|---|
-| `trigger_brain.gd`: when a held button fires, cooldowns | `FireControl` extends it | both wizards' |
-| `fireball_brain.gd`: a fireball's numbers, flight and burst | `Fireball` is its body | `duel.h`'s `ball` |
-| `bolt_brain.gd`: the missiles' and ice shards' numbers, flight and hit | `Bolt` is its body | `duel.h`'s `dart` |
-| `pellets_brain.gd`: a Thornblast's or a Pebbleblast's pellets | `PelletWeapon` is its body | `duel.h`'s `wizard` |
-| `ray_brain.gd`: the three rays' and the lightning bolt's numbers, and what they do to whom they meet | `RayWeapon` and `LightningboltWeapon` are its bodies | `duel.h`'s `arena::pulse` |
-| `burst_brain.gd`: Flame Lick, Updraft and Force Blast | each one's weapon is its body | `duel.h`'s `arena::burst_of` |
-| `status_brain.gd`: burning, poison and frost | `StatusLogic` has one for each target | `duel.h`'s `wizard` |
-| `staff_brain.gd`: a staff's blow | every `Staff` | `duel.h`'s `wizard` |
-| `duel_bot_brain.gd`: this build's simple bot | not used | `duel.h`'s `rival` |
-| `door_brain.gd`: when a door opens, waits, shuts and turns back | `FuncDoorBase` is its body | `doors.h` |
-| `goal_brain.gd`: whom a pickup or goal is for, and when it is back | `InfoTFGoal` is its body | `goals.h`'s `goal` |
-| `item_brain.gd`: who can take a flag, and how it is dropped and goes home | `ItemTFGoal` is its body | `goals.h`'s `item` |
-| `goal_rules_brain.gd`: what a goal or flag asks for, and what it does to the others, the scores and the wizards | `TFGoalBase` is its body | `goals.h`'s `deed` |
-| `train_brain.gd`: where a train goes next, when it waits, and what setting it off does | `FuncTrain` is its body | `trains.h` |
-| `hurt_brain.gd`: whom a `trigger_hurt` hurts, and when | `TriggerHurt` is its body | `hurts.h` |
-| `touch_brain.gd`: when a volume fires what it is for, and again | `TriggerMultiple` is its body | `chains.h`'s `volume` |
-| `relay_brain.gd`: what fires others, at once or in turn | `MultiManager` and `TriggerRelay` are its bodies | `chains.h`'s `relay` |
-| `potatoc_brain.gd`: the language of the maps' scripts | `PotatoC` is its body | `scripts.h` |
-| `spawns_brain.gd`: which spawn points a round begins with, and which one you get | `SpawnSystem` is its body | `spawns.h` |
-| `comet_brain.gd`: a comet, a spawn guard's or the archmage's, and whom that is for | `Comet` and `CometWeapon` are its bodies | `duel.h`'s `meteor` and `arena::call_comet` |
-| `homing_brain.gd`: how what seeks someone finds them and keeps to them | `HomingBehavior` is its body | `duel.h`'s `hunter` |
-| `seeker_brain.gd`: a skull and a bird | `Skull` and `Bird` are its bodies | `duel.h`'s `hunter` |
-| `stone_brain.gd`: a rolling stone's numbers, and what it does to what it hits | `RollingStone` is its body | `duel.h`'s `boulder` |
-| `hold_brain.gd`: a spell that lasts while it is held, and its mana | `Player` is its body | `duel.h`'s `wizard` |
-| `bear_brain.gd`: the geomancer as a bear | `Player` is its body | `duel.h`'s `wizard` |
-| `fissure_brain.gd`: a fissure | `Fissure` is its body | `duel.h`'s `rift` |
-| `charge_brain.gd`: a Spot Bolt's charge, and what it is worth | `ChargeBehavior` has one | `duel.h`'s `wizard` |
-| `clone_brain.gd`: when a clone can be cast, where it and its caster go, and how long it lasts | `CloneWeapon` and `WizardClone` are its bodies | `duel.h`'s `likeness` |
-| `planter_brain.gd`: when a press plants a stalk or a thornplant, grows it, tends it or takes it down | `BeanstalkWeapon` and `ThornplantWeapon` are its bodies | `duel.h`'s `stalk` and `thorns` |
-| `thornplant_brain.gd`: a thornplant, at each of its sizes | `Thornplant` is its body | `duel.h`'s `thorns` |
-| `vitals_brain.gd`: the health of what has some | `HealthBehavior` is one | `duel.h`'s `stalk` and `thorns` |
-| `rite_brain.gd`: Sacrifice and Grimfeast | each one's weapon is its body | `duel.h`'s `arena::rite_of` |
+| `trigger`, `hold`, `charge`, `bear`: a held button, a spell that lasts, a Spot Bolt's charge, the geomancer as a bear | `FireControl`, `HoldBehavior`, `ChargeBehavior` and `BearBehavior` | `duel.h`'s `wizard` |
+| `living`, `ailments`: a wizard's health; burning, poison and frost | `Player` and `StatusLogic` | `duel.h`'s `wizard` |
+| `fireball`, `bolt`, `seeker`, `comet`, `rolling_stone`, `fissure`, `clone`, `thornplant`: what is cast and then is on its own | the nodes of those names; `MagicMissile`, `IceShard` and others are bolts, `Skull` and `Bird` seekers | `duel.h`'s `ball`, `dart`, `hunter`, `meteor`, `boulder`, `rift`, `likeness`, `thorns` |
+| `homing`: how what seeks someone finds them and keeps to them | `HomingBehavior` | `duel.h`'s `hunter` |
+| `vitals`: the health of what is no wizard | `HealthBehavior` | `duel.h`'s `stalk` and `thorns` |
+| `blow`, `pellets`, `ray`, `lightning_bolt`, `burst`, `force_blast`, `sacrifice`, `grimfeast`, and `clone_spell`, `comet_spell`, `beanstalk_spell`, `thornplant_spell`: what a cast does | each one's weapon | `duel.h`'s `arena`, by spell |
+| `door`, `train`, `hurt`, `touch`, `relay`: the maps' things | `FuncDoorBase`, `FuncTrain`, `TriggerHurt`, `TriggerMultiple`, `MultiManager` and `TriggerRelay` | `doors.h`, `trains.h`, `hurts.h`, `chains.h` |
+| `goal`, `item`, `goal_rules`: pickups and flags, and what each asks for and does | `InfoTFGoal` and `ItemTFGoal`, on `TFGoalBase` | `goals.h`'s `goal`, `item`, `deed` |
+| `spawns`: where you start | `SpawnSystem` | `spawns.h` |
+| `potatoc`: the language of the maps' scripts | `PotatoC` | `scripts.h` |
+| `duel_bot`: this build's simple bot | not used | `duel.h`'s `rival` |
 
-`gdsub.py` turns each into C++ (`native/wizardwars/*_gen.h`). After changing one:
+After changing one:
 
 ```sh
-python3 extern/lite-godot/tools/gdsub.py src/brains/fireball_brain.gd native/wizardwars/fireball_gen.h \
-    --namespace fireball --forward
-native/tests/run.sh    # GODOT=path if godot isn't on the path
+native/tools/gen.sh    # its C++
+native/tests/run.sh    # that both do the same; GODOT=path if godot isn't on the path
 ```
 
-What a brain can't know (what a ray meets, who is near a blast, who is in a door's way, what mana is left) its body answers: a
-node in Godot, `native/wizardwars/` here.
+What a script can't know (what a ray meets, who is near a blast, who is in a door's way, what mana is left) it asks for, in the
+`@abstract` functions at its end: a node in Godot answers, and `native/wizardwars/` here. [src/shared/README.md](../src/shared/README.md)
+says how to write one.
 
 ## Maps
 
@@ -138,7 +120,7 @@ the game; the backpacks, which are models, are drawn as a light. Its `trigger_hu
 the chasm is deadly.
 
 Its brush entities are drawn, stand in the way and can move, all of them alike (lite-godot's `brushes.h`).
-What moves them is the game's: `doors.h` slides a `func_door` or a button as `door_brain.gd` says, and the
+What moves them is the game's: `doors.h` slides a `func_door` or a button as `shared/door.gd` says, and the
 map's own chains show and hide its walls.
 `make check` walks a wizard of each team at every door, and holds what is drawn against rays (`make rays`).
 
@@ -146,7 +128,7 @@ map's own chains show and hide its walls.
 
 What slides takes whoever stands on it along and pushes whoever is in its way (lite-godot's `pushers.h`, with pmove-godot's
 `carry`, which is written in GDScript for the game and in C++ here, and held together by `tests/carry_cases.csv` there). If someone can't be moved, a door turns back
-and a train waits, and both hurt them, as their brains say. The lifts of these maps are doors that go up: `ww_2fort`'s takes you
+and a train waits, and both hurt them, as `shared/door.gd` and `shared/train.gd` say. The lifts of these maps are doors that go up: `ww_2fort`'s takes you
 from the sewers to the top. `ww_checkmate`'s chess pieces are trains, `func_train`s that go from one `path_corner` to the next.
 Between two ticks they are drawn part of the way, as you are. `make check` rides both, and gets in a chess piece's way.
 

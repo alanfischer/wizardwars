@@ -31,6 +31,8 @@ var auto_repeat := false
 ## True holds the attack anim (rays); false restarts it each fire (projectiles, AOE).
 var sustained := false
 var _auto_anim_held := false
+## Who casts, for what the spell's script of src/shared/ asks: only while _ask() has it run.
+var _caster: Node3D
 
 func get_display_name() -> String:
 	if not weapon_name.is_empty():
@@ -122,6 +124,14 @@ func play_attack_anim(anim_player: AnimationPlayer) -> void:
 
 func play_attack_sound(_attacker: Node3D) -> void:
 	pass
+
+
+## What the spell's script says, or does, for caster.
+func _ask(what: Callable, caster: Node3D) -> Variant:
+	_caster = caster
+	var said: Variant = what.call()
+	_caster = null
+	return said
 
 
 ## False for the host's own hidden puppet, which already renders its own 1P cosmetics — avoids doubling sound/anim/beams.

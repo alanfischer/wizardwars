@@ -3,7 +3,6 @@ extends Weapon
 
 ## Double Magic Missile — alternating left/right missiles, 50 dmg direct hit, 0.3s between shots (ww_doublemissile.cpp).
 
-const BoltBrain = preload("res://src/brains/bolt_brain.gd")
 
 var _fire_state := 0  # alternates 0/1 for left/right
 
@@ -15,8 +14,8 @@ var damage_type := GameConsts.DamageType.PHYSICAL
 
 func _init() -> void:
 	auto_repeat = true
-	cooldown = BoltBrain.PAIR_COOLDOWN
-	mana_cost = BoltBrain.MAGIC_MANA
+	cooldown = Bolt.PAIR_COOLDOWN
+	mana_cost = Bolt.MAGIC_MANA
 
 
 func stop_firing(attacker: Node3D, _secondary: bool = false) -> void:
@@ -44,7 +43,7 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 		var aim := Combat.get_aim(attacker, aim_from, aim_dir)
 		var right: Vector3 = GeomUtil.perpendicular_axes(aim.aim_dir)[0]
 		var spawn_pos := Combat.get_spawn_pos(aim, attacker,
-				right * (BoltBrain.SIDE if _fire_state else -BoltBrain.SIDE))
+				right * (Bolt.SIDE if _fire_state else -Bolt.SIDE))
 
 		_fire_projectile(attacker, "res://src/projectiles/magic_missile.gd", {
 			"position": spawn_pos,

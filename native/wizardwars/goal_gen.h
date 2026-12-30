@@ -1,9 +1,7 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/goal_brain.gd, whose host is src/brains/goal_brain_host.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/shared/goal.gd, on src/shared/set_off.gd, whose host is src/entities/tf_goal_base.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
-// A goal, info_tfgoal or i_t_g: who can set it off, when it does what it is for, and when it is back. A
-// pickup is one. One copy for every build: Godot runs this (src/entities/info_tfgoal.gd), and the native
-// builds its C++ (native/wizardwars/goal_gen.h, made by extern/lite-godot/tools/gdsub.py). Seconds.
+// A goal, info_tfgoal or i_t_g: who can set it off, when it does what it is for, and when it is back. A pickup is one. Seconds.
 #pragma once
 #include <stdint.h>
 
@@ -17,30 +15,40 @@ enum GoalState : uint8_t {
 constexpr int GoalState_size = 3;
 constexpr const char * GoalState_names[] = { "INACTIVE", "ACTIVE", "REMOVED" };
 
-template <typename Host> struct GoalBrain : Host {
+template <typename Host> struct Goal : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
-	GoalState state = GoalState::INACTIVE;
+	bool by_touch = true; // the map's: walking into it sets it off
 	bool pending = false; // set off, and hasn't done it yet
 	bool resetting = false;
-	bool by_touch = true; // walking into it sets it off
-	int32_t team_no = 0; // whom it is for; 0, anyone
-	real delay = Host::lit(0.0); // from being set off to doing what it is for
-	real wait = Host::lit(0.0); // till it is back; below 0, never
-	real rest = Host::lit(0.0); // from being set off to when it can be again
 	real delay_left = Host::lit(0.0);
 	real reset_left = Host::lit(0.0);
 	real rest_left = Host::lit(0.0);
 
-	// Whether it is for a wizard of side.
-	bool is_for(int32_t side) {
-		return team_no == 0 || side == team_no;
+	// --- src/shared/set_off.gd's
+
+	// Sets it off, by touch or by another goal; false if it can't be now.
+	bool activate() {
+		if (this->goal_state == GoalState::ACTIVE || rest_left > Host::lit(0.0) || pending || !this->allowed()) {
+			return false;
+		}
+		this->goal_state = GoalState::ACTIVE;
+		rest_left = this->rest;
+		if (this->delay != Host::lit(0.0)) {
+			pending = true;
+			delay_left = this->delay;
+		} else {
+			set_off();
+		}
+		return true;
 	}
+
+	// --- src/shared/goal.gd's
 
 	// Whether walking into it would set it off.
 	bool touchable() {
-		return by_touch && state == GoalState::INACTIVE;
+		return by_touch && this->goal_state == GoalState::INACTIVE;
 	}
 
 	// dt on.
@@ -65,49 +73,37 @@ template <typename Host> struct GoalBrain : Host {
 				// Only an ACTIVE goal resets. One whose own ops removed it (a flag pickup that removes its own group)
 				// must stay REMOVED until something restores it, or this hands it straight back: a stand with no flag
 				// model that still gives you the flag.
-				if (state == GoalState::ACTIVE) {
+				if (this->goal_state == GoalState::ACTIVE) {
 					put_back();
 				}
 			}
 		}
 	}
 
-	// Sets it off, by touch or by another goal; false if it can't be now.
-	bool activate() {
-		if (state == GoalState::ACTIVE || rest_left > Host::lit(0.0) || pending || !this->allowed()) {
-			return false;
-		}
-		state = GoalState::ACTIVE;
-		rest_left = rest;
-		if (delay != Host::lit(0.0)) {
-			pending = true;
-			delay_left = delay;
-		} else {
-			arm_reset();
-			this->give();
-			this->set_shown(false); // C++: EF_NODRAW after activation
-			this->set_open(false);
-		}
-		return true;
+	void set_off() {
+		arm_reset();
+		this->give();
+		this->set_shown(false); // C++: EF_NODRAW after activation
+		this->set_open(false);
 	}
 
 	// GoldSrc reads a negative `wait` as "never reactivates": ww_december's flag pickups are wait -1 and rely on
 	// their group restore, not a timer, to come back.
 	void arm_reset() {
-		resetting = wait >= Host::lit(0.0);
-		reset_left = wait;
+		resetting = this->wait >= Host::lit(0.0);
+		reset_left = this->wait;
 	}
 
 	// There to be taken again.
 	void put_back() {
-		state = GoalState::INACTIVE;
+		this->goal_state = GoalState::INACTIVE;
 		resetting = false;
 		this->set_shown(true);
 		this->set_open(true);
 	}
 
 	void remove() {
-		state = GoalState::REMOVED;
+		this->goal_state = GoalState::REMOVED;
 		pending = false;
 		resetting = false;
 		this->set_shown(false);
@@ -115,14 +111,18 @@ template <typename Host> struct GoalBrain : Host {
 	}
 };
 
-// The host, as src/brains/goal_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
 	static constexpr real lit(double v) { return static_cast<real>(v * 1000 + (v < 0 ? -0.5 : 0.5)); }
 
 	Body * body = nullptr;
+	GoalState goal_state = GoalState::INACTIVE;
+	real delay = lit(0.0); // from being set off to doing what it is for
+	real wait = lit(0.0); // till it is back; below 0, never (but for something carried, 0)
+	real rest = lit(0.0); // from being set off to when it can be again
 
 protected:
 	bool allowed() { return body->allowed(); }
@@ -131,7 +131,7 @@ protected:
 	void set_shown(bool on) { body->set_shown(on); }
 };
 
-// The script on a body: GoalBrain<host<Body>>.
-template <typename Body> using brain = GoalBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Goal<host<Body>>;
 
 } // namespace goal

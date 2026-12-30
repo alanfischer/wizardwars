@@ -1,15 +1,14 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/homing_brain.gd, whose host is src/brains/homing_brain_host.gd: edit
-// those, not this. gdsub.py --check says whether it is up to date.
+// Made by lite-godot's tools/gdsub.py from src/shared/homing.gd, which is its own host: edit
+// that, not this. gdsub.py --check says whether it is up to date.
 //
-// How what seeks someone finds them and turns to them. It keeps to the one it found till they are dead or gone. One copy for
-// every build: Godot runs this (src/behaviors/homing_behavior.gd), and the native builds its C++
-// (native/wizardwars/homing_gen.h, made by extern/lite-godot/tools/gdsub.py). Metres, seconds and degrees.
+// How what seeks someone finds them and turns to them. It keeps to the one it found till they are dead or gone. Metres, seconds
+// and degrees.
 #pragma once
 #include <stdint.h>
 
 namespace homing {
 
-template <typename Host> struct HomingBrain : Host {
+template <typename Host> struct Homing : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -36,8 +35,8 @@ template <typename Host> struct HomingBrain : Host {
 	}
 };
 
-// The host, as src/brains/homing_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -47,12 +46,12 @@ template <typename Body> struct host {
 
 protected:
 	bool prey_lives() { return body->prey_lives(); }
-	bool find(real sees) { return body->find(sees); }
+	bool find(real within) { return body->find(within); }
 	void found() { body->found(); }
 	void turn(real degrees, real dt) { body->turn(degrees, dt); }
 };
 
-// The script on a body: HomingBrain<host<Body>>.
-template <typename Body> using brain = HomingBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Homing<host<Body>>;
 
 } // namespace homing

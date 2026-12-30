@@ -3,13 +3,12 @@ extends Weapon
 
 ## Rolling Stone — thrown boulder that bounces and deals 80 damage on direct hit.
 
-const StoneBrain = preload("res://src/brains/stone_brain.gd")
-const STONE_SPEED := StoneBrain.SPEED
+const STONE_SPEED := RollingStone.SPEED
 
 
 func _init() -> void:
-	cooldown = StoneBrain.COOLDOWN
-	mana_cost = StoneBrain.MANA
+	cooldown = RollingStone.COOLDOWN
+	mana_cost = RollingStone.MANA
 
 
 func precache() -> void:

@@ -2,9 +2,9 @@ class_name Beanstalk
 extends Node3D
 
 ## Its numbers, which the native builds share.
-const PlanterBrain = preload("res://src/brains/planter_brain.gd")
-const HEIGHT := PlanterBrain.SEGMENT
-const HEALTH := PlanterBrain.STALK_HEALTH
+const Spell := preload("res://src/shared/beanstalk_spell.gd")
+const HEIGHT := Spell.SEGMENT
+const HEALTH := Spell.HEALTH
 
 var owner_node: Node3D
 var owner_peer_id := -1
@@ -24,7 +24,7 @@ func setup(data: Dictionary, is_host := true) -> void:
 	team = data.get("team", GameConsts.Team.NONE)
 	_is_first = data.get("is_first", false)
 	_summon.setup(self, data, is_host, HEALTH, _kill_chain)
-	_summon.set_regen(PlanterBrain.STALK_MENDS, PlanterBrain.STALK_MENDS_EVERY)
+	_summon.set_regen(Spell.MENDS, Spell.MENDS_EVERY)
 
 
 func _ready() -> void:
@@ -45,7 +45,7 @@ func _ready() -> void:
 	var box := BoxShape3D.new()
 	# shorter than the segment (stand on top), wider than the trunk (jumping detaches easily)
 	var ladder_height := HEIGHT * 0.9
-	box.size = Vector3(PlanterBrain.REACH, ladder_height, PlanterBrain.REACH)
+	box.size = Vector3(Spell.REACH, ladder_height, Spell.REACH)
 	ladder_shape.shape = box
 	ladder_shape.position.y = ladder_height * 0.5
 	_ladder_area.add_child(ladder_shape)
@@ -57,7 +57,7 @@ func _ready() -> void:
 	_collision_body.collision_mask = 0
 	var col_shape := CollisionShape3D.new()
 	var col_box := BoxShape3D.new()
-	col_box.size = Vector3(PlanterBrain.TRUNK, HEIGHT, PlanterBrain.TRUNK)
+	col_box.size = Vector3(Spell.TRUNK, HEIGHT, Spell.TRUNK)
 	col_shape.shape = col_box
 	col_shape.position.y = HEIGHT * 0.5
 	_collision_body.add_child(col_shape)

@@ -1,5 +1,5 @@
 // The map's sliding doors and its buttons, its func_doors and func_buttons. When one opens, waits, shuts and
-// turns back is the game's own GDScript, src/brains/door_brain.gd, as the C++ lite-godot's gdsub.py makes of it
+// turns back is the game's own GDScript, src/shared/door.gd, as the C++ lite-godot's gdsub.py makes of it
 // (door_gen.h). This is its body, as src/entities/func_door_base.gd is in Godot: it finds who is at the door,
 // and moves the engine's brush entity (brushes.h), which is drawn and walked into where it is.
 //
@@ -43,15 +43,15 @@ public:
 			d.b = &b;
 			d.mind.body = &d;
 			const int32_t flags = e.number("spawnflags");
-			d.start_open = !button && flags & 1;
-			d.mind.use_only = flags & 256;
-			d.mind.no_auto_return = flags & 32;
+			d.start_open = !button && flags & ::door::SF_START_OPEN;
+			d.mind.use_only = flags & ::door::SF_USE_ONLY;
+			d.mind.no_auto_return = flags & ::door::SF_NO_AUTO_RETURN;
 			d.mind.always_returns = button;
 			d.mind.named = *e.get("targetname");
 			d.mind.team_no = e.number("team_no");
 			d.mind.wait = e.thousandths("wait", button ? 1000 : 3000);
 			d.mind.damage = e.thousandths("dmg");
-			d.touched = button ? flags & 256 : d.mind.opens_on_touch();
+			d.touched = button ? flags & ::door::SF_USE_ONLY : d.mind.opens_on_touch();
 			d.usable = button ? !e.number("health") : d.mind.use_only;
 			int32_t way[3] = {}; // Q14
 			const int32_t angle = e.number("angle"), pitch = e.number("angles"); // its first number, down
@@ -166,7 +166,7 @@ public:
 
 private:
 	struct door;
-	using brain = ::door::DoorBrain<::door::host<door>>;
+	using rules = ::door::rules<door>;
 	struct door : slider {
 		all * world;
 		int32_t open[3]; // how far it goes, Q16 map units
@@ -175,7 +175,7 @@ private:
 		bool start_open;
 		bool touched, usable; // walking up to it works it; the use key does
 		bool set_off; // since last heard()
-		brain mind;
+		rules mind;
 
 		// Where at_ms has it, from where the map does.
 		void where(int32_t off[3]) const {
@@ -184,7 +184,7 @@ private:
 				off[k] = space::part(open[k], gone, far_ms);
 		}
 		bool moving() const { return mind.state == ::door::State::GOING_UP || mind.state == ::door::State::GOING_DOWN; }
-		// The brain's (door_brain_host.gd).
+		// What door.gd asks for.
 		void rise() { set_off = true; }
 		void fall() { set_off = true; }
 		void at_top() { chains::fire(b->is->get("target"), nobody); }

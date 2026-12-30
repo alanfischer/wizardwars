@@ -1,10 +1,8 @@
 class_name LightningboltWeapon
-extends Weapon
+extends "res://src/shared/lightning_bolt.gd"
 
 ## Lightning Bolt — auto-repeat hitscan zap, 4 ticks/sec while held. Each tick costs
 ## mana_cost directly (no sustained drain).
-
-const RayBrain = preload("res://src/brains/ray_brain.gd")
 
 const BEAM_BONE := "Bip01 L Finger12"
 const BEAM_BONE_FALLBACK := "Bip01 L Finger1"
@@ -16,15 +14,13 @@ const BEAM_FADE_TIME := 0.2
 const BEAM_COLOR := Color(1.0, 1.0, 0.4, 1.0)
 const EFFECT_OFFSET := 0.1
 
-# Whom a zap meets, for the brain's strike.
-var _caster: Node3D
-var _met: Node
+var _met: Node  # whom a zap meets, for strike()
 
 
 func _init() -> void:
 	auto_repeat = true
-	cooldown = RayBrain.COOLDOWN
-	mana_cost = RayBrain.LIGHTNING_MANA
+	cooldown = COOLDOWN
+	mana_cost = MANA
 
 
 func precache() -> void:
@@ -44,17 +40,13 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 		return false
 	var aim := Combat.get_aim(attacker, aim_from, aim_dir)
 	var excludes := Combat.collect_hitscan_excludes(attacker)
-	var ray := Combat.hitscan(attacker, aim.from, aim.aim_dir, RayBrain.LIGHTNING_REACH, RID(),
+	var ray := Combat.hitscan(attacker, aim.from, aim.aim_dir, REACH, RID(),
 		GameConsts.MASK_HITSCAN, true, excludes)
 
 	if NetworkManager.is_authoritative_fire(attacker):
 		if not ray.result.is_empty():
-			_caster = attacker
 			_met = ray.result.collider
-			var brain := RayBrain.new()
-			brain.body = self
-			brain.land(RayBrain.Kind.LIGHTNING, false, Combat.is_head(_met))
-			_caster = null
+			_ask(land.bind(Combat.is_head(_met)), attacker)
 			_met = null
 		var scene_root := attacker.get_tree().current_scene
 		var effect := LightningZapEffect.spawn(scene_root, ray.impact_pos + ray.impact_norm * EFFECT_OFFSET)
@@ -67,7 +59,6 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 	return true
 
 
-## The brain's (ray_brain_host.gd).
 func strike(damage: float) -> void:
 	Combat.damage_chain(_met, damage, GameConsts.DamageType.LIGHTNING, _caster)
 

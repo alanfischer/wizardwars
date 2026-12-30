@@ -40,16 +40,16 @@ static func of(node) -> PlantBehavior:
 	return node.get("plants") if is_instance_valid(node) else null
 
 
-## Where a plant of the caster's would go, a step ahead of where they aim: the ray's hit there, or {}.
-static func ground_before(attacker: Node3D, aim_from: Vector3, aim_dir: Vector3) -> Dictionary:
-	const PlanterBrain = preload("res://src/brains/planter_brain.gd")
+## Where a plant of the caster's would go, so far ahead of where they aim, on ground no further than `height` above or below
+## their feet: the ray's hit there, or {}.
+static func ground_before(attacker: Node3D, aim_from: Vector3, aim_dir: Vector3, ahead: float, height: float) -> Dictionary:
 	var forward: Vector3 = Combat.get_aim(attacker, aim_from, aim_dir).aim_dir
 	forward.y = 0.0
 	if forward.length_squared() < 0.001:
 		forward = -attacker.global_transform.basis.z
 		forward.y = 0.0
-	var top := attacker.global_position + forward.normalized() * PlanterBrain.BEFORE + Vector3(0, PlanterBrain.GROUND, 0)
-	return Combat.raycast_world(attacker, top, Vector3.DOWN, PlanterBrain.GROUND * 2.0, attacker.get_rid()).result
+	var top := attacker.global_position + forward.normalized() * ahead + Vector3(0, height, 0)
+	return Combat.raycast_world(attacker, top, Vector3.DOWN, height * 2.0, attacker.get_rid()).result
 
 
 func set_beanstalk(stalk: Node3D) -> void:

@@ -1,20 +1,17 @@
 class_name SacrificeWeapon
-extends Weapon
+extends "res://src/shared/sacrifice.gd"
 
 ## Sacrifice — the sanomancer sacrifices themselves.
 ## Expands a white torus, heals nearby enemies by 300 (curing
 ## any poison in the process), flashes their screen white, then halves their health.
-## The caster dies. The rules are RiteBrain's, which the native builds share; this is its body.
+## The caster dies. In what order, and how much, is src/shared/sacrifice.gd's.
 
-const RiteBrain = preload("res://src/brains/rite_brain.gd")
-
-var _caster: Node3D
 var _foes: Array[Node] = []  # those near
 
 
 func _init() -> void:
-	cooldown = RiteBrain.SACRIFICE_COOLDOWN
-	mana_cost = RiteBrain.SACRIFICE_MANA
+	cooldown = COOLDOWN
+	mana_cost = MANA
 
 
 func precache() -> void:
@@ -38,15 +35,9 @@ func _trigger_sacrifice(attacker: Node3D) -> void:
 		return
 	if attacker.get("is_dead"):
 		return
-	_caster = attacker
-	var brain := RiteBrain.new()  # one a cast: kept, it and the weapon would hold each other
-	brain.body = self
-	brain.cast(RiteBrain.Kind.SACRIFICE)
+	_ask(cast, attacker)
 	_foes.clear()
-	_caster = null
 
-
-# --- The brain's body (rite_brain_host.gd) ---
 
 func _origin() -> Vector3:
 	return _caster.global_position + GameConsts.PLAYER_CENTER

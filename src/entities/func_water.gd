@@ -120,13 +120,13 @@ func _setup_movement() -> void:
 	# No _setup_touch_area: SOLID_NOT means the only way in is the trigger chain.
 
 	Log.debug("func_water '%s': dir=%s aabb_size=%s travel=%.3f speed=%.3f wait=%.1f lip=%.3f" % [
-		name, move_dir, aabb.size, travel, move_speed, wait_time, lip])
+		name, move_dir, aabb.size, travel, move_speed, wait, lip])
 
 
 ## A door's wait and nothing more: the rest of what the base does per frame is push-and-crush handling for
 ## a solid brush. EntityBase's kinematic-velocity sync rides physics_frame, not this.
 func _physics_process(delta: float) -> void:
-	brain.think(delta)
+	think(delta)
 
 
 func _move_open(callback: Callable) -> void:

@@ -1,13 +1,8 @@
 class_name InfoTFGoal
-extends TFGoalBase
+extends "res://src/shared/goal.gd"
 # info_tfgoal / i_t_g — TFC info goal entity.
 # Ported from tf_info_goal.cpp (TFInfoGoal).
 # Can be a brush volume (invisible trigger) or a point entity with mdl (visible, touchable).
-
-## CTFCGoal::PlaceGoal only sets a touch on a goal with a model (brush or mdl). ww_2fort's
-## "your grail has returned" goals have neither: they fire from the flag's return, and are
-## not meant to be walked into.
-var _touchable := true
 
 
 func _ready() -> void:
@@ -16,6 +11,10 @@ func _ready() -> void:
 	_parse_tf_properties(get_meta("entity", {}))
 
 	var has_brush := is_brush_entity()
+	# CTFCGoal::PlaceGoal only sets a touch on a goal with a model (brush or mdl). ww_2fort's
+	# "your grail has returned" goals have neither: they fire from the flag's return, and are
+	# not meant to be walked into.
+	var has_touch := has_brush
 
 	if has_brush:
 		# Brush entity: hide meshes and use Volume Area3D for player detection
@@ -23,7 +22,7 @@ func _ready() -> void:
 	else:
 		# Point entity: load mdl model and create touch area from model bbox
 		var mdl_path: String = ent.get("mdl", "")
-		_touchable = not mdl_path.is_empty()
+		has_touch = not mdl_path.is_empty()
 		if not mdl_path.is_empty():
 			var model := AssetLoader.load_model(mdl_path)
 			if model:
@@ -47,7 +46,7 @@ func _ready() -> void:
 
 	_area.body_entered.connect(_on_body_entered)
 
-	brain.by_touch = _touchable and (goal_activation & GA_PLAYER_TOUCH) != 0
+	by_touch = has_touch and (goal_activation & GA_PLAYER_TOUCH) != 0
 
 	# Apply initial state — match C++ EF_NODRAW behavior
 	if goal_state == GoalState.REMOVED:
@@ -55,11 +54,11 @@ func _ready() -> void:
 		set_entity_visible(false)
 
 	Log.info("%d: group=%d team=%d g_a=%d g_e=%d state=%d brush=%s" % [
-		goal_no, group_no, req_team, goal_activation, goal_effects, goal_state, has_brush], "tfgoal")
+		goal_no, group_no, team_no, goal_activation, goal_effects, goal_state, has_brush], "tfgoal")
 
 
 func _physics_process(delta: float) -> void:
-	brain.think(delta)
+	think(delta)
 
 
 func _on_body_entered(body: Node3D) -> void:
@@ -71,7 +70,7 @@ func _on_body_entered(body: Node3D) -> void:
 	# Client: host is authoritative for goal interactions
 	if _is_network_client():
 		return
-	if not brain.touchable():
+	if not touchable():
 		Log.info("%d: blocked: state=%d (0 is inactive), g_a=%d (1 is PLAYER_TOUCH)" % [goal_no, goal_state, goal_activation], "tfgoal")
 		return
 	# Deferred: goal_activate mutates the scene (state, entities), which mid body_entered
@@ -85,7 +84,7 @@ func _on_body_entered(body: Node3D) -> void:
 func goal_activate(player: Node) -> void:
 	var before := _taker if is_instance_valid(_taker) else null
 	_taker = player
-	if not brain.activate():
+	if not activate():
 		_taker = before  # one it is waiting to do what it is for by, say
 		Log.info("%d: not activated (state=%d)" % [goal_no, goal_state], "tfgoal")
 		return
@@ -94,17 +93,17 @@ func goal_activate(player: Node) -> void:
 
 
 func goal_inactivate(_player: Node) -> void:
-	brain.put_back()
+	put_back()
 	_sync_notify()
 
 
 func goal_remove(_player: Node) -> void:
-	brain.remove()
+	remove()
 	_sync_notify()
 
 
 func goal_restore(_player: Node) -> void:
-	brain.put_back()
+	put_back()
 	_sync_notify()
 
 

@@ -59,7 +59,7 @@ func test_flies_the_line_on_the_render_timeline() -> void:
 	stand_in._born = _render_time() - 0.1
 	stand_in._process(0.0)
 	assert_ne(stand_in._visual, null)
-	assert_vec3_almost_eq(stand_in._visual.global_position, FROM + DIR * MagicMissile.MISSILE_SPEED * 0.1,
+	assert_vec3_almost_eq(stand_in._visual.global_position, FROM + DIR * MagicMissile.MAGIC_SPEED * 0.1,
 		0.5, "a tenth of a second of flight past the spawn")
 
 
@@ -75,7 +75,7 @@ func test_late_create_hands_over_once_interp_has_it() -> void:
 	assert_ne(stand_in._visual, null, "the stand-in draws the stretch interp can't")
 	assert_almost_eq(stand_in._born, (now_ms - 150) / 1000.0, 0.001, "on the copy's spawn time")
 	assert_vec3_almost_eq(stand_in._visual.global_position,
-		FROM + DIR * MagicMissile.MISSILE_SPEED * (_render_time() - stand_in._born), 0.5, "on the copy's line")
+		FROM + DIR * MagicMissile.MAGIC_SPEED * (_render_time() - stand_in._born), 0.5, "on the copy's line")
 	assert_eq(ProjectileStandIn._lags.size(), 1, "the copy's spawn time teaches the next shot's")
 
 	copy.get_node("NetInterp").first_ms = now_ms - 150

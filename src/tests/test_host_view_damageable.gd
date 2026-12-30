@@ -55,7 +55,7 @@ func test_death_cloud_ignores_host_view() -> void:
 	var g: Node3D = TFGoalBaseScript.new()
 	_root().add_child(g)
 	g.goal_effects = TFGoalBaseScript.GE_SAME_ENVIRONMENT
-	g.req_team = 0
+	g.team_no = 0
 	g.heal_amount = -5000
 	g._apply_player_effects(puppet)
 	assert_false(puppet.is_dead, "invincible capturer survives the death cloud")

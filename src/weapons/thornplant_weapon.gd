@@ -1,15 +1,15 @@
 class_name ThornplantWeapon
-extends "res://src/weapons/planting_weapon.gd"
+extends "res://src/shared/thornplant_spell.gd"
 
 ## A thornplant, or if theirs is near and they look at it, more made of that.
 
 var _plant: Thornplant  # theirs, during a call, or null
-var _last_actual_cost := PlanterBrain.THORN_MANA  # what the most recent fire() actually spent
+var _last_actual_cost := MANA  # what the most recent fire() actually spent
 
 
 func _init() -> void:
-	cooldown = PlanterBrain.THORN_COOLDOWN
-	mana_cost = PlanterBrain.THORN_MANA
+	cooldown = COOLDOWN
+	mana_cost = MANA
 
 
 func precache() -> void:
@@ -36,15 +36,15 @@ func min_mana_to_fire(attacker: Node3D, aim_dir: Vector3 = Vector3.ZERO) -> floa
 		# only runs on the authoritative puppet. Fall back to it so the client-side mana
 		# gate isn't blind to a plant it actually owns.
 		own = _plant_of(NetworkManager.get_player(attacker.get("peer_id") if "peer_id" in attacker else 0))
-	return _ask_of(own, _planter.thorn_price, attacker, Vector3.INF, aim_dir)
+	return _ask_of(own, price, attacker, Vector3.INF, aim_dir)
 
 
-func actual_mana_cost(_caster: Node3D) -> float:
+func actual_mana_cost(_attacker: Node3D) -> float:
 	return _last_actual_cost
 
 
 func can_fire(attacker: Node3D, aim_dir: Vector3 = Vector3.ZERO) -> bool:
-	return _ask_of(_plant_of(attacker), _planter.thorn_ready, attacker, Vector3.INF, aim_dir)
+	return _ask_of(_plant_of(attacker), ready, attacker, Vector3.INF, aim_dir)
 
 
 func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = Vector3.ZERO, _charge_percent: float = 0.0, secondary: bool = false) -> bool:
@@ -52,20 +52,18 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 		return false
 	_last_actual_cost = mana_cost
 	if NetworkManager.is_authoritative_fire(attacker):
-		_last_actual_cost = _ask_of(_plant_of(attacker), _planter.cast_thorn, attacker, aim_from, aim_dir)
+		_last_actual_cost = _ask_of(_plant_of(attacker), cast, attacker, aim_from, aim_dir)
 	_fire_tail(attacker)
 	return true
 
 
-## What the planter says for this caster, with that plant.
+## What the spell says for this caster, with that plant.
 func _ask_of(own: Thornplant, what: Callable, attacker: Node3D, aim_from: Vector3, aim_dir: Vector3) -> Variant:
 	_plant = own
 	var said: Variant = _ask(what, attacker, aim_from, aim_dir)
 	_plant = null
 	return said
 
-
-# --- The planter's body (planter_brain_host.gd) ---
 
 func stands() -> bool:
 	return is_instance_valid(_plant)
@@ -77,26 +75,26 @@ func take_down() -> void:
 
 
 func plant() -> bool:
-	var ground := PlantBehavior.ground_before(_attacker, _aim_from, _aim_dir)
+	var ground := PlantBehavior.ground_before(_caster, _aim_from, _aim_dir, BEFORE, GROUND)
 	if ground.is_empty():
 		return false
 	var made: Thornplant = _spawn("res://src/monsters/thornplant.gd", ground.position, GoldSrcEntity.get_mover_root(ground.get("collider")), {
 		"sync_state": true,  # ongoing anim/attack/level state rides sync_entity_state
 		"level": 0,
 	})
-	var plants := PlantBehavior.of(_attacker)
+	var plants := PlantBehavior.of(_caster)
 	if plants:
 		plants.set_thornplant(made)
 	return true
 
 
 func how_far() -> float:
-	return _attacker.global_position.distance_to(_plant.global_position)
+	return _caster.global_position.distance_to(_plant.global_position)
 
 
 func facing() -> float:
-	var aim := Combat.get_aim(_attacker, _aim_from, _aim_dir)
-	return aim.aim_dir.normalized().dot((_plant.global_position - _attacker.global_position).normalized())
+	var aim := Combat.get_aim(_caster, _aim_from, _aim_dir)
+	return aim.aim_dir.normalized().dot((_plant.global_position - _caster.global_position).normalized())
 
 
 func wants_nothing() -> bool:
@@ -108,4 +106,4 @@ func mendable() -> bool:
 
 
 func tend(cost: float) -> float:
-	return _plant.upgrade(cost, _attacker.get("mana") if "mana" in _attacker else 0.0)
+	return _plant.tend(cost, _caster.get("mana") if "mana" in _caster else 0.0)

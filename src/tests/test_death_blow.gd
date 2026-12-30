@@ -156,7 +156,7 @@ func test_a_fireball_shoves_the_wizard_it_kills() -> void:
 	_root().add_child(ball)
 	ball.global_position = ARENA
 	await _settle()
-	ball._explode()
+	ball.burst()
 
 	assert_true(victim.is_dead, "the blast killed")
 	assert_gt(victim.velocity_at_death.x, 0.0, "already thrown when it died")
