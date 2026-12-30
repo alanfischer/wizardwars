@@ -23,6 +23,8 @@ HULLS      = $(MAPS_IN:%=$(B)/hulls_%.bin)
 # No map's textures, 160 KB and more, would fit in EWRAM.
 TEX_RAM   := 0
 include $(LITE)/gba/gba.mk
+# Health, mana and the score are in a strip below the view, not over it.
+CXXFLAGS  += -DHUD_STRIP
 # Far off, a little less than lite-godot draws unless told: 2fort across its moat is all this can do at 10 fps.
 CXXFLAGS  += -DAFFINE_ERR=4 -DFLAT_SIZE=12 -DSPECK_HALVES=12
 

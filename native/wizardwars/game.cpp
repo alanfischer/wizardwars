@@ -133,15 +133,25 @@ void screen_frame(uint32_t) {
 	platform::frame_drawn();
 	const int rows = renderer::view_rows();
 	char line[32];
-	const int middle = rows / 2 - 5;
+	int middle = rows / 2 - 5;
+	const char * const keys[] = { "LEFT RIGHT MAP  UP DOWN YOU", "L R AGAINST  A PLAY" };
+#ifdef HUD_STRIP
+	if (platform::has_strip()) {
+		middle += 9;
+		for (int i = 0; i < platform::strip_lines; i++)
+			platform::strip_text(i, keys[i]);
+	} else
+#endif
+	{
+		hud::centred(fb, middle + 22, keys[0]);
+		hud::centred(fb, middle + 33, keys[1]);
+	}
 	hud::centred(fb, middle - 32, "WIZARD WARS");
 	hud::centred(fb, middle - 16, places[now].name);
 	hud::cat(hud::cat(line, "YOU  "), wizards::all[game::yours].name);
 	hud::centred(fb, middle - 4, line);
 	hud::cat(hud::cat(line, "AGAINST  "), game::theirs < wizards::elements ? wizards::all[game::theirs].name : "NOBODY");
 	hud::centred(fb, middle + 8, line);
-	hud::centred(fb, middle + 22, "LEFT RIGHT MAP  UP DOWN YOU");
-	hud::centred(fb, middle + 33, "L R AGAINST  A PLAY");
 	platform::present();
 }
 
