@@ -94,6 +94,13 @@ func test_a_flame_lick_burns_whom_it_meets() -> void:
 	assert_eq(did[0], [[15.0, GameConsts.DamageType.FIRE]], "15, of fire, once")
 
 
+func test_an_updraft_goes_off_at_whom_it_meets() -> void:
+	var did: Array = await _cast(UpdraftWeapon.new())
+	assert_eq(did[0], [[5.0, GameConsts.DamageType.PHYSICAL]], "5, once: not through them to whatever is behind")
+	assert_gt((did[1] as Vector3).y, 5.0, "and up they go")
+	assert_eq(did[2], did[0], "its caster too, so near: it is how they launch themselves")
+
+
 func test_lightning_strikes_whom_it_meets() -> void:
 	var w := LightningboltWeapon.new()
 	var foe := Body.new(2)

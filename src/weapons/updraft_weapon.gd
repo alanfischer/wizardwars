@@ -53,7 +53,7 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 
 func land(reach: float) -> void:
 	_ray = Combat.raycast_world(_caster, _aim.from, _aim.aim_dir, reach, _caster.get_rid(),
-		GameConsts.MASK_WORLD | GameConsts.MASK_ENTITY)
+		GameConsts.MASK_WORLD | GameConsts.MASK_ENTITY | GameConsts.MASK_PLAYER)
 
 
 func hurt_near(damage: float, radius: float) -> void:

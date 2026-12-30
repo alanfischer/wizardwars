@@ -51,8 +51,7 @@ or more from them, as a fireball at your own feet is, goes where you look.
 Fire burns for five seconds, or till you are in water. Poison lasts till you are healed, or have 1 health left. Ice takes the
 grip from your feet. The screen says which you have, over your health, and the bot has a light on it: orange, green or pale blue.
 
-A body here is one box, so there is no hitting a head for twice the harm, as the game's beams do. An Updraft goes off at whoever
-is in its way; the game's passes through them to the wall behind.
+A body here is one box, so there is no hitting a head for twice the harm, as the game's beams do.
 
 ## One copy of the rules
 
