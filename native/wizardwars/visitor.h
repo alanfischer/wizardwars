@@ -5,6 +5,7 @@
 #include "map.h"
 #include "mover.h"
 #include "pushers.h"
+#include "triggers.h"
 
 constexpr int nobody = -1; // no visitor
 
@@ -96,7 +97,19 @@ struct reach {
 		return true;
 	}
 	bool touches(const map::brush & b) const { return touches(b.mins, b.maxs); }
+	bool touches(const triggers::box & b) const { return touches(b.mins, b.maxs); }
 };
+
+// The triggers any of the visitors is in.
+template <int N> triggers::set triggers_near(const visitor (&visitors)[N]) {
+	triggers::set near;
+	for (const visitor & v : visitors)
+		if (v.team) {
+			const reach r(v.pos);
+			triggers::touching(r.lo, r.hi, near);
+		}
+	return near;
+}
 
 // Where a thing of the map's is, if that isn't always a piece of it.
 struct touch_box {

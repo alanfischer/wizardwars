@@ -127,10 +127,10 @@ inline void after(const ww::arena & a) {
 		t.tries++;
 		stand_at(feet);
 	} else if (!t.dropped) {
-		for (int i = 0; i < a.hurts().count(); i++) {
-			const map::brush & b = *a.hurts().at(i).shape();
-			if (a.hurts().team_of(i) == ww::red)
+		for (int i = 0; i < triggers::count(); i++) {
+			if (!a.hurts().is(i) || a.hurts().team_of(i) == ww::red)
 				continue;
+			const triggers::box b = triggers::box_of(i);
 			t.dropped = true;
 			int32_t eye[3];
 			middle_of(b.mins, b.maxs, eye);
@@ -188,9 +188,11 @@ inline void with_flag(const ww::arena & a) {
 		zone->in.middle(feet);
 		feet[1] = zone->in.lo[1]; // on its floor
 	} else if (t.flag == to_lose) { // where the other team's base kills
-		for (int i = 0; i < a.hurts().count(); i++)
-			if (a.hurts().team_of(i) == ww::blue)
-				middle_of(a.hurts().at(i).shape()->mins, a.hurts().at(i).shape()->maxs, feet);
+		for (int i = 0; i < triggers::count(); i++)
+			if (a.hurts().is(i) && a.hurts().team_of(i) == ww::blue) {
+				const triggers::box b = triggers::box_of(i);
+				middle_of(b.mins, b.maxs, feet);
+			}
 	} else {
 		memcpy(feet, flag->pos, sizeof feet);
 	}

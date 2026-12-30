@@ -21,7 +21,7 @@ make -C gba -j8 check    # plays each map in mGBA, all at once, and on the PC, w
 | Select + left or right | the next spell, or the one before |
 | Select + up or down | look up or down |
 | Select + B | use what you look at: a button |
-| Select, then L or R | the view: half the rows (the fastest), more, the whole screen |
+| Select, then L or R | the view: half the rows (the fastest; fewer still while frames are slow), more, the whole screen |
 | Start | fly, for looking round the map |
 | Select + Start | back to the menu |
 
@@ -106,10 +106,15 @@ says how to write one.
 
 | Map | Faces | A frame, on average |
 |---|---|---|
-| `ww_wstland4` | 2,381 | 46 ms, 22 fps |
+| `ww_wstland4` | 2,381 | 44 ms, 23 fps |
 | `ww_chasm` | 9,679 | 55 ms, 18 fps |
-| `ww_2fort` | 7,044 | 66 ms, 15 fps |
+| `ww_2fort` | 7,044 | 64 ms, 16 fps |
 | `ww_checkmate` | 3,148 | 45 ms, 22 fps |
+
+The slowest there is to see is `ww_2fort` across its moat. On a flashcart with slow memory (`WAITCNT` 0x4000), standing at the 16
+worst places for it, a frame is 104 ms on average, 9.6 fps, and 132 ms at most. For that its moat is drawn solid (`--solid-water`, in
+the Makefile), faces far off are plainer on every map (`AFFINE_ERR`, `FLAT_SIZE`, `SPECK_HALVES`), and the half-rows view goes from 80
+rows to 64 and then 53 while frames take over 90 ms. The check's clock never runs slow, so `make check` draws all 80.
 
 `ww_chasm`'s sun is on a lightstyle that the map's script dims as the storm comes; the converter is told
 what it is at the start of a round (`--style 42=f`), and there it stays.
