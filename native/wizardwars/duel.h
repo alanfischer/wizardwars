@@ -1299,7 +1299,7 @@ public:
 	// Everything a tick can change, for one machine to be held against another.
 	uint64_t hash() const {
 		uint64_t h = 14695981039346656037ull;
-		auto mix = [&](int64_t v) {
+		auto mix = [&](int64_t v) __attribute__((noinline)) { // unrolled at each use this took 3 KB of the stack, more than the game does
 			for (int i = 0; i < 8; i++, v >>= 8)
 				h = (h ^ static_cast<uint8_t>(v)) * 1099511628211ull;
 		};
