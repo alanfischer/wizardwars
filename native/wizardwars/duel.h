@@ -68,7 +68,7 @@ struct missile : shots::shot {
 	int owner = nobody; // whose the harm is
 	int met = nobody; // the wizard its last flight ended at, if it did at one
 
-	bool advance(real dt, int32_t contact); // Projectile._sweep_and_advance
+	bool advance(real dt); // Projectile._sweep_and_advance
 	void show_burst();
 	void hurt_near(real damage, real radius);
 	void gone() { flying = false; }
@@ -94,7 +94,7 @@ struct dart : missile {
 	int32_t hand[3] {}; // a pellet's: where it came from
 
 	bool pellet() const { return as >= thorn; }
-	bool fly(real dt) { return advance(dt, static_cast<int32_t>(int64_t(bolt::brain<dart>::CONTACT) * metre / 1000)); }
+	bool fly(real dt) { return advance(dt); }
 	void strike(real damage);
 	void rock() {} // there is no roll of the view here
 	void press();
@@ -383,6 +383,14 @@ public:
 	int open_mark() const { return openest_; } // the mark that faces the most others
 
 	// The world as wizard i's traces see it: with everyone but i.
+	// The line of wizard i's from a toward b, one trace of hop's through the map and the bodies alike: whether it met something,
+	// where, into b, and whom, or nobody for the map. The other wizard is the only body there is; the dead are in nobody's way.
+	bool trace(int i, const int32_t a[3], int32_t b[3], int & whom) {
+		bool body = false;
+		const bool met = who(1 - i).dead ? mover::probe_level(seen_by(i), a, b) : mover::probe(seen_by(i), a, b, &body);
+		whom = body ? 1 - i : nobody;
+		return met;
+	}
 	walk_player::player_world & seen_by(int i) { return i == you ? *walk::world() : rival_.body.world; }
 
 	// w casts what it holds, which it has paid for.
@@ -685,8 +693,13 @@ private:
 		s.world = this;
 		s.owner = w.id;
 		s.mind.body = &s;
+		// From the eye to there first, or it would begin beyond whoever, or whatever wall, is nearer: it stops just short of them.
+		int32_t eye[3];
+		int whom;
+		w.eye(eye);
 		memcpy(s.pos, from, sizeof s.pos);
-		memcpy(s.was, from, sizeof s.was);
+		trace(w.id, eye, s.pos, whom);
+		memcpy(s.was, s.pos, sizeof s.was);
 		for (int i = 0; i < 3; i++)
 			s.vel[i] = along(dir[i], speed);
 		return s;
@@ -942,12 +955,7 @@ inline bool wizard::meets(real reach) {
 	aim(dir);
 	for (int i = 0; i < 3; i++)
 		to[i] = from[i] + along(dir[i], reach);
-	int32_t map_at[3] = { to[0], to[1], to[2] };
-	const bool wall = mover::probe_level(world->seen_by(id), from, map_at);
-	const bool any = mover::probe(world->seen_by(id), from, to);
-	// The first thing met, nearer than the map: the other wizard, the only other body there is.
-	struck = any && (!wall || space::distance(from, to, false) + unit / 4 < space::distance(from, map_at, false)) ? 1 - id : -1;
-	return any;
+	return world->trace(id, from, to, struck);
 }
 
 inline void wizard::strike(real damage) {
@@ -997,22 +1005,16 @@ inline bool wizard::pellet(real right, real up, real reach, real damage) {
 		dir[i] += (to_right[i] * right + to_up[i] * up) / 1000;
 		to[i] = from[i] + along(dir[i], reach);
 	}
-	holed = mover::probe(world->seen_by(id), from, to);
+	int on;
+	holed = world->trace(id, from, to, on);
 	if (!holed)
 		return false;
 	world->show_pellet(*this, to);
-	// The other wizard is the only body there is: did it end on their box?
-	wizard & other = world->who(1 - id);
-	bool on = !other.dead;
-	for (int i = 0; i < 3; i++) {
-		const int64_t half = (i == 1 ? 37 : 17) * int64_t(unit), off = int64_t(to[i]) - other.pos[i];
-		on = on && off <= half && off >= -half;
-	}
-	if (on)
-		world->hurt(other, damage, *this);
+	if (on != nobody)
+		world->hurt(world->who(on), damage, *this);
 	for (int i = 0; i < 3; i++)
 		hole[i] = to[i] - along(dir[i], 50);
-	return on;
+	return on != nobody;
 }
 
 inline void wizard::splash(real radius, real damage) {
@@ -1021,7 +1023,7 @@ inline void wizard::splash(real radius, real damage) {
 		world->hurt(other, damage, *this);
 }
 
-inline bool ball::fly(real dt) { return advance(dt, contact_radius); }
+inline bool ball::fly(real dt) { return advance(dt); }
 
 inline void dart::strike(real damage) {
 	if (met != nobody)
@@ -1037,35 +1039,12 @@ inline void dart::show_hit() {
 	platform::play_voice("bolt_hit");
 }
 
-inline bool missile::advance(real dt, int32_t contact) {
+inline bool missile::advance(real dt) {
 	int32_t to[3];
-	met = nobody;
 	for (int i = 0; i < 3; i++)
 		to[i] = pos[i] + static_cast<int32_t>(int64_t(vel[i]) * dt / 1000);
-	const bool stopped = mover::probe_level(*walk::world(), pos, to); // and to is where, then
-	// Projectile._player_contact: the first of the others whose middle its path passes close by. Before the wall, which the
-	// game asks first: a tick here is metres long, and whoever stands before a wall would never be hit.
-	for (int i = 0; i < wizards; i++) {
-		const wizard & w = world->who(i);
-		if (i == owner || w.dead)
-			continue;
-		int64_t dot = 0, len2 = 0; // in 16ths of a unit
-		for (int k = 0; k < 3; k++) {
-			const int64_t d = (int64_t(to[k]) - pos[k]) >> 12;
-			dot += d * ((int64_t(w.pos[k]) - pos[k]) >> 12);
-			len2 += d * d;
-		}
-		const int32_t t = dot <= 0 || !len2 ? 0 : dot >= len2 ? 1 << 16 : static_cast<int32_t>((dot << 16) / len2);
-		int32_t near[3];
-		for (int k = 0; k < 3; k++)
-			near[k] = pos[k] + static_cast<int32_t>((int64_t(to[k]) - pos[k]) * t >> 16);
-		if (space::distance(near, w.pos, false) <= contact && (!stopped || mover::clear_line(*walk::world(), pos, w.pos))) {
-			memcpy(pos, w.pos, sizeof pos);
-			met = i;
-			return true;
-		}
-	}
-	memcpy(pos, to, sizeof to);
+	const bool stopped = world->trace(owner, pos, to, met);
+	memcpy(pos, met == nobody ? to : world->who(met).pos, sizeof pos); // Projectile's: at a body's middle
 	return stopped;
 }
 
