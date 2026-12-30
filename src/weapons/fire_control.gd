@@ -1,13 +1,12 @@
 class_name FireControl
-extends "res://src/brains/trigger_brain.gd"
+extends "res://src/shared/trigger.gd"
 
 ## The trigger, stepped once per input command. The server fires off it as it plays a player's
 ## commands, and the shooter's own view steps the same commands to predict those shots' sound and
 ## hand animation. Cooldowns count the commands' msec, as GoldSrc's m_flNextPrimaryAttack did, so
 ## both ends fire on the same command however the packets carrying them were spaced.
 ##
-## When it fires is trigger_brain.gd's, which the native builds share; this hands it the commands, and
-## what it decides to the shooter (LocalPlayer, RemotePlayer), who acts:
+## When it fires is src/shared/trigger.gd's; this hands it the commands, and what it decides to the shooter (LocalPlayer, RemotePlayer), who acts:
 ##   shoot(cmd, secondary, charge_percent) -> Shot   one shot of the current weapon, for cmd
 ##   begin_charge() -> bool                     start charging; false = refused
 ##   release_charge() -> float                  the charge to fire with; < 0 = none in progress
@@ -83,8 +82,6 @@ func end_hold(shooter) -> void:
 func start_cooldown(weapon: Weapon) -> void:
 	cooldown_ms = roundi(weapon.cooldown * 1000.0)
 
-
-# --- The trigger's host (trigger_brain_host.gd) ---
 
 func armed() -> bool:
 	return _weapon != null

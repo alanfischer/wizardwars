@@ -1,6 +1,6 @@
 extends "res://src/tests/test_base.gd"
 ## The fissure, the spot bolt, the clone, the beanstalk and the thornplant, by what each does to whoever and whatever is there, so
-## that it holds whichever script has its rules (src/brains/).
+## that it holds wherever its rules are.
 ##
 ## Scene-run only (needs autoloads): res://src/tests/run_tests.tscn.
 
@@ -172,10 +172,10 @@ func test_the_server_keeps_the_same_clock() -> void:
 	var p := _wizard(GameConsts.Element.LIGHTNING)
 	p.current_weapon_idx = 2
 	p.mana = 4.0
-	assert_false(p.charge.begin(2), "too little mana")
+	assert_false(p.charge.start(2), "too little mana")
 	p.mana = 5.0
-	assert_false(p.charge.begin(1), "not what charges")
-	assert_true(p.charge.begin(2))
+	assert_false(p.charge.start(1), "not what charges")
+	assert_true(p.charge.start(2))
 	for i in 100:
 		p.charge.tick(0.055)
 	assert_almost_eq(p.weapon_at(2).charge_percent_at(p.charge.time), 0.55, 0.0001, "5.5 s")
@@ -316,16 +316,16 @@ func test_a_thornplant_is_planted_tended_and_moved() -> void:
 	var plant := _plant_of(caster)
 	assert_vec3_almost_eq(plant.global_position, ARENA + Vector3(0.0, 0.0, -2.0), 0.02, "2 m ahead, on the ground")
 	assert_eq([plant.level, plant.health], [0, 100.0])
-	assert_true(plant.is_growing())
+	assert_true(plant.growing)
 	assert_false(w.can_fire(caster, Vector3.FORWARD), "it is left alone while it grows")
 	_grown(plant)
-	assert_false(plant.is_growing())
+	assert_false(plant.growing)
 
 	assert_true(w.can_fire(caster, Vector3.FORWARD), "then it can be made more of")
 	assert_eq(w.min_mana_to_fire(caster, Vector3.FORWARD), 75.0)
 	assert_true(w.fire(caster, Vector3.INF, Vector3.FORWARD))
 	assert_eq(w.actual_mana_cost(caster), 75.0)
-	assert_eq([plant.level, plant.health, plant.is_growing()], [1, 200.0, true])
+	assert_eq([plant.level, plant.health, plant.growing], [1, 200.0, true])
 	_grown(plant)
 	plant.take_damage(120.0)
 	caster.mana = 30.0
@@ -368,7 +368,7 @@ func test_a_thornplant_shoots_and_pricks() -> void:
 	await _wait(0.5)
 	assert_eq(far.did, [], "not while it grows")
 	var grows: float = plant._anim_player.get_animation("thornplant2_grow").length / 1.5
-	assert_almost_eq(await _wait(20.0, func() -> bool: return not plant.is_growing()), grows - 0.5, 0.2, "for as long as it looks")
+	assert_almost_eq(await _wait(20.0, func() -> bool: return not plant.growing), grows - 0.5, 0.2, "for as long as it looks")
 	await _wait(1.0)
 	assert_eq(far.did, [], "nor so far off")
 	assert_eq(friend.did, [], "nor at a friend")

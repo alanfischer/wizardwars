@@ -1,15 +1,14 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/hold_brain.gd, whose host is src/brains/hold_brain_host.gd: edit
-// those, not this. gdsub.py --check says whether it is up to date.
+// Made by lite-godot's tools/gdsub.py from src/shared/hold.gd, which is its own host: edit
+// that, not this. gdsub.py --check says whether it is up to date.
 //
-// A spell that lasts for as long as it is held, the rays, Levitate and Invisibility: it is paid for once, as it begins, and then
-// drinks a little mana all the while, till there is none. One copy for every build: Godot runs this (src/player.gd), and the
-// native builds its C++ (native/wizardwars/hold_gen.h, made by extern/lite-godot/tools/gdsub.py). Seconds.
+// A spell that lasts for as long as it is held, the rays, Levitate and Invisibility: it is paid for once, as it begins, and
+// then drinks a little mana all the while, till there is none. Seconds.
 #pragma once
 #include <stdint.h>
 
 namespace hold {
 
-template <typename Host> struct HoldBrain : Host {
+template <typename Host> struct Hold : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -51,8 +50,8 @@ template <typename Host> struct HoldBrain : Host {
 	}
 };
 
-// The host, as src/brains/hold_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -66,7 +65,7 @@ protected:
 	void ran_dry() { body->ran_dry(); }
 };
 
-// The script on a body: HoldBrain<host<Body>>.
-template <typename Body> using brain = HoldBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Hold<host<Body>>;
 
 } // namespace hold

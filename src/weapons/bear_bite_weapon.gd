@@ -1,9 +1,6 @@
 class_name BearBiteWeapon
 extends "res://src/weapons/melee_weapon.gd"
 
-## Its numbers, which the native builds share.
-const BearBrain = preload("res://src/brains/bear_brain.gd")
-
 const HIT_SOUNDS := [
 	"spells/bearbite_hitbod1.wav",
 	"spells/bearbite_hitbod2.wav",
@@ -20,14 +17,14 @@ func _init() -> void:
 	hand_attack_anims.assign(["biteattack"])
 	hand_hit_anims.assign(["biteattack"])
 	player_attack_prefix = "bearbite"
-	cooldown = BearBrain.BITE_COOLDOWN
+	cooldown = BearBehavior.BITE_COOLDOWN
 
 
 func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = Vector3.ZERO, _charge: float = 0.0, secondary: bool = false) -> bool:
 	if secondary:
 		return false
 	var anim_player: AnimationPlayer = attacker.get("_hand_anim_player")
-	var met := _swing(attacker, aim_from, aim_dir, BearBrain.BITE_REACH, BearBrain.BITE_DAMAGE)
+	var met := _swing(attacker, aim_from, aim_dir, BearBehavior.BITE_REACH, BearBehavior.BITE_DAMAGE)
 	var hit := not met.is_empty()
 	var hit_body: bool = hit and met.collider is StaticBody3D
 
@@ -46,11 +43,9 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 	return true
 
 
-# --- The brain's body (staff_brain_host.gd) ---
-
 func strike(damage: float) -> void:
-	if NetworkManager.is_authoritative_fire(_swinger):
-		Combat.damage_chain(_met.collider, damage, GameConsts.DamageType.PHYSICAL, _swinger)
+	if NetworkManager.is_authoritative_fire(_caster):
+		Combat.damage_chain(_met.collider, damage, GameConsts.DamageType.PHYSICAL, _caster)
 
 
 func precache() -> void:

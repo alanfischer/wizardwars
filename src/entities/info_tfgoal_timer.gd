@@ -46,7 +46,7 @@ func _ready() -> void:
 	set_entity_visible(goal_state != GoalState.REMOVED)
 
 	Log.info("timer %d: group=%d team=%d state=%d search_time=%.1f" % [
-		goal_no, group_no, req_team, goal_state, search_time], "tfgoal")
+		goal_no, group_no, team_no, goal_state, search_time], "tfgoal")
 
 	# INACTIVE timers tick on a recurring schedule from spawn (TFC behavior).
 	# Host-only — clients receive cascaded effects via RPC.

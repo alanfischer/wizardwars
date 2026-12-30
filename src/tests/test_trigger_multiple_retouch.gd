@@ -71,9 +71,9 @@ func _target() -> CountingTarget:
 ## CTriggerMultiple::Spawn: an absent (or zero) wait is 0.2, never "fire once".
 func test_absent_wait_takes_the_engine_default() -> void:
 	var t := _trigger()
-	assert_eq(t.brain.wait, TriggerMultiple.TouchBrain.DEFAULT_WAIT, "unset wait becomes 0.2s")
+	assert_eq(t.wait, TriggerMultiple.DEFAULT_WAIT, "unset wait becomes 0.2s")
 	var explicit := _trigger({"wait": "2"})
-	assert_eq(explicit.brain.wait, 2.0, "an explicit wait is left alone")
+	assert_eq(explicit.wait, 2.0, "an explicit wait is left alone")
 
 
 ## The regression: ww_chasm's cap points, where the first touch is spent while the
@@ -81,7 +81,7 @@ func test_absent_wait_takes_the_engine_default() -> void:
 func test_standing_in_the_volume_keeps_firing() -> void:
 	var target := _target()
 	var t := _trigger()
-	t.brain.wait = 0.05  # keep the test to a few frames; the rate itself is tested below
+	t.wait = 0.05  # keep the test to a few frames; the rate itself is tested below
 	_player_inside()
 	await _tick(2)
 	var on_entry := target.fires
@@ -98,7 +98,7 @@ func test_wait_limits_the_refire_rate() -> void:
 	_player_inside()
 	await _tick(20)
 	assert_eq(target.fires, 1, "a 10s wait fires once and then holds")
-	assert_gt(t.brain.rest_left, 0.0, "the fire stamped the cooldown")
+	assert_gt(t.rest_left, 0.0, "the fire stamped the cooldown")
 
 
 ## The team filter is a property of the touch, not of the entry: a player on the wrong
@@ -106,7 +106,7 @@ func test_wait_limits_the_refire_rate() -> void:
 func test_wrong_team_never_fires_while_standing() -> void:
 	var target := _target()
 	var t := _trigger({"team_no": "2"})
-	t.brain.wait = 0.05
+	t.wait = 0.05
 	_player_inside(1)
 	await _tick(20)
 	assert_eq(target.fires, 0, "team_no 2 ignores a team 1 player parked inside")
@@ -116,7 +116,7 @@ func test_wrong_team_never_fires_while_standing() -> void:
 func test_trigger_once_still_fires_only_once() -> void:
 	var target := _target()
 	var t := _trigger({"classname": "trigger_once"})
-	t.brain.wait = 0.05
+	t.wait = 0.05
 	_player_inside()
 	await _tick(20)
 	assert_eq(target.fires, 1, "trigger_once latches after its first fire")

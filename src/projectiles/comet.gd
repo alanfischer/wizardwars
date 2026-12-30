@@ -1,11 +1,9 @@
 class_name Comet
-extends Projectile
+extends "res://src/shared/comet.gd"
 
 ## Homing comet — spawns above the target and dives down tracking it, exploding on
 ## proximity with AoE damage. Based on CComet from the original combo spell system.
-## Its numbers and what it does are src/brains/comet_brain.gd's, which the native builds share; this is its body.
-
-const CometBrain = preload("res://src/brains/comet_brain.gd")
+## Its numbers and what it does are src/shared/comet.gd's.
 
 const TRAIL_WIDTH := 0.3
 
@@ -27,9 +25,9 @@ static func has_incoming(target: Node) -> bool:
 static func spawn(target: Node3D, p_owner: Node3D = null, p_exclude_rid := RID()) -> Comet:
 	var target_pos := SpatialQuery.collision_center(target)
 	var comet := NetworkManager.spawn_projectile("res://src/projectiles/comet.gd", {
-		"position": target_pos + Vector3(0, CometBrain.SKY, 0),
+		"position": target_pos + Vector3(0, SKY, 0),
 		"target_pos": target_pos,
-		"speed": CometBrain.SPEED,
+		"speed": SPEED,
 	}, p_owner, p_exclude_rid) as Comet
 	if comet:
 		comet.set_target(target)
@@ -43,17 +41,14 @@ func set_target(node: Node3D) -> void:
 	if _is_host and is_instance_valid(node):
 		_incoming[node.get_instance_id()] = self
 
-var _brain := CometBrain.new()
 var _target_pos := Vector3.ZERO  # initial target pos (used by clients without node ref)
 var _target_node: Node3D          # hard lock — tracked every frame until dead
 var _exploded := false
 
 
 func setup(data: Dictionary, is_host := true) -> void:
-	speed = CometBrain.SPEED
-	lifetime = CometBrain.LIFETIME
+	speed = SPEED
 	super(data, is_host)
-	_brain.body = self
 	_target_pos = data.get("target_pos", Vector3.ZERO)
 
 
@@ -73,12 +68,6 @@ func _ready() -> void:
 
 	_create_ambient_sound("spells/combos/comet_hit.wav", 30.0)
 
-
-func _host_physics(delta: float) -> void:
-	_brain.think(delta)
-
-
-# --- The brain's body (comet_brain_host.gd) ---
 
 func hunted_dead() -> bool:
 	return _has_target() and bool(_target_node.get("is_dead"))
@@ -106,13 +95,9 @@ func show_burst() -> void:
 		CometExplosionEffect.spawn(_scene_root, global_position)
 
 
-func hurt_near(damage: float, radius: float) -> void:
-	Combat.apply_aoe_damage(get_world_3d().direct_space_state, global_position, damage, radius, {},
+func hurt_near(harm: float, radius: float) -> void:
+	Combat.apply_aoe_damage(get_world_3d().direct_space_state, global_position, harm, radius, {},
 			GameConsts.DamageType.FIRE, owner_node, owner_node, true)
-
-
-func gone() -> void:
-	_die()
 
 
 func _has_target() -> bool:

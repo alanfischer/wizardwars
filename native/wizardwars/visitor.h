@@ -40,17 +40,17 @@ template <int N> int slide(brushes::one & b, const int32_t off[3], visitor (&vis
 	return in_way;
 }
 
-// What slides one: a door, a train. Its brain is told of who is in its way, and has them hurt.
+// What slides one: a door, a train. Its mind is told of who is in its way, and has them hurt.
 struct slider {
 	brushes::one * b;
-	visitor * in_way; // while its brain is told
+	visitor * in_way; // while its mind is told
 
 	void hurt_blocker(int32_t damage) {
 		if (in_way)
 			in_way->hurt += damage;
 	}
 };
-// s slid to off; or if someone is in its way who can't be moved, its clock put back to was, its brain told, and false.
+// s slid to off; or if someone is in its way who can't be moved, its clock put back to was, its mind told, and false.
 template <class Slider, int N> bool slid(Slider & s, const int32_t off[3], int32_t & clock, int32_t was, visitor (&visitors)[N]) {
 	const int at = slide(*s.b, off, visitors);
 	if (at < 0)

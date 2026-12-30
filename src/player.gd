@@ -7,7 +7,8 @@ extends CharacterBody3D
 
 const Movement = preload("res://addons/pmove/movement.gd")
 const SnapshotInterp = preload("res://src/systems/snapshot_interp.gd")
-const RESPAWN_DELAY := 5.0
+const Living := preload("res://src/shared/living.gd")
+const RESPAWN_DELAY := Living.RESPAWNS_IN
 const DEATH_HOP_BELOW := 10.0 * GameConsts.SCALE_FACTOR
 const DEATH_HOP_MAX := 300.0 * GameConsts.SCALE_FACTOR
 ## How far under the waterline a swimmer's feet sit at the top of its rise. The swim override only
@@ -30,12 +31,12 @@ var team: int = GameConsts.Team.NONE
 var element: int = GameConsts.Element.FIRE
 var health := 100.0
 var max_health := 100.0
+static var living := Living.new()  # how that heals and drains, the same for all
 var mana := 100.0
 var max_mana := 100.0
-## A held spell's mana (HoldBrain, which the native builds share): paid for once, then it drinks. The server's says whether this
+## A held spell's mana: paid for once, then it drinks. The server's says whether this
 ## player is sustaining one (a ray, levitate); it is ticked from RemotePlayer._physics_process like the satchel fuse.
-const HoldBrain = preload("res://src/brains/hold_brain.gd")
-var hold := HoldBrain.new()
+var hold := HoldBehavior.new()
 var _mana_drain_sync_timer := 0.0
 ## Server-side cooldown gate for call_for_help (Time.get_ticks_msec()/1000.0).
 var _next_help_call := 0.0
@@ -113,9 +114,7 @@ const _INVIS_SPEED_REF := 8.0
 @onready var ladder_detector: Area3D = get_node_or_null("LadderDetector")
 @onready var water_detector: Area3D = get_node_or_null("WaterDetector")
 
-## Being a bear (BearBrain, which the native builds share).
-const BearBrain = preload("res://src/brains/bear_brain.gd")
-var bear := BearBrain.new()
+var bear := BearBehavior.new()
 var is_bear: bool:
 	get: return bear.is_bear
 	set(v): bear.is_bear = v
@@ -145,9 +144,7 @@ func mover_obstruction(mover: Object) -> float:
 
 func _init() -> void:
 	add_to_group("damageable")
-	hold.body = self
-	bear.body = self
-	for behavior in [satchel_pack, plants, charge]:
+	for behavior in [satchel_pack, plants, charge, hold, bear]:
 		behavior.initialize(self)
 
 
@@ -443,8 +440,7 @@ func _create_detectors() -> void:
 func heal(amount: float, _healer: Node3D = null, allow_overheal := false) -> void:
 	if is_dead:
 		return
-	var cap := max_health * GameConsts.OVERHEAL_FACTOR if allow_overheal else max_health
-	health = minf(health + amount, maxf(cap, health))
+	health = living.healed(health, max_health, amount, allow_overheal)
 	# Healing clears all status effects
 	if NetworkManager.is_authority():
 		StatusSystem.clear_all(self)
@@ -575,18 +571,8 @@ static func death_type_leaves_corpse(type: int) -> bool:
 	return type != GameConsts.DamageType.RAISING
 
 
-# --- What HoldBrain and BearBrain ask (hold_brain_host.gd, bear_brain_host.gd) ---
-
-func mana_left() -> float:
-	return mana
-
-
-func drink(rate: float, dt: float) -> void:
-	mana = maxf(mana - rate * dt, 0.0)
-
-
 ## Out of mana — force-stop. Reliable sync_mana so the "stop" is guaranteed. LocalPlayer's, offline, is its own.
-func ran_dry() -> void:
+func _on_mana_dry() -> void:
 	var fired_weapon := last_fired_weapon()
 	end_sustained_fire(fired_weapon)
 	NetworkManager.sync_mana_to_owner(self)
@@ -595,12 +581,12 @@ func ran_dry() -> void:
 	NetworkManager.broadcast_stop_attack(peer_id, fired_weapon)
 
 
-func drink_at_once(amount: float) -> void:
+func _spend_mana(amount: float) -> void:
 	mana = maxf(mana - amount, 0.0)
 
 
 ## The body, speed and spells of a bear, or of a wizard: each kind of player's own.
-func change(_to_bear: bool) -> void:
+func _change_shape(_to_bear: bool) -> void:
 	pass
 
 

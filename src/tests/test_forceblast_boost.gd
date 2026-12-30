@@ -6,7 +6,7 @@ extends "res://src/tests/test_base.gd"
 
 const InputCommand = preload("res://addons/pmove/input_command.gd")
 const Movement = preload("res://addons/pmove/movement.gd")
-const KICK := Vector3(ForceBlastWeapon.SELF_BOOST, 0.0, 0.0)
+const KICK := Vector3(ForceBlastWeapon.KICK, 0.0, 0.0)
 
 
 func _cmd(seq: int, flags: int = 0) -> RefCounted:

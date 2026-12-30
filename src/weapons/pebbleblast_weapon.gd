@@ -5,7 +5,7 @@ extends PelletWeapon
 
 
 func _init() -> void:
-	mana_cost = PelletsBrain.PEBBLE_MANA
-	cooldown = PelletsBrain.PEBBLE_COOLDOWN
-	_kind = PelletsBrain.Kind.PEBBLES
+	mana_cost = PEBBLE_MANA
+	cooldown = PEBBLE_COOLDOWN
+	_kind = Kind.PEBBLES
 	_beam_color = Color(0.7, 0.5, 0.2, 1.0)

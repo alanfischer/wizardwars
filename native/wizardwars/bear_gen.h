@@ -1,15 +1,13 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/bear_brain.gd, whose host is src/brains/bear_brain_host.gd: edit
-// those, not this. gdsub.py --check says whether it is up to date.
+// Made by lite-godot's tools/gdsub.py from src/shared/bear.gd, which is its own host: edit
+// that, not this. gdsub.py --check says whether it is up to date.
 //
-// The geomancer as a bear: slower, harder to kill, with a bite for a staff, for as long as the mana lasts. One copy for every
-// build: Godot runs this (src/player.gd), and the native builds its C++ (native/wizardwars/bear_gen.h, made by
-// extern/lite-godot/tools/gdsub.py). Metres and seconds.
+// The geomancer as a bear: slower, harder to kill, with a bite for a staff, for as long as the mana lasts. Metres and seconds.
 #pragma once
 #include <stdint.h>
 
 namespace bear {
 
-template <typename Host> struct BearBrain : Host {
+template <typename Host> struct Bear : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -59,8 +57,8 @@ template <typename Host> struct BearBrain : Host {
 	}
 };
 
-// The host, as src/brains/bear_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -74,7 +72,7 @@ protected:
 	void change(bool bear) { body->change(bear); }
 };
 
-// The script on a body: BearBrain<host<Body>>.
-template <typename Body> using brain = BearBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Bear<host<Body>>;
 
 } // namespace bear

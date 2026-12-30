@@ -1,15 +1,13 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/relay_brain.gd, whose host is src/brains/relay_brain_host.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/shared/relay.gd, whose host is src/entities/entity_base.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
-// A multi_manager, trigger_relay or trigger_auto: when it passes a trigger on, and when it takes another. One copy
-// for every build: Godot runs this (src/entities/multi_manager.gd, trigger_relay.gd), and the native builds its C++
-// (native/wizardwars/relay_gen.h, made by extern/lite-godot/tools/gdsub.py). Seconds.
+// A multi_manager, trigger_relay or trigger_auto: when it passes a trigger on, and when it takes another. Seconds.
 #pragma once
 #include <stdint.h>
 
 namespace relay {
 
-template <typename Host> struct RelayBrain : Host {
+template <typename Host> struct Relay : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -45,8 +43,8 @@ template <typename Host> struct RelayBrain : Host {
 	}
 };
 
-// The host, as src/brains/relay_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -61,7 +59,7 @@ protected:
 	void fire_later(int32_t output, real seconds) { body->fire_later(output, seconds); }
 };
 
-// The script on a body: RelayBrain<host<Body>>.
-template <typename Body> using brain = RelayBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Relay<host<Body>>;
 
 } // namespace relay

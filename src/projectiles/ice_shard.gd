@@ -8,12 +8,11 @@ extends Bolt
 const GROUND_FREEZE_RADIUS := 1.5
 
 var _model: Node3D
-var _met_body := false  # it met a body, not a wall
 
 
 func setup(data: Dictionary, is_host := true) -> void:
 	damage_type = GameConsts.DamageType.ICE
-	_setup_bolt(BoltBrain.Kind.SHARD, data, is_host)
+	_setup_bolt(Kind.SHARD, data, is_host)
 
 
 func _ready() -> void:
@@ -44,21 +43,11 @@ func _ready() -> void:
 		})
 
 
-func _on_world_hit(result: Dictionary) -> void:
-	super(result)
-	_met_body = false
-
-
-func _on_actor_hit(victim) -> void:
-	super(victim)
-	_met_body = true
-
-
-func strike(damage: float) -> void:
-	if _met_body:
-		_met.take_damage(damage, damage_type, owner_node)
+func strike(harm: float) -> void:
+	if _can_contact(_met):
+		_met.take_damage(harm, damage_type, owner_node)
 	else:
-		super(damage)
+		super(harm)
 
 
 ## Its flight has already put it at the impact point, so the shatter goes where it is.

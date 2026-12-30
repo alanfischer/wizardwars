@@ -60,7 +60,7 @@ func _ready() -> void:
 	_create_light(Color(0.5, 0.6, 1.0), 2.0, 4.0)
 
 
-func _host_physics(delta: float) -> void:
+func think(delta: float) -> void:
 	# It outlives its caster, so a freed owner must not reach target filtering or damage credit.
 	if not is_instance_valid(owner_node):
 		owner_node = null

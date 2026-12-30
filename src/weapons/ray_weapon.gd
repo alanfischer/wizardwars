@@ -1,13 +1,10 @@
 class_name RayWeapon
-extends Weapon
+extends "res://src/shared/ray.gd"
 
 ## Base class for sustained hitscan beam weapons (freeze ray, death ray, life ray) — dual-layer
 ## beam visuals (noisy outer + straight inner core), per-frame tracking, and cleanup.
-## Subclasses override beam colors and implement fire(). What a beam does to whom it meets is RayBrain's,
-## which the native builds share; this is its body while it casts.
-
-const RayBrain = preload("res://src/brains/ray_brain.gd")
-const RANGE := RayBrain.REACH
+## Subclasses override beam colors and implement fire(). What a beam does to whom it meets is
+## src/shared/ray.gd's.
 
 const BEAM_BONE := "Bip01 L Finger12"  # GoldSrc attachment point on the hand model
 const BEAM_BONE_FALLBACK := "Bip01 L Finger1"
@@ -25,21 +22,19 @@ const EFFECT_OFFSET := 0.1
 var _outer_beam_id := -1
 var _inner_beam_id := -1
 var _noise_offset := 0.0
-var _kind := RayBrain.Kind.FREEZE
+var _kind := Kind.FREEZE
 var _damage_type := GameConsts.DamageType.PHYSICAL
-# Who casts and whom the beam met, for the brain's strike, mend and feed.
-var _caster: Node3D
-var _met: Node
-var _attacker: Node3D
+var _met: Node  # whom the beam met, for strike() and mend()
+var _attacker: Node3D  # who holds the beam
 var _beam_connected := false
 
 
 func _init() -> void:
 	auto_repeat = true
 	sustained = true
-	bot_range = RANGE  # bots pulse the beam at medium range (each fire() is one damage tick)
-	cooldown = RayBrain.COOLDOWN
-	mana_drain = RayBrain.DRAIN
+	bot_range = REACH  # bots pulse the beam at medium range (each fire() is one damage tick)
+	cooldown = COOLDOWN
+	mana_drain = DRAIN
 
 
 func _get_outer_beam_color() -> Color:
@@ -65,16 +60,10 @@ func _stop_beam(attacker: Node3D, end_anim: String) -> void:
 
 ## Authority-only; never called with the caster as target.
 func _apply_ray_hit(attacker: Node3D, target: Node, head: bool) -> void:
-	_caster = attacker
 	_met = target
-	var brain := RayBrain.new()  # one a pulse: kept, it and the weapon would hold each other
-	brain.body = self
-	brain.land(_kind, Teams.nodes_friendly(attacker, target), head)
-	_caster = null
+	_ask(land.bind(_kind, Teams.nodes_friendly(attacker, target), head), attacker)
 	_met = null
 
-
-# --- The brain's body (ray_brain_host.gd) ---
 
 func strike(damage: float) -> void:
 	_met.take_damage(damage, _damage_type, _caster)
@@ -105,7 +94,7 @@ func _fire_ray(attacker: Node3D, aim_from: Vector3, aim_dir: Vector3,
 		hit_color: Color, particle_type: String) -> void:
 	var aim := Combat.get_aim(attacker, aim_from, aim_dir)
 	var excludes := Combat.collect_hitscan_excludes(attacker)
-	var ray := Combat.hitscan(attacker, aim.from, aim.aim_dir, RANGE, RID(),
+	var ray := Combat.hitscan(attacker, aim.from, aim.aim_dir, REACH, RID(),
 		GameConsts.MASK_HITSCAN, true, excludes)
 
 	if NetworkManager.is_authoritative_fire(attacker):
@@ -214,7 +203,7 @@ func _refresh_beam() -> void:
 	_noise_offset += 5.0 * _attacker.get_process_delta_time()
 	var aim := Combat.get_aim(_attacker)
 	var excludes := Combat.collect_hitscan_excludes(_attacker)
-	var ray := Combat.hitscan(_attacker, aim.from, aim.aim_dir, RANGE, RID(),
+	var ray := Combat.hitscan(_attacker, aim.from, aim.aim_dir, REACH, RID(),
 		GameConsts.MASK_HITSCAN, true, excludes)
 	
 	BeamSystem.update(_outer_beam_id, Vector3.ZERO, ray.impact_pos)

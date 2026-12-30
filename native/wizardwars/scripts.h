@@ -1,5 +1,5 @@
 // The maps' own scripts, their potatoc entities. What the language means is the game's own GDScript,
-// src/brains/potatoc_brain.gd, as the C++ lite-godot's gdsub.py makes of it (potatoc_gen.h). This is its body, as
+// src/shared/potatoc.gd, as the C++ lite-godot's gdsub.py makes of it (potatoc_gen.h). This is its body, as
 // potatoc.gd is in Godot: the text while it runs, and the variables. What the functions do is chains.h's.
 #pragma once
 #include <stdint.h>
@@ -83,7 +83,7 @@ public:
 			mix(globals_at_[i].value);
 	}
 
-	// The brain's (potatoc_brain_host.gd).
+	// What potatoc.gd asks for.
 	int32_t raw(int32_t at) {
 		while (at < piece_[reading_].from)
 			reading_--;
@@ -173,7 +173,7 @@ private:
 	const map::entity * cleaned_ = nullptr; // whose text is at the start of text_
 	int cleaned_length_ = 0;
 	bool short_ = false;
-	::potatoc::brain<runner> mind_;
+	::potatoc::rules<runner> mind_;
 	char text_[max_text] {};
 };
 

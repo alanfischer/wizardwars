@@ -1741,7 +1741,7 @@ func _in_hazard(floor_pos: Vector3) -> bool:
 			if vol == null or not is_instance_valid(vol):
 				continue
 			if float(vol.get("_dmg")) > 0.0 and bool(vol.get("_active")) \
-					and vol.brain.team_no == 0:
+					and vol.team_no == 0:
 				return true
 	return false
 

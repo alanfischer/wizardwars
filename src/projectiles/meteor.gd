@@ -81,7 +81,7 @@ func _ready() -> void:
 	], 0.35, 0.6)
 
 
-func _host_physics(delta: float) -> void:
+func think(delta: float) -> void:
 	_age += delta
 	if _age >= MAX_LIFETIME:
 		_explode()

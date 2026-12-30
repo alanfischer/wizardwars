@@ -5,9 +5,8 @@ extends "res://src/projectiles/seeker.gd"
 ##
 ## A bird that spends itself on a body, or runs out of life, climbs away and fades out. A bird
 ## that runs into world geometry dies there and leaves a body that falls.
-## Its numbers and what becomes of it are SeekerBrain's, which the native builds share; this is its body.
+## Its numbers and what becomes of it are src/shared/seeker.gd's.
 
-const SPEED := SeekerBrain.BIRD_SPEED
 const PROJECTILE_HP := 20.0
 const MODEL := "models/npc/bird.mdl"
 const MODEL_YAW := PI * 0.5    # the .mdl faces +X; see reference on GoldSrc model facing
@@ -20,7 +19,7 @@ const GIB_COUNT := 5
 
 
 func setup(data: Dictionary, is_host := true) -> void:
-	_setup_seeker(SeekerBrain.Kind.BIRD, PROJECTILE_HP, _shot_down, data, is_host)
+	_setup_seeker(Kind.BIRD, PROJECTILE_HP, _shot_down, data, is_host)
 
 
 func _ready() -> void:
@@ -47,24 +46,13 @@ func _ready() -> void:
 		})
 
 
-func _physics_process(delta: float) -> void:
-	if _is_host:
-		_forget_freed_owner()
-		if _process_pending_death(delta):
-			return
-		_brain.think(delta)
-	else:
+func _update_visuals(delta: float) -> void:
+	if not _is_host:
 		# Where it is and when it is gone are the host's; a copy only fades when its time is up.
-		_age += delta
-		if _age >= SeekerBrain.BIRD_LIFE:
-			_brain.leave()
+		age += delta
+		if age >= BIRD_LIFE:
+			leave()
 	_orient_to_direction()
-
-
-# --- The brain's body (seeker_brain_host.gd) ---
-
-func strike(damage: float) -> void:
-	_victim.take_damage(damage, GameConsts.DamageType.PHYSICAL, owner_node)
 
 
 ## The bird is done — it spent its hit, or it ran out of life with nothing to chase — so it
@@ -72,15 +60,10 @@ func strike(damage: float) -> void:
 ## nothing touches it, it just thins out until there is nothing left.
 func show_leaving(seconds: float) -> void:
 	_homing.target = null
-	speed = _brain.speed()
+	speed = pace()
 	remove_from_group("damageable")
 	var tween := create_tween()
 	tween.tween_method(func(alpha): AssetLoader.set_model_alpha(_model, alpha), 1.0, 0.0, seconds)
-
-
-func climb(degrees: float, dt: float) -> void:
-	direction = HomingBehavior.turned(direction, Vector3.UP, degrees * dt)
-	global_position += direction * speed * dt
 
 
 ## Flew into a wall, which is the end of the bird: it dies where it struck and what is left of
@@ -92,7 +75,7 @@ func drop(_off_a_wall: bool) -> void:
 	# A corpse is built upright, so the heading the bird was flying has to be handed over on
 	# top of the model's own facing correction — the flight pitch is about to be the fall's.
 	var yaw := atan2(-direction.x, -direction.z) + MODEL_YAW
-	TumblingCorpse.spawn_deflected(MODEL, global_position, direction, SPEED, _struck, yaw, pose)
+	TumblingCorpse.spawn_deflected(MODEL, global_position, direction, BIRD_SPEED, _struck, yaw, pose)
 	_perform_die()
 
 
@@ -101,18 +84,18 @@ func gone() -> void:
 
 
 func take_damage(amount: float, _type: int = 0, attacker: Node3D = null) -> void:
-	if _brain.leaving:
+	if leaving:
 		return
 	_health.take_damage(amount, _type, attacker)
 
 
 ## Shot out of the air. Hooked on the health behaviour rather than on `_die` so it answers for
-## the damage death alone: a bird that flies into a wall leaves a body (_drop) and one that
+## the damage death alone: a bird that flies into a wall leaves a body (drop) and one that
 ## simply runs out of life climbs away, and neither of those is this.
 ##
 ## What it leaves follows the rule every other death follows — a blow over
 ## GameConsts.GIB_DAMAGE bursts it. Under that it still just stops, because there is nothing
-## left of a bird to fall: the corpse it would drop is the one _drop already builds, and a bird
+## left of a bird to fall: the corpse it would drop is the one drop() already builds, and a bird
 ## picked off mid-flight is more often than not nowhere near a surface to fall against.
 func _shot_down() -> void:
 	if GameConsts.damage_gibs(_health.last_damage):

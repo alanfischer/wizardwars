@@ -11,8 +11,8 @@ var _shootable := false  # "health" key: any damage presses the button (CBaseBut
 
 func _parse_common_properties(p_ent: Dictionary) -> void:
 	super(p_ent)
-	wait_time = parse_float(ent, "wait", 1.0)  # doors default to 3
-	brain.always_returns = true
+	wait = parse_float(ent, "wait", 1.0)  # doors default to 3
+	always_returns = true
 	_shootable = parse_float(ent, "health", 0.0) > 0.0
 
 
@@ -29,7 +29,7 @@ func is_player_usable() -> bool:
 	return not _shootable
 
 
-## Pressed: the wait, and coming back out after it, are the brain's.
+## Pressed: the wait, and coming back out after it, are src/shared/door.gd's.
 func at_top() -> void:
 	set_texture_frame(1)  # CBaseButton::TriggerAndWait: use alternate textures
 	_fire_target()

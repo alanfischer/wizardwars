@@ -122,7 +122,9 @@ func test_static_channel_sounds_reach_everyone_reliably() -> void:
 ## Doors moved and stopped on CHAN_STATIC; plats and trains moved on it but stopped on
 ## CHAN_WEAPON / CHAN_VOICE (CFuncPlat::HitTop and HitBottom, CFuncTrain::Wait).
 func test_mover_sounds_pick_the_original_channel() -> void:
-	for f in ["func_plat", "func_platrot", "func_train"]:
+	var rotating: Script = FuncPlatRot
+	assert_eq(rotating.get_base_script(), FuncPlat, "a func_platrot sounds as a func_plat does")
+	for f in ["func_plat", "func_train"]:
 		var src := FileAccess.get_file_as_string("res://src/entities/%s.gd" % f)
 		assert_false(src.contains("_play_door_sound(_stop_sound)"), "%s stops to the PAS" % f)
 		assert_true(src.contains("_play_door_sound(_stop_sound, false)"), "%s stops to the PAS" % f)
@@ -176,14 +178,14 @@ func test_every_status_sprite_has_a_flag() -> void:
 
 func test_a_thornplant_level_is_state() -> void:
 	var plant: Thornplant = load("res://src/monsters/thornplant.gd").new()
-	assert_true(plant.net_sync_properties().has(":level"),
+	assert_true(plant.net_sync_properties().has(":net_level"),
 		"the original swapped the model on the entity; a late viewer must see the grown plant")
 	plant.setup({"level": 0}, false)
 	_root().add_child(plant)
 	_spawned.append(plant)
 	var before: Node3D = plant._model
-	plant.level = 2
-	assert_eq([plant._brain.whole(), plant._brain.growing], [300.0, true], "a client takes the grown stats from the snapshot")
+	plant.net_level = 2
+	assert_eq([plant.whole(), plant.growing], [300.0, true], "a client takes the grown stats from the snapshot")
 	if before != null:
 		assert_ne(plant._model, before, "and rebuilds the model in place")
 

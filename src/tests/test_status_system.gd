@@ -2,6 +2,7 @@ extends "res://src/tests/test_base.gd"
 ## Tests for StatusLogic. Each test gets a fresh instance — no reset(), no global state.
 
 const Movement = preload("res://addons/pmove/movement.gd")
+const Ailments := StatusLogic.Ailments
 
 var _logic: StatusLogic
 
@@ -82,17 +83,17 @@ func test_apply_frost_stacks_duration() -> void:
 func test_apply_frost_caps_at_max() -> void:
 	var t := _make_target()
 	for _i in range(10):
-		_logic.apply_frost(t, StatusLogic.FROST_DURATION)
-	_logic.tick(StatusLogic.MAX_FROST_DURATION + 0.1, true)
+		_logic.apply_frost(t, Ailments.FROST_TIME)
+	_logic.tick(Ailments.FROST_MOST + 0.1, true)
 	assert_false(_logic.has_status(t, GameConsts.StatusType.FROSTED),
-		"frost must cap at MAX_FROST_DURATION")
+		"frost must cap at FROST_MOST")
 
 
 func test_friction_mult_when_frosted() -> void:
 	var t := _make_target()
 	_logic.apply_frost(t, 2.0)
-	assert_almost_eq(_logic.get_friction_multiplier(t), StatusLogic.FROST_FRICTION_MULT,
-		0.001, "frosted → FROST_FRICTION_MULT")
+	assert_almost_eq(_logic.get_friction_multiplier(t), Ailments.FROST_GRIP,
+		0.001, "frosted → FROST_GRIP")
 
 
 func test_friction_mult_when_not_frosted() -> void:
@@ -157,7 +158,7 @@ func test_tick_decays_burn_timer() -> void:
 func test_tick_burn_expired_clears_status() -> void:
 	var t := _make_target()
 	_logic.apply_status(t, GameConsts.StatusType.BURNING)
-	_logic.tick(StatusLogic.BURN_DURATION + 0.1, true)
+	_logic.tick(Ailments.BURN_TIME + 0.1, true)
 	assert_false(_logic.has_status(t, GameConsts.StatusType.BURNING),
 		"burn should expire after full duration")
 
@@ -165,40 +166,40 @@ func test_tick_burn_expired_clears_status() -> void:
 func test_tick_burn_dot_fires_at_interval() -> void:
 	var t := _make_target()
 	_logic.apply_status(t, GameConsts.StatusType.BURNING)
-	_logic.tick(StatusLogic.DOT_INTERVAL + 0.01, true)
+	_logic.tick(Ailments.DOT_INTERVAL + 0.01, true)
 	assert_gt(t.damage_taken, 0.0, "burn DoT should have fired once")
 
 
 func test_tick_burn_dot_damage_amount() -> void:
 	var t := _make_target()
 	_logic.apply_status(t, GameConsts.StatusType.BURNING)
-	_logic.tick(StatusLogic.DOT_INTERVAL + 0.01, true)
-	var expected := StatusLogic.BURN_DPS * StatusLogic.DOT_INTERVAL
-	assert_almost_eq(t.damage_taken, expected, 0.001, "burn DoT = BURN_DPS * DOT_INTERVAL")
+	_logic.tick(Ailments.DOT_INTERVAL + 0.01, true)
+	var expected := Ailments.DOT_DAMAGE
+	assert_almost_eq(t.damage_taken, expected, 0.001, "burn DoT = DOT_DAMAGE")
 
 
 func test_tick_burn_accumulates_partial_intervals() -> void:
 	var t := _make_target()
 	_logic.apply_status(t, GameConsts.StatusType.BURNING)
-	_logic.tick(StatusLogic.DOT_INTERVAL * 0.4, true)
-	_logic.tick(StatusLogic.DOT_INTERVAL * 0.4, true)
+	_logic.tick(Ailments.DOT_INTERVAL * 0.4, true)
+	_logic.tick(Ailments.DOT_INTERVAL * 0.4, true)
 	assert_almost_eq(t.damage_taken, 0.0, 0.001,
 		"two partial ticks below interval must not fire DoT yet")
-	_logic.tick(StatusLogic.DOT_INTERVAL * 0.4, true)
+	_logic.tick(Ailments.DOT_INTERVAL * 0.4, true)
 	assert_gt(t.damage_taken, 0.0, "third partial tick crosses interval — DoT fires")
 
 
 func test_tick_poison_applies_dot() -> void:
 	var t := _make_target(100.0)
 	_logic.apply_status(t, GameConsts.StatusType.POISON)
-	_logic.tick(StatusLogic.DOT_INTERVAL + 0.01, true)
+	_logic.tick(Ailments.DOT_INTERVAL + 0.01, true)
 	assert_gt(t.damage_taken, 0.0, "poison DoT should have fired")
 
 
 func test_tick_poison_stops_at_1hp() -> void:
-	var t := _make_target(1.0 + StatusLogic.POISON_DPS * StatusLogic.DOT_INTERVAL)
+	var t := _make_target(1.0 + Ailments.DOT_DAMAGE)
 	_logic.apply_status(t, GameConsts.StatusType.POISON)
-	_logic.tick(StatusLogic.DOT_INTERVAL + 0.01, true)
+	_logic.tick(Ailments.DOT_INTERVAL + 0.01, true)
 	assert_almost_eq(t.health, 1.0, 0.001, "poison should stop at 1 HP")
 	assert_false(_logic.has_status(t, GameConsts.StatusType.POISON),
 		"poison should self-clear after hitting 1 HP floor")
@@ -207,7 +208,7 @@ func test_tick_poison_stops_at_1hp() -> void:
 func test_tick_poison_clears_when_already_at_1hp() -> void:
 	var t := _make_target(1.0)
 	_logic.apply_status(t, GameConsts.StatusType.POISON)
-	_logic.tick(StatusLogic.DOT_INTERVAL + 0.01, true)
+	_logic.tick(Ailments.DOT_INTERVAL + 0.01, true)
 	assert_almost_eq(t.health, 1.0, 0.001, "health unchanged at 1 HP")
 	assert_false(_logic.has_status(t, GameConsts.StatusType.POISON),
 		"poison clears when target is already at 1 HP")
@@ -217,7 +218,7 @@ func test_tick_poison_never_kills() -> void:
 	var t := _make_target(2.0)
 	_logic.apply_status(t, GameConsts.StatusType.POISON)
 	for _i in range(20):
-		_logic.tick(StatusLogic.DOT_INTERVAL + 0.01, true)
+		_logic.tick(Ailments.DOT_INTERVAL + 0.01, true)
 	assert_gt(t.health, 0.0, "poison must never kill")
 
 
@@ -260,9 +261,9 @@ func test_modifiers_frosted_reduces_scales() -> void:
 	_logic.apply_frost(t, 2.0)
 	var mods := Movement.MovementModifiers.new()
 	_logic.contribute_movement_modifiers(t, mods)
-	assert_almost_eq(mods.friction_scale, StatusLogic.FROST_FRICTION_MULT, 0.001,
+	assert_almost_eq(mods.friction_scale, Ailments.FROST_GRIP, 0.001,
 		"frost reduces friction_scale")
-	assert_almost_eq(mods.accel_scale, StatusLogic.FROST_FRICTION_MULT, 0.001,
+	assert_almost_eq(mods.accel_scale, Ailments.FROST_GRIP, 0.001,
 		"frost reduces accel_scale")
 
 
@@ -272,7 +273,7 @@ func test_frost_stacks_with_other_modifiers() -> void:
 	var mods := Movement.MovementModifiers.new()
 	mods.friction_scale = 0.5
 	_logic.contribute_movement_modifiers(t, mods)
-	assert_almost_eq(mods.friction_scale, 0.5 * StatusLogic.FROST_FRICTION_MULT, 0.001,
+	assert_almost_eq(mods.friction_scale, 0.5 * Ailments.FROST_GRIP, 0.001,
 		"frost multiplies what is already there")
 
 
@@ -310,7 +311,7 @@ func test_apply_frost_calls_show_status_once() -> void:
 func test_tick_burn_expire_returns_sync_event() -> void:
 	var t := _make_target()
 	_logic.apply_status(t, GameConsts.StatusType.BURNING)
-	var events := _logic.tick(StatusLogic.BURN_DURATION + 0.1, true)
+	var events := _logic.tick(Ailments.BURN_TIME + 0.1, true)
 	var found := false
 	for ev in events:
 		if ev.get("status") == GameConsts.StatusType.BURNING and ev.get("active") == false:
@@ -332,7 +333,7 @@ func test_tick_frost_expire_returns_sync_event() -> void:
 func test_tick_poison_clear_returns_sync_event() -> void:
 	var t := _make_target(1.0)
 	_logic.apply_status(t, GameConsts.StatusType.POISON)
-	var events := _logic.tick(StatusLogic.DOT_INTERVAL + 0.01, true)
+	var events := _logic.tick(Ailments.DOT_INTERVAL + 0.01, true)
 	var found := false
 	for ev in events:
 		if ev.get("status") == GameConsts.StatusType.POISON and ev.get("active") == false:

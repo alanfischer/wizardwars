@@ -18,7 +18,7 @@ func _make_double_missile() -> Weapon:
 	w.hand_hit_anims.assign(["doublemagicmissileshoot"])
 	w.player_attack_prefix = "dualmagicmissile"
 	w.bot_range = 35.0  # ranged projectile
-	w.bot_lead_speed = MagicMissile.MISSILE_SPEED
+	w.bot_lead_speed = MagicMissile.MAGIC_SPEED
 	return w
 
 

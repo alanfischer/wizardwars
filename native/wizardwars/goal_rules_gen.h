@@ -1,15 +1,41 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/goal_rules_brain.gd, whose host is src/brains/goal_rules_brain_host.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/shared/goal_rules.gd, whose host is src/entities/entity_base.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
-// What a goal asks for before it is set off, and what it does to the map's other goals, the scores and the
-// wizards when it is: Team Fortress's rules (TFComponent::checkActivation, processGoals), which its maps are
-// written in. Goals, their groups and spawn points go by the map's numbers, 0 for none. One copy for every build: Godot
-// runs this (src/entities/tf_goal_base.gd), and the native builds its C++ (native/wizardwars/goal_rules_gen.h).
+// What a goal asks for before it is set off, and what it does to the map's other goals, the scores and the wizards when it is:
+// Team Fortress's rules (TFComponent::checkActivation, processGoals), which its maps are written in. Goals, their groups and
+// spawn points go by the map's numbers, 0 for none.
 #pragma once
 #include <stdint.h>
 
 namespace goal_rules {
 
+constexpr int32_t GA_PLAYER_TOUCH = 1; // TFGA_TOUCH — activated by a player touch
+constexpr int32_t GA_DETPACK_EXPLOSION = 2; // TFGA_EXPLOSION — activated by a detpack/fissure blast in range
+constexpr int32_t GA_DROP_ON_DEATH = 4;
+constexpr int32_t GA_RETURN_ON_DEATH_DROP = 8;
+constexpr int32_t GA_RETURN_IF_REMOVE_BY_GOAL = 16;
+constexpr int32_t GA_RETURN_AFTER_PAUSE_REMOVE = 32;
+constexpr int32_t GA_IF_AP_FAILS_CRITERIA = 64;
+constexpr int32_t GA_REMOVE_AFTER_PAUSE = 128;
+constexpr int32_t GA_KEEP_ITEM_WHEN_PLAYER_DIES = 256;
+constexpr int32_t GA_GLOWS_WHEN_NOT_CARRIED = 512;
+constexpr int32_t GA_PLAYER_KEEPS_EFFECTS = 1024;
+constexpr int32_t GA_DROP_MODEL_ON_SPAWN = 2048;
+constexpr int32_t GA_IS_DROPPABLE = 4096;
+constexpr int32_t GA_IS_SOLID = 8192;
+constexpr int32_t GE_AP = 1; // affect activating player
+constexpr int32_t GE_AP_TEAM = 2; // affect AP's teammates
+constexpr int32_t GE_AP_NONTEAM = 4; // affect AP's opposing team
+constexpr int32_t GE_NONAP = 8; // affect everyone except AP
+constexpr int32_t GE_EVERYONE = 16; // affect all players
+constexpr int32_t GE_SAME_ENVIRONMENT = 32; // affect all in the goal's environment (water vs air)
+constexpr int32_t GE_CHECK_APA_INDIVIDUALLY = 64;
+constexpr int32_t GR_REMOVE_IMMEDIATELY = 1; // TFCGOAL_RESULT_SINGLE — RemoveGoal() after firing
+constexpr int32_t GR_ENDGAME = 4; // ends the match (no match-end path yet)
+constexpr int32_t GR_RESET_SPY = 16; // clears an Ice wizard's disguise (no disguise system yet)
+constexpr int32_t GR_FORCE_RESPAWN_NO_DIE = 32;
+constexpr int32_t GR_DESTROY_PLANTS = 64; // kills every thornbush/beanstalk in the world
+constexpr int32_t GR_ITEM_GLOWS = 512; // defined in the original but never read there either
 constexpr int32_t INACTIVE = 0;
 constexpr int32_t ACTIVE = 1;
 constexpr int32_t REMOVED = 2;
@@ -24,7 +50,7 @@ constexpr int32_t FOR_OWNERS = 2;
 constexpr int32_t FOR_OTHERS = 3;
 constexpr int32_t FOR_ALL = 4;
 
-template <typename Host> struct GoalRulesBrain : Host {
+template <typename Host> struct GoalRules : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -73,6 +99,12 @@ template <typename Host> struct GoalRulesBrain : Host {
 	bool to_rest = false;
 	bool to_everyone = false;
 	int32_t owned_by = 0;
+	int32_t team_no = 0; // whom it is for; 0, anyone
+
+	// Whether it is for a wizard of side.
+	bool is_for(int32_t side) {
+		return team_no == 0 || side == team_no;
+	}
 
 	// Whether whoever is setting it off can. If they can't, its else_goal is.
 	bool met() {
@@ -93,7 +125,7 @@ template <typename Host> struct GoalRulesBrain : Host {
 	}
 
 	bool meets() {
-		if (!this->for_side()) {
+		if (this->anyone() && !is_for(this->by_side())) {
 			return false;
 		}
 		if (goal_is_active != 0 && this->state_of(goal_is_active) != ACTIVE) {
@@ -258,8 +290,8 @@ template <typename Host> struct GoalRulesBrain : Host {
 	}
 };
 
-// The host, as src/brains/goal_rules_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -268,7 +300,7 @@ template <typename Body> struct host {
 	Body * body = nullptr;
 
 protected:
-	bool for_side() { return body->for_side(); }
+	bool anyone() { return body->anyone(); }
 	int32_t by_side() { return body->by_side(); }
 	int32_t state_of(int32_t goal) { return body->state_of(goal); }
 	bool all_are(int32_t group, int32_t state) { return body->all_are(group, state); }
@@ -291,7 +323,7 @@ protected:
 	void remove_self() { body->remove_self(); }
 };
 
-// The script on a body: GoalRulesBrain<host<Body>>.
-template <typename Body> using brain = GoalRulesBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = GoalRules<host<Body>>;
 
 } // namespace goal_rules

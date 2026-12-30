@@ -48,13 +48,13 @@ func test_a_missile_outliving_its_caster_still_deals_its_damage() -> void:
 	assert_eq(typeof(m.owner_node), TYPE_NIL, "the freed caster is dropped, not just dangling")
 
 	m._met = target
-	m._brain.hit()
-	assert_eq(target.damage_taken, MagicMissile.MISSILE_DAMAGE, "the hit still lands")
+	m.hit()
+	assert_eq(target.damage_taken, MagicMissile.MAGIC_DAMAGE, "the hit still lands")
 	assert_eq(target.credited, [null], "credited to nobody, rather than refused outright")
 
 
 ## The drop hangs off the host tick, so a subclass that replaces _physics_process instead of
-## _host_physics has to call it itself (Bird), and a class that is not a Projectile at all
+## think() has to call it itself (Bird), and a class that is not a Projectile at all
 ## (RollingStone, Satchel, every summon) needs its own. One that forgets loses every hit made
 ## after its caster left — silently, since the error names only the damage helper. Checked
 ## against the source because there is no runtime seam that would catch a missing call.

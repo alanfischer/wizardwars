@@ -10,9 +10,9 @@ const GROUND_FREEZE_RADIUS := 1.0
 
 func _init() -> void:
 	super()
-	_kind = RayBrain.Kind.FREEZE
+	_kind = Kind.FREEZE
 	_damage_type = GameConsts.DamageType.ICE
-	mana_cost = RayBrain.FREEZE_MANA
+	mana_cost = FREEZE_MANA
 
 
 func _get_outer_beam_color() -> Color:

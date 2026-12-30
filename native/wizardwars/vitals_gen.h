@@ -1,17 +1,18 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/vitals_brain.gd, whose host is src/brains/vitals_brain_host.gd: edit
-// those, not this. gdsub.py --check says whether it is up to date.
+// Made by lite-godot's tools/gdsub.py from src/shared/vitals.gd, which is its own host: edit
+// that, not this. gdsub.py --check says whether it is up to date.
 //
-// The health of whatever can be felled and is no player: a plant, a beast, a thing. It may mend itself, so much every so often. One
-// copy for every build: Godot runs this (src/behaviors/health_behavior.gd extends it), and the native builds its C++
-// (native/wizardwars/vitals_gen.h, made by extern/lite-godot/tools/gdsub.py). Seconds.
+// The health of whatever can be felled and is no player: a plant, a beast, a thing. It may mend itself, so much every so often.
+// Seconds.
 #pragma once
 #include <stdint.h>
 
 namespace vitals {
 
-template <typename Host> struct VitalsBrain : Host {
+template <typename Host> struct Vitals : Host {
 	using real = typename Host::real;
 	using Host::Host;
+
+	static constexpr real BURSTS_OVER = Host::lit(30.0); // a killing blow harder than this leaves no body (CBaseEntity::TakeDamage's gib rule)
 
 	real health = Host::lit(100.0);
 	real max_health = Host::lit(100.0);
@@ -73,8 +74,8 @@ template <typename Host> struct VitalsBrain : Host {
 	}
 };
 
-// The host, as src/brains/vitals_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -86,7 +87,7 @@ protected:
 	void felled() { body->felled(); }
 };
 
-// The script on a body: VitalsBrain<host<Body>>.
-template <typename Body> using brain = VitalsBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Vitals<host<Body>>;
 
 } // namespace vitals

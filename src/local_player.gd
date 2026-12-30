@@ -853,18 +853,18 @@ func client_bear_morph() -> void:
 
 
 ## Out of mana with a spell held, offline: online the body puppet says so (_on_sync_mana).
-func ran_dry() -> void:
+func _on_mana_dry() -> void:
 	fire.end_hold(self)
 
 
-func drink_at_once(amount: float) -> void:
+func _spend_mana(amount: float) -> void:
 	super(amount)
 	if _hud:
 		_hud.update_mana(mana, max_mana)
 
 
-## Bear/wizard form, offline (BearBrain's), and online what _take_shape shares with it.
-func change(to_bear: bool) -> void:
+## Bear/wizard form, offline, and online what _take_shape shares with it.
+func _change_shape(to_bear: bool) -> void:
 	_rescale_health(EarthWizard.BEAR_MAX_HEALTH if to_bear else Wizard.create(element).max_health)
 	_take_shape(to_bear)
 
@@ -1239,7 +1239,7 @@ func shoot(_cmd, secondary: bool, charge_percent: float) -> int:
 		return FireControl.Shot.REFUSED
 	# Mana gate: sustained weapons already firing only need mana > 0 (drain handles cost).
 	# Discrete weapons and first-fire of sustained weapons need full mana_cost.
-	# HoldBrain knows whether we've already paid the initial cost this hold.
+	# `hold` knows whether we've already paid the initial cost this hold.
 	if weapon.mana_cost > 0.0 and mana < hold.price(weapon.min_mana_to_fire(self), weapon.mana_drain):
 		_play_deny_sound()
 		return FireControl.Shot.DENIED
@@ -2037,7 +2037,7 @@ func _physics_process(delta: float) -> void:
 
 	# Overheal drain
 	if health > max_health:
-		health = maxf(health - GameConsts.OVERHEAL_DRAIN * delta, max_health)
+		health = living.drained(health, max_health, delta)
 		if _hud:
 			_hud.update_health(health, max_health)
 

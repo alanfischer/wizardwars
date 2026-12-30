@@ -5,8 +5,6 @@ extends Node
 ## key on a map entity is NOT one of those questions — see side_at_gate. Split out of
 ## entity_util.gd.
 
-const DoorBrain = preload("res://src/brains/door_brain.gd")
-
 
 ## Returns true if two team numbers are the same team or allied.
 ## Teamless (0) is never friendly with anything.
@@ -21,7 +19,7 @@ func teams_friendly(a_team: int, t_team: int) -> bool:
 
 
 ## The side a gate takes `activator` to be on, ANY_SIDE for what no gate stops: whether they may work an entity
-## keyed to a team is then the brains' (src/brains/door_brain.gd's lets_in). One rule, asked by the door itself, by the
+## keyed to a team is then src/shared/door.gd's lets_in(). One rule, asked by the door itself, by the
 ## triggers that fire doors and by the triggers that are goals in their own right — because the
 ## original asks one rule too. CBaseToggle::UTIL_IsMasterTriggered is the whole criteria check
 ## for a trigger, a door and a button alike, and its team line is the bare
@@ -38,12 +36,12 @@ func teams_friendly(a_team: int, t_team: int) -> bool:
 ## opens nothing — it is there to stop them killing each other.
 func side_at_gate(activator: Node) -> int:
 	if activator == null:
-		return DoorBrain.ANY_SIDE  # a trigger chain with no activator behind it
+		return FuncDoorBase.ANY_SIDE  # a trigger chain with no activator behind it
 	if activator.has_meta(GameConsts.META_IGNORES_TEAM_DOORS):
-		return DoorBrain.ANY_SIDE
+		return FuncDoorBase.ANY_SIDE
 	var team = activator.get("team")
 	if team == null:
-		return DoorBrain.ANY_SIDE  # not something that has a side; nothing to check it against
+		return FuncDoorBase.ANY_SIDE  # not something that has a side; nothing to check it against
 	return int(team)
 
 

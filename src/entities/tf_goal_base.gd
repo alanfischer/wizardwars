@@ -1,91 +1,45 @@
 class_name TFGoalBase
-extends EntityBase
+extends "res://src/shared/goal_rules.gd"
 # Shared TFC goal logic for item_tfgoal, i_t_g, and info_tfgoal.
 # Ported from TFComponent.cpp (checkActivation, processGoals, processEffects).
 
-# What it takes to set a goal off, and what that does, is src/brains/goal_rules_brain.gd's; when it can be, and
-# when it is back, goal_brain.gd's (info_tfgoal is its body) or item_brain.gd's (item_tfgoal). The native
-# builds share all three. The timer has rules of its own, and uses goal_brain.gd for its state and team alone.
-const GoalBrain = preload("res://src/brains/goal_brain.gd")
-const GoalRules = preload("res://src/brains/goal_rules_brain.gd")
-const GoalState = GoalBrain.GoalState
+# What it takes to set a goal off, and what that does, is src/shared/goal_rules.gd's, which this is made of; when it can
+# be, and when it is back, goal.gd's there (info_tfgoal) or item.gd's (item_tfgoal), which are made of this. The timer
+# has rules of its own.
 
-# Activation flags (goal_activation / g_a)
-const GA_PLAYER_TOUCH := 1              # TFGA_TOUCH — activated by a player touch
-const GA_DETPACK_EXPLOSION := 2         # TFGA_EXPLOSION — activated by a detpack/fissure blast in range
-const GA_DROP_ON_DEATH := 4
-const GA_RETURN_ON_DEATH_DROP := 8
-const GA_RETURN_IF_REMOVE_BY_GOAL := 16
-const GA_RETURN_AFTER_PAUSE_REMOVE := 32
-const GA_IF_AP_FAILS_CRITERIA := 64
-const GA_REMOVE_AFTER_PAUSE := 128
-const GA_KEEP_ITEM_WHEN_PLAYER_DIES := 256
-const GA_GLOWS_WHEN_NOT_CARRIED := 512
-const GA_PLAYER_KEEPS_EFFECTS := 1024
-const GA_DROP_MODEL_ON_SPAWN := 2048
-const GA_IS_DROPPABLE := 4096
-const GA_IS_SOLID := 8192
-
-# Effect flags (goal_effects / g_e)
-const GE_AP := 1                       # affect activating player
-const GE_AP_TEAM := 2                  # affect AP's teammates
-const GE_AP_NONTEAM := 4              # affect AP's opposing team
-const GE_NONAP := 8                   # affect everyone except AP
-const GE_EVERYONE := 16               # affect all players
-const GE_SAME_ENVIRONMENT := 32       # affect all in the goal's environment (water vs air)
-const GE_CHECK_APA_INDIVIDUALLY := 64
-
-# Result flags (goal_result / g_r), from TFCGOAL_RESULT_* in tfcentities.h. Only these
-# six exist; other bits appear on shipped maps but are undefined/inert in the original too.
-const GR_REMOVE_IMMEDIATELY := 1   # TFCGOAL_RESULT_SINGLE — RemoveGoal() after firing
-const GR_ENDGAME := 4              # ends the match (see below — no match-end path yet)
-const GR_RESET_SPY := 16           # clears an Ice wizard's disguise (no disguise system yet)
-const GR_FORCE_RESPAWN_NO_DIE := 32
-const GR_DESTROY_PLANTS := 64      # kills every thornbush/beanstalk in the world
-const GR_ITEM_GLOWS := 512         # defined in the original but never read there either
+enum GoalState { INACTIVE, ACTIVE, REMOVED }  # INACTIVE is there to be taken
 
 # --- Parsed properties ---
 var goal_no: int = 0
 var group_no: int = 0
-var brain = _new_brain()
-var rules := GoalRules.new()
-var goal_state: int:
-	get: return brain.state
-	set(value): brain.state = value
-var owned_by: int:           # owned_by
-	get: return rules.owned_by
-	set(value): rules.owned_by = value
-var req_team: int:           # team_no (required team)
-	get: return brain.team_no
-	set(value): brain.team_no = value
+var goal_state: GoalState = GoalState.INACTIVE
+var delay: float = 0.0  # from being set off to doing what it is for
+var wait: float = 0.0   # till it is back; below 0, never (but for something carried, 0)
+var rest: float = 0.0   # from being set off to when it can be again
 var goal_activation: int = 0: # g_a
 	set(value):
 		goal_activation = value
-		rules.reversed = (value & GA_IF_AP_FAILS_CRITERIA) != 0
+		reversed = (value & GA_IF_AP_FAILS_CRITERIA) != 0
 var goal_effects: int = 0:    # g_e
 	set(value):
 		goal_effects = value
-		rules.to_team = (value & GE_AP_TEAM) != 0
-		rules.to_others = (value & GE_AP_NONTEAM) != 0
-		rules.to_rest = (value & GE_NONAP) != 0
-		rules.to_everyone = (value & GE_EVERYONE) != 0
+		to_team = (value & GE_AP_TEAM) != 0
+		to_others = (value & GE_AP_NONTEAM) != 0
+		to_rest = (value & GE_NONAP) != 0
+		to_everyone = (value & GE_EVERYONE) != 0
 var goal_results: int = 0:    # g_r
 	set(value):
 		goal_results = value
-		rules.single = (value & GR_REMOVE_IMMEDIATELY) != 0
+		single = (value & GR_REMOVE_IMMEDIATELY) != 0
 var target_key: String = ""
 
-# For the bots and the siege: what it asks for and gives (the rest of that is rules').
-var item_to_give: int:
-	get: return rules.item_to_give
-var item_is_needed: int:       # items_allowed
-	get: return rules.item_is_needed
+# For the bots and the siege.
 var team_scores: Array[int]:   # increase_team, increase_team1..4
-	get: return [rules.points_own, rules.points_1, rules.points_2, rules.points_3, rules.points_4]
+	get: return [points_own, points_1, points_2, points_3, points_4]
 
 # Whoever is setting it off, as the rules ask about them; null for nobody.
 var _by: Node = null
-var _taker: Node = null  # who the brain is asked to let set it off, for as long as it takes (host only)
+var _taker: Node = null  # who is asking to set it off, for as long as it takes (host only)
 var _area: Area3D  # where it is touched
 
 # Messages (just stored, printed on activation for now)
@@ -116,15 +70,6 @@ var spk_owner: String = ""     # owners_team_speak
 var spk_all: String = ""       # speak
 
 
-func _init() -> void:
-	brain.body = self
-	rules.body = self
-
-
-func _new_brain() -> RefCounted:
-	return GoalBrain.new()
-
-
 func _exit_tree() -> void:
 	pass  # items get reparented — cleanup is in NOTIFICATION_PREDELETE
 
@@ -146,7 +91,7 @@ func _parse_tf_properties(p_ent: Dictionary) -> void:
 	goal_no = parse_int(ent, "goal_no", 0)
 	group_no = parse_int(ent, "group_no", 0)
 	owned_by = parse_int(ent, "owned_by", 0)
-	req_team = parse_int(ent, "team_no", 0)
+	team_no = parse_int(ent, "team_no", 0)
 	goal_activation = parse_int(ent, "goal_activation", 0)
 	if goal_activation == 0:
 		goal_activation = parse_int(ent, "g_a", 0)
@@ -166,59 +111,59 @@ func _parse_tf_properties(p_ent: Dictionary) -> void:
 		_: goal_state = GoalState.INACTIVE
 
 	# Timing
-	brain.delay = parse_float(ent, "delay_time", 0.0)
-	brain.wait = parse_float(ent, "wait", 0.0)
-	brain.rest = parse_float(ent, "active_time", 0.0)
+	delay = parse_float(ent, "delay_time", 0.0)
+	wait = parse_float(ent, "wait", 0.0)
+	rest = parse_float(ent, "active_time", 0.0)
 
 	# Cascading goals
-	rules.goal_to_activate = parse_int(ent, "activate_goal_no", 0)
-	rules.goal_to_inactivate = parse_int(ent, "inactivate_goal_no", 0)
-	rules.goal_to_remove = _parse_int_multi(ent, ["remove_goal_no", "rv_g"])
-	rules.goal_to_restore = _parse_int_multi(ent, ["restore_goal_no", "rs_g"])
-	rules.group_to_activate = parse_int(ent, "activate_group_no", 0)
-	rules.group_to_inactivate = parse_int(ent, "inactivate_group_no", 0)
-	rules.group_to_remove = _parse_int_multi(ent, ["remove_group_no", "rv_gr"])
-	rules.group_to_restore = _parse_int_multi(ent, ["restore_group_no", "rs_gr"])
+	goal_to_activate = parse_int(ent, "activate_goal_no", 0)
+	goal_to_inactivate = parse_int(ent, "inactivate_goal_no", 0)
+	goal_to_remove = _parse_int_multi(ent, ["remove_goal_no", "rv_g"])
+	goal_to_restore = _parse_int_multi(ent, ["restore_goal_no", "rs_g"])
+	group_to_activate = parse_int(ent, "activate_group_no", 0)
+	group_to_inactivate = parse_int(ent, "inactivate_group_no", 0)
+	group_to_remove = _parse_int_multi(ent, ["remove_group_no", "rv_gr"])
+	group_to_restore = _parse_int_multi(ent, ["restore_group_no", "rs_gr"])
 
 	# Item operations
-	rules.item_to_give = parse_int(ent, "items", 0)
-	rules.item_to_remove = parse_int(ent, "axhitme", 0)
-	rules.item_to_return = parse_int(ent, "return_item_no", 0)
-	rules.item_group_to_remove = _parse_int_multi(ent, ["remove_item_group", "r_i_g"])
+	item_to_give = parse_int(ent, "items", 0)
+	item_to_remove = parse_int(ent, "axhitme", 0)
+	item_to_return = parse_int(ent, "return_item_no", 0)
+	item_group_to_remove = _parse_int_multi(ent, ["remove_item_group", "r_i_g"])
 
 	# Spawn operations
-	rules.spawn_to_remove = _parse_int_multi(ent, ["remove_spawnpoint", "rv_s"])
-	rules.spawn_to_restore = _parse_int_multi(ent, ["restore_spawnpoint", "rs_s"])
-	rules.spawn_group_to_remove = _parse_int_multi(ent, ["remove_spawngroup", "rv_s_h"])
-	rules.spawn_group_to_restore = _parse_int_multi(ent, ["restore_spawngroup", "rs_s_h"])
+	spawn_to_remove = _parse_int_multi(ent, ["remove_spawnpoint", "rv_s"])
+	spawn_to_restore = _parse_int_multi(ent, ["restore_spawnpoint", "rs_s"])
+	spawn_group_to_remove = _parse_int_multi(ent, ["remove_spawngroup", "rv_s_h"])
+	spawn_group_to_restore = _parse_int_multi(ent, ["restore_spawngroup", "rs_s_h"])
 
 	# Criteria
-	rules.item_is_needed = parse_int(ent, "items_allowed", 0)
-	rules.item_from_group = _parse_int_multi(ent, ["has_item_from_group", "h_i_g"])
-	rules.item_from_not_group = _parse_int_multi(ent, ["hasnt_item_from_group", "n_i_g"])
-	rules.item_has_moved = parse_int(ent, "if_item_has_moved", 0)
-	rules.item_not_has_moved = parse_int(ent, "if_item_hasnt_moved", 0)
-	rules.goal_is_active = parse_int(ent, "if_goal_is_active", 0)
-	rules.goal_is_inactive = parse_int(ent, "if_goal_is_inactive", 0)
-	rules.goal_is_removed = parse_int(ent, "if_goal_is_removed", 0)
-	rules.group_is_active = parse_int(ent, "if_group_is_active", 0)
-	rules.group_is_inactive = parse_int(ent, "if_group_is_inactive", 0)
-	rules.group_is_removed = parse_int(ent, "if_group_is_removed", 0)
-	rules.else_goal = parse_int(ent, "else_goal", 0)
+	item_is_needed = parse_int(ent, "items_allowed", 0)
+	item_from_group = _parse_int_multi(ent, ["has_item_from_group", "h_i_g"])
+	item_from_not_group = _parse_int_multi(ent, ["hasnt_item_from_group", "n_i_g"])
+	item_has_moved = parse_int(ent, "if_item_has_moved", 0)
+	item_not_has_moved = parse_int(ent, "if_item_hasnt_moved", 0)
+	goal_is_active = parse_int(ent, "if_goal_is_active", 0)
+	goal_is_inactive = parse_int(ent, "if_goal_is_inactive", 0)
+	goal_is_removed = parse_int(ent, "if_goal_is_removed", 0)
+	group_is_active = parse_int(ent, "if_group_is_active", 0)
+	group_is_inactive = parse_int(ent, "if_group_is_inactive", 0)
+	group_is_removed = parse_int(ent, "if_group_is_removed", 0)
+	else_goal = parse_int(ent, "else_goal", 0)
 
 	# Conditional triggers
-	rules.all_active = parse_int(ent, "all_active", 0)
-	rules.all_active_goal = parse_int(ent, "last_impulse", 0)
-	rules.all_carried = parse_int(ent, "distance", 0)
-	rules.all_carried_goal = parse_int(ent, "pain_finished", 0)
-	rules.goal_on_return = parse_int(ent, "impulse", 0)
+	all_active = parse_int(ent, "all_active", 0)
+	all_active_goal = parse_int(ent, "last_impulse", 0)
+	all_carried = parse_int(ent, "distance", 0)
+	all_carried_goal = parse_int(ent, "pain_finished", 0)
+	goal_on_return = parse_int(ent, "impulse", 0)
 
 	# Scoring: count and increase_team go to the activator's team
-	rules.points_own = parse_int(ent, "increase_team", 0) + parse_int(ent, "count", 0)
-	rules.points_1 = parse_int(ent, "increase_team1", 0)
-	rules.points_2 = parse_int(ent, "increase_team2", 0)
-	rules.points_3 = parse_int(ent, "increase_team3", 0)
-	rules.points_4 = parse_int(ent, "increase_team4", 0)
+	points_own = parse_int(ent, "increase_team", 0) + parse_int(ent, "count", 0)
+	points_1 = parse_int(ent, "increase_team1", 0)
+	points_2 = parse_int(ent, "increase_team2", 0)
+	points_3 = parse_int(ent, "increase_team3", 0)
+	points_4 = parse_int(ent, "increase_team4", 0)
 
 	# Player effects — both "health" and "ammo_medikit" heal the activating player
 	var _ent_health := parse_int(ent, "health", 0)
@@ -270,37 +215,32 @@ func _parse_tf_properties(p_ent: Dictionary) -> void:
 		TriggerSystem.register(targetname, self)
 
 
-# --- Setting it off (src/brains/goal_rules_brain.gd) ---
+# --- Setting it off ---
 
 ## Whether player could set it off, as far as what it asks for goes (TFComponent::checkActivation).
 func check_activation(player: Node) -> bool:
 	var was := _by
 	_by = player
-	var met := rules.would_be_met()
+	var could := would_be_met()
 	_by = was
-	return met
-
-
-## check_activation, with what comes of failing it: the else_goal is set off instead.
-func _meets_criteria(player: Node) -> bool:
-	_by = player
-	if rules.met():
-		return true
-	Log.info("%d: blocked (criteria failed)" % goal_no, "tfgoal")
-	return false
+	return could
 
 
 ## All that it does (TFComponent::processGoals). The activating player rides into every cascaded op, matching
 ## the original's DoGoalWork/DoGroupWork(pActivator); no result bit strips it.
 func process_goals(player: Node) -> void:
 	_by = player
-	rules.work()
+	work()
 
 
-# --- The brain's body (goal_brain_host.gd, item_brain_host.gd) ---
+# --- What goal.gd and item.gd ask for ---
 
 func allowed() -> bool:
-	return _meets_criteria(_taker)
+	_by = _taker
+	if met():
+		return true
+	Log.info("%d: blocked (criteria failed)" % goal_no, "tfgoal")
+	return false
 
 
 func give() -> void:
@@ -315,10 +255,10 @@ func set_shown(on: bool) -> void:
 	set_entity_visible(on)
 
 
-# --- The rules' body (goal_rules_brain_host.gd) ---
+# --- What goal_rules.gd asks for ---
 
-func for_side() -> bool:
-	return _by == null or brain.is_for(_get_team(_by))
+func anyone() -> bool:
+	return _by != null
 
 
 func by_side() -> int:
@@ -327,9 +267,9 @@ func by_side() -> int:
 
 func state_of(goal: int) -> int:
 	var g := GoalSystem.get_goal(goal)
-	var state: int = g.goal_state if g else -1
-	Log.info("%d: asks after goal %d: state %d" % [goal_no, goal, state], "tfgoal")
-	return state
+	var its_state: int = g.goal_state if g else -1
+	Log.info("%d: asks after goal %d: state %d" % [goal_no, goal, its_state], "tfgoal")
+	return its_state
 
 
 func all_are(group: int, state: int) -> bool:
@@ -439,10 +379,10 @@ func remove_self() -> void:
 
 func _do(g: Node, op: int) -> void:
 	match op:
-		GoalRules.ACTIVATE: g.goal_activate(_by)
-		GoalRules.INACTIVATE: g.goal_inactivate(_by)
-		GoalRules.REMOVE: g.goal_remove(_by)
-		GoalRules.RESTORE: g.goal_restore(_by)
+		ACTIVATE: g.goal_activate(_by)
+		INACTIVATE: g.goal_inactivate(_by)
+		REMOVE: g.goal_remove(_by)
+		RESTORE: g.goal_restore(_by)
 
 
 ## The goal numbered item, if it is something carried.
@@ -498,9 +438,9 @@ func _apply_player_effects(ap: Node) -> void:
 		if goal_effects & GE_SAME_ENVIRONMENT:
 			# Matches original IsAffectedBy's pointcontents check — e.g. diving
 			# underwater shields a player from the in-air roc2 death cloud.
-			if (req_team == 0 or pt == req_team) and _in_same_environment(p, goal_in_water):
+			if (team_no == 0 or pt == team_no) and _in_same_environment(p, goal_in_water):
 				_apply_effects_to(p)
-		elif rules.touches(is_ap, pt, ap_team):
+		elif touches(is_ap, pt, ap_team):
 			_apply_effects_to(p)
 
 
@@ -668,9 +608,9 @@ func _collect_message_recipients() -> Array:
 func show_return_messages() -> void:
 	var team_text := GoalMessages.translate(msg_return_team)
 	var nonteam_text := GoalMessages.translate(msg_return_nonteam)
-	# owned_by is the flag's own team; falling back to req_team (who may grab it,
+	# owned_by is the flag's own team; falling back to team_no (who may grab it,
 	# often the enemy) keeps "your"/"enemy" wording sane when owned_by is unset.
-	var flag_team := owned_by if owned_by > 0 else req_team
+	var flag_team := owned_by if owned_by > 0 else team_no
 	for r in _collect_message_recipients():
 		var r_team: int = r[1]
 		var pid: int = r[2]
@@ -688,7 +628,7 @@ func show_return_messages() -> void:
 ## Most specific non-empty tier for a recipient, or -1. Tiers: 0=AP, 1=team,
 ## 2=owner, 3=non-team, 4=broadcast.
 func _select_tier(tiers: Array, is_ap: bool, r_team: int, ap_team: int) -> int:
-	return rules.words_for(is_ap, r_team, ap_team, not tiers[0].is_empty(), not tiers[1].is_empty(),
+	return words_for(is_ap, r_team, ap_team, not tiers[0].is_empty(), not tiers[1].is_empty(),
 			not tiers[2].is_empty(), not tiers[3].is_empty(), not tiers[4].is_empty())
 
 

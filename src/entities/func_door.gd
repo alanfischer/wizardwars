@@ -30,11 +30,11 @@ func _ready() -> void:
 	_build_body(aabb)
 	position = _base_position + position1
 
-	if brain.opens_on_touch():
+	if opens_on_touch():
 		_setup_touch_area(aabb)
 
 	Log.debug("func_door '%s': dir=%s aabb_size=%s travel=%.3f speed=%.3f wait=%.1f lip=%.3f pos1=%s pos2=%s" % [
-		name, move_dir, aabb.size, travel, move_speed, wait_time, lip, position1, position2])
+		name, move_dir, aabb.size, travel, move_speed, wait, lip, position1, position2])
 
 
 func _move_open(callback: Callable) -> void:

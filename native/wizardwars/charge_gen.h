@@ -1,10 +1,8 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/charge_brain.gd, whose host is src/brains/charge_brain_host.gd: edit
-// those, not this. gdsub.py --check says whether it is up to date.
+// Made by lite-godot's tools/gdsub.py from src/shared/charge.gd, which is its own host: edit
+// that, not this. gdsub.py --check says whether it is up to date.
 //
-// A spell that is held to charge and cast by letting go, the Spot Bolt: how long it has been, what that is worth, and what comes of
-// too long. One copy for every build: Godot runs this (src/weapons/spotbolt_weapon.gd for the caster's own view,
-// src/behaviors/charge_behavior.gd on the server), and the native builds its C++ (native/wizardwars/charge_gen.h, made by
-// extern/lite-godot/tools/gdsub.py). Metres and seconds.
+// A spell that is held to charge and cast by letting go, the Spot Bolt: how long it has been, what that is worth, and what
+// comes of too long. Metres and seconds.
 #pragma once
 #include <stdint.h>
 
@@ -12,7 +10,7 @@ namespace charge {
 
 constexpr int32_t DAMAGE = 80; // of a whole charge
 
-template <typename Host> struct ChargeBrain : Host {
+template <typename Host> struct Charge : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
@@ -64,8 +62,8 @@ template <typename Host> struct ChargeBrain : Host {
 	}
 };
 
-// The host, as src/brains/charge_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -77,7 +75,7 @@ protected:
 	void backfire() { body->backfire(); }
 };
 
-// The script on a body: ChargeBrain<host<Body>>.
-template <typename Body> using brain = ChargeBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Charge<host<Body>>;
 
 } // namespace charge

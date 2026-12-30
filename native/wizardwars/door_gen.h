@@ -1,9 +1,8 @@
-// Made by lite-godot's tools/gdsub.py from src/brains/door_brain.gd, whose host is src/brains/door_brain_host.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/shared/door.gd, on src/shared/gate.gd, whose host is src/entities/entity_base.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
-// A door, or a button: when it opens, how long it waits, when it shuts, and what it does when someone is in its way.
-// One copy for every build: Godot runs this (src/entities/func_door_base.gd), and the native builds its
-// C++ (native/wizardwars/door_gen.h, made by extern/lite-godot/tools/gdsub.py). Metres and seconds.
+// A door, or a button: when it opens, how long it waits, when it shuts, and what it does when someone is in its way. Metres and
+// seconds.
 #pragma once
 #include <stdint.h>
 
@@ -19,15 +18,18 @@ constexpr int State_size = 4;
 constexpr const char * State_names[] = { "AT_BOTTOM", "GOING_UP", "AT_TOP", "GOING_DOWN" };
 
 constexpr int32_t ANY_SIDE = -1; // of someone no team gate asks about
+constexpr int32_t SF_START_OPEN = 1;
+constexpr int32_t SF_NO_AUTO_RETURN = 32;
+constexpr int32_t SF_USE_ONLY = 256;
 
-template <typename Host> struct DoorBrain : Host {
+template <typename Host> struct Door : Host {
 	using real = typename Host::real;
 	using Host::Host;
 
+	int32_t team_no = 0; // the map's key: whom it is for; 0, anyone
 	State state = State::AT_BOTTOM;
 	real wait = Host::lit(3.0); // at the top, till it shuts by itself; below 0, never
 	real damage = Host::lit(0.0);
-	int32_t team_no = 0; // whom it opens to; 0, anyone
 	bool named = false; // it has a targetname: something else opens it
 	bool use_only = false;
 	bool no_auto_return = false;
@@ -36,10 +38,14 @@ template <typename Host> struct DoorBrain : Host {
 	real wait_left = Host::lit(0.0);
 	bool pending_flip = false; // a toggle that landed mid-move; applied once the door settles
 
-	// Whether it opens to a wizard of side.
-	bool lets_in(int32_t side) {
-		return team_no == 0 || side == ANY_SIDE || side == team_no;
+	// --- src/shared/gate.gd's
+
+	// Whether it is for a wizard of side_of.
+	bool lets_in(int32_t side_of) {
+		return team_no == 0 || side_of == ANY_SIDE || side_of == team_no;
 	}
+
+	// --- src/shared/door.gd's
 
 	// Whether walking up to it opens it.
 	bool opens_on_touch() {
@@ -141,8 +147,8 @@ template <typename Host> struct DoorBrain : Host {
 	}
 };
 
-// The host, as src/brains/door_brain_host.gd: each function hands on to the body
-// by the same name. The script's floats are thousandths here: metres as millimetres,
+// The host: what the script asks for and doesn't define, each handed on to the body's
+// of the same name. The script's floats are thousandths here: metres as millimetres,
 // seconds as milliseconds.
 template <typename Body> struct host {
 	using real = int32_t;
@@ -155,11 +161,11 @@ protected:
 	void fall() { body->fall(); }
 	void at_top() { body->at_top(); }
 	void at_bottom() { body->at_bottom(); }
-	void hurt_blocker(real damage) { body->hurt_blocker(damage); }
+	void hurt_blocker(real amount) { body->hurt_blocker(amount); }
 	void reverse_gang() { body->reverse_gang(); }
 };
 
-// The script on a body: DoorBrain<host<Body>>.
-template <typename Body> using brain = DoorBrain<host<Body>>;
+// The script on a body.
+template <typename Body> using rules = Door<host<Body>>;
 
 } // namespace door

@@ -6,11 +6,16 @@ extends "res://src/weapons/melee_weapon.gd"
 ## staff can be taken out of the hand (ELA Edition): every other surface is hidden, and no staff
 ## model goes on the third-person body. Empty: the staff can't be separated from this hand.
 @export var bare_hand_surfaces: Array[int] = []
-@export var melee_damage := StaffBrain.DAMAGE
-@export var melee_range := StaffBrain.REACH
+@export var melee_damage := DAMAGE
+@export var melee_range := REACH
 
 const COMBO_HITS := 5  # clashes each partner must land before the spell drops
 const CLASH_SOUNDS := ["spells/staff_combo1.wav", "spells/staff_combo2.wav"]
+
+
+func _init() -> void:
+	cooldown = COOLDOWN
+	auto_repeat = true
 
 
 func precache() -> void:
@@ -56,14 +61,12 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 	return true
 
 
-# --- The brain's body (staff_brain_host.gd) ---
-
 func strike(damage: float) -> void:
-	if not NetworkManager.is_authoritative_fire(_swinger):
+	if not NetworkManager.is_authoritative_fire(_caster):
 		return
 	var target := Combat.find_damageable(_met.collider)
-	if target != null and not _combo_swing(_swinger, target):
-		target.take_damage(damage, GameConsts.DamageType.PHYSICAL, _swinger)
+	if target != null and not _combo_swing(_caster, target):
+		target.take_damage(damage, GameConsts.DamageType.PHYSICAL, _caster)
 
 
 ## Host only. Two allied wizards beating their staves together, the way the original mod did it:

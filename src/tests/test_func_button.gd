@@ -105,6 +105,6 @@ func test_pressed_button_draws_alternate_textures() -> void:
 	b.trigger(null, TriggerSystem.Type.TOGGLE)
 	assert_eq(mesh.get_instance_shader_parameter(&"entity_frame"), 1.0, "pressed: alternate textures")
 	assert_eq(b._get_sync_state().get("frame"), 1, "and the frame goes to clients")
-	b._door_go_down()
+	b.close()
 	assert_eq(mesh.get_instance_shader_parameter(&"entity_frame"), 0.0, "returning: normal textures")
 	assert_eq(b._get_sync_state().get("frame"), 0, "the return is synced too")

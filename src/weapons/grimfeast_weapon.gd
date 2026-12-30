@@ -1,16 +1,12 @@
 class_name GrimfeastWeapon
-extends Weapon
+extends "res://src/shared/grimfeast.gd"
 
-## The rules are RiteBrain's, which the native builds share; this is its body.
-const RiteBrain = preload("res://src/brains/rite_brain.gd")
-
-var _caster: Node3D
-var _ate := false
+## The necromancer's meal: a body near is gone, and the caster is whole and more.
 
 
 func _init() -> void:
-	cooldown = RiteBrain.GRIMFEAST_COOLDOWN
-	mana_cost = RiteBrain.GRIMFEAST_MANA
+	cooldown = COOLDOWN
+	mana_cost = MANA
 
 
 func precache() -> void:
@@ -23,25 +19,16 @@ func fire(attacker: Node3D, _aim_from: Vector3 = Vector3.INF, _aim_dir: Vector3 
 		_fire_tail(attacker)
 		return true
 
-	_caster = attacker
-	_ate = false
-	var brain := RiteBrain.new()  # one a cast: kept, it and the weapon would hold each other
-	brain.body = self
-	brain.cast(RiteBrain.Kind.GRIMFEAST)
-	_caster = null
-	if not _ate:
+	if not _ask(cast, attacker):
 		SoundSystem.play_3d("spells/combos/comet_miss.wav", attacker.global_position)
 	_fire_tail(attacker)
 	return true
 
 
-# --- The brain's body (rite_brain_host.gd) ---
-
 func eat(radius: float) -> bool:
 	var target := _find_target(_caster, radius)
 	if target == null:
 		return false
-	_ate = true
 	SoundSystem.play_3d("spells/necro_grimfeast.wav", _caster.global_position)
 	target._entity.destroy()
 	return true

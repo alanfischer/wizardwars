@@ -6,15 +6,13 @@ extends Bolt
 ## whoever it hits, and it presses whatever it lands on, so those two classes work a button or
 ## a door from across a room (proj_mindmissle, projectiles.cpp).
 
-const MISSILE_SPEED := BoltBrain.MIND_SPEED
-const MISSILE_DAMAGE := BoltBrain.MIND_DAMAGE
 const PUNCH_ROLL := 20.0        # degrees either way, as GoldSrc's own RANDOM_FLOAT(-20,20)
 const SPRITE := "sprites/xspark1.spr"
 const HIT_SOUND := "weapons/xbow_hitbod1.wav"
 
 
 func setup(data: Dictionary, is_host := true) -> void:
-	_setup_bolt(BoltBrain.Kind.MIND, data, is_host)
+	_setup_bolt(Kind.MIND, data, is_host)
 
 
 func _ready() -> void:

@@ -43,7 +43,7 @@ func test_still_target_is_not_led() -> void:
 ## The invariant that matters: the shot and the target reach the aim point at the same moment.
 func test_lead_solves_the_intercept() -> void:
 	var vel := Vector3(8.0, 0.0, 0.0)   # strafing across at sv_maxspeed
-	var speed := 50.0                    # MagicMissile.MISSILE_SPEED
+	var speed := 50.0                    # MagicMissile.MAGIC_SPEED
 	_fresh(vel)
 	var tgt := Vector3(0.0, 0.0, -20.0)
 	var lead: Vector3 = _brain._lead_point(tgt, speed)

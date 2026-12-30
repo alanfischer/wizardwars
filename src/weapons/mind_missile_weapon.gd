@@ -4,9 +4,8 @@ extends Weapon
 ## Mind Missile — Ice and Wind's opening spell. Half the magic missile's rate for twice its
 ## damage and twice its cost, and it presses what it hits (mindmisslespell.cpp).
 
-const BoltBrain = preload("res://src/brains/bolt_brain.gd")
-const COOLDOWN := BoltBrain.MIND_COOLDOWN
-const MANA_COST := BoltBrain.MIND_MANA
+const COOLDOWN := Bolt.MIND_COOLDOWN
+const MANA_COST := Bolt.MIND_MANA
 
 
 func _init() -> void:
@@ -34,7 +33,7 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 		var aim := Combat.get_aim(attacker, aim_from, aim_dir)
 		# Off the left hand, like the magic missile (vOrigin - v_right * 8).
 		var spawn_pos := Combat.get_spawn_pos(aim, attacker,
-				-GeomUtil.perpendicular_axes(aim.aim_dir)[0] * BoltBrain.SIDE)
+				-GeomUtil.perpendicular_axes(aim.aim_dir)[0] * Bolt.SIDE)
 
 		NetworkManager.spawn_projectile("res://src/projectiles/mind_missile.gd", {
 			"position": spawn_pos,

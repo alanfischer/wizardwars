@@ -1,7 +1,7 @@
 extends "res://src/tests/test_base.gd"
 ## What flies after someone, rolls, or changes the wizard: the skull, the bird, the stone, the comet's choice of whom, Sacrifice,
-## Grimfeast, a held spell's mana and the bear. By what each does to whoever is there, so that it holds whichever script has its
-## rules (src/brains/).
+## Grimfeast, a held spell's mana and the bear. By what each does to whoever is there, so that it holds wherever its
+## rules are.
 ##
 ## Scene-run only (needs autoloads): res://src/tests/run_tests.tscn.
 

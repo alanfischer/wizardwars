@@ -12,7 +12,7 @@ func _init() -> void:
 func _make_fireball() -> Weapon:
 	var w = FireballWeapon.new()
 	w.bot_range = 30.0  # ranged AoE projectile
-	w.bot_lead_speed = Fireball.FIREBALL_SPEED
+	w.bot_lead_speed = Fireball.SPEED
 	w.element = element
 	w.hand_model_path = "models/hands/fire.mdl"
 	w.hand_idle_anim = "fireballidle"

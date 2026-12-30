@@ -1,17 +1,13 @@
 class_name ChargeBehavior
-extends RefCounted
+extends "res://src/shared/charge.gd"
 
 ## Server-authoritative charge state for charging weapons (Spot Bolt). The server owns the
 ## timer, decides the overcharge backfire, and derives the fired strength from `time` — the
-## client's local charge is purely predictive. Held by Player as `charge`.
+## client's local charge is purely predictive. How long it has been, and when that is too long, is
+## src/shared/charge.gd's. Held by Player as `charge`.
 
 ## -1 means no charge is in progress.
 var weapon_idx := -1
-var time: float:
-	get: return _clock.time
-
-## How long it has been, and when that is too long, which the native builds share.
-var _clock := preload("res://src/brains/charge_brain.gd").new()
 var _host: Node3D
 
 
@@ -21,7 +17,7 @@ func initialize(host: Node3D) -> void:
 
 ## Server: begin charging a charging weapon, on the command that pressed attack. Validates the slot
 ## and mana before arming the timer; false = refused.
-func begin(idx: int) -> bool:
+func start(idx: int) -> bool:
 	if _host.is_dead or idx < 0 or idx >= _host.weapons.size():
 		return false
 	var charging_weapon: Weapon = _host.weapon_at(idx)
@@ -29,13 +25,13 @@ func begin(idx: int) -> bool:
 		return false
 	if charging_weapon.mana_cost > 0.0 and _host.mana < charging_weapon.mana_cost:
 		return false
-	_clock.begin()
+	begin()
 	weapon_idx = idx
 	return true
 
 
 func clear() -> void:
-	_clock.clear()
+	super()
 	weapon_idx = -1
 
 
@@ -55,12 +51,10 @@ func tick(delta: float) -> void:
 		return
 	# The clock always advances (charge_percent_at reads it); overcharge_time() == 0
 	# just means this weapon never backfires.
-	_clock.body = self  # for the call alone, or the two would hold each other
-	_clock.think(delta, charging_weapon.overcharge_time())
-	_clock.body = null
+	think(delta, charging_weapon.overcharge_time())
 
 
-## It went off in the caster's hand (charge_brain_host.gd).
+## It went off in the caster's hand.
 func backfire() -> void:
 	var charged: Weapon = _host.weapon_at(weapon_idx)
 	weapon_idx = -1

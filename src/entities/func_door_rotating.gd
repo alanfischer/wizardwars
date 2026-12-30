@@ -37,7 +37,7 @@ func _ready() -> void:
 	_build_body(aabb)
 	rotation = _base_rotation + angle1
 
-	if brain.opens_on_touch():
+	if opens_on_touch():
 		_setup_touch_area(aabb)
 
 

@@ -1,8 +1,7 @@
 class_name Thornplant
-extends Node3D
+extends "res://src/shared/thornplant.gd"
 
-## How strong it is and when it does what, which the native builds share; this is its body.
-const ThornplantBrain = preload("res://src/brains/thornplant_brain.gd")
+## How strong it is and when it does what is src/shared/thornplant.gd's.
 
 ## What each level looks like.
 const LOOKS := [
@@ -11,15 +10,15 @@ const LOOKS := [
 	{ "model": "models/npc/thornbush3.mdl", "grow": "thornplant2_3_grow", "attack": "thornplant2_3_attack", "idle": "thornplant2_3_idle1" },
 ]
 
-## 0-based index into LOOKS. Rides the snapshot (net_sync_properties) the way the original's model
-## swap (SET_MODEL) rode the entity, so a client that first sees the plant after it grew builds the
-## grown one. The setter is the client's apply point; the host regrows in upgrade().
-var level: int:
-	get: return _brain.level
+## Its level, a 0-based index into LOOKS, as the snapshot carries it (net_sync_properties), the way the original's model
+## swap (SET_MODEL) rode the entity: a client that first sees the plant after it grew builds the
+## grown one. The setter is the client's apply point; the host regrows in grow().
+var net_level: int:
+	get: return level
 	set(value):
-		if value == _brain.level:
+		if value == level:
 			return
-		_brain.level = value
+		level = value
 		if is_node_ready() and not _summon.is_host:
 			_regrow()
 var owner_node: Node3D
@@ -33,7 +32,6 @@ var max_health: float:
 	get: return _summon.max_health
 
 var _summon := SummonBehavior.new()
-var _brain := ThornplantBrain.new()
 var _target: Node3D  # whom it found last
 var _model: Node3D
 var _anim_player: AnimationPlayer
@@ -44,13 +42,12 @@ var _touch_cooldowns: Dictionary = {}  # node -> time of last touch damage
 
 
 func setup(data: Dictionary, is_host := true) -> void:
-	_brain.body = self
 	level = data.get("level", 0)
 	_skip_fade = data.get("skip_fade", false)
 	owner_peer_id = data.get("owner_peer_id", -1)
 	team = data.get("team", GameConsts.Team.NONE)
-	_summon.setup(self, data, is_host, _brain.whole(), _die)
-	_summon.set_regen(ThornplantBrain.MENDS, ThornplantBrain.MENDS_EVERY)
+	_summon.setup(self, data, is_host, whole(), _die)
+	_summon.set_regen(MENDS, MENDS_EVERY)
 
 
 func _ready() -> void:
@@ -61,9 +58,9 @@ func _ready() -> void:
 	_collision_body.collision_mask = 0
 	var col_shape := CollisionShape3D.new()
 	var col_box := BoxShape3D.new()
-	col_box.size = Vector3(ThornplantBrain.SIZE, ThornplantBrain.HEIGHT, ThornplantBrain.SIZE)
+	col_box.size = Vector3(SIZE, HEIGHT, SIZE)
 	col_shape.shape = col_box
-	col_shape.position.y = ThornplantBrain.HEIGHT / 2.0
+	col_shape.position.y = HEIGHT / 2.0
 	_collision_body.add_child(col_shape)
 	_collision_body.set_meta("parent_entity", self)
 	add_child(_collision_body)
@@ -75,9 +72,9 @@ func _ready() -> void:
 	_touch_area.monitoring = true
 	var touch_shape := CollisionShape3D.new()
 	var touch_box := BoxShape3D.new()
-	touch_box.size = Vector3(ThornplantBrain.TOUCH_WIDE, ThornplantBrain.TOUCH_HIGH, ThornplantBrain.TOUCH_WIDE)
+	touch_box.size = Vector3(TOUCH_WIDE, TOUCH_HIGH, TOUCH_WIDE)
 	touch_shape.shape = touch_box
-	touch_shape.position.y = ThornplantBrain.TOUCH_HIGH / 2.0
+	touch_shape.position.y = TOUCH_HIGH / 2.0
 	_touch_area.add_child(touch_shape)
 	add_child(_touch_area)
 
@@ -99,14 +96,12 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(owner_node):
 		owner_node = null
 
-	_brain.think(delta)
+	think(delta)
 	_process_touch_damage(delta)
 
 
-# --- The brain's body (thornplant_brain_host.gd) ---
-
 func _shoots_from() -> Vector3:
-	return global_position + Vector3(0, ThornplantBrain.FROM, 0)
+	return global_position + Vector3(0, FROM, 0)
 
 
 func find(within: float) -> bool:
@@ -130,14 +125,9 @@ func shoot(harm: float, speed: float, spits: bool) -> void:
 
 
 func grow() -> void:
-	_summon.max_health = _brain.whole()
+	_summon.max_health = whole()
 	_summon.health = _summon.max_health
-	_skip_fade = true
-	if _model:
-		_model.queue_free()
-		_model = null
-	_anim_player = null
-	_load_model(true)
+	_regrow()
 
 
 func missing() -> float:
@@ -156,7 +146,7 @@ func _push(target: Node3D, from_pos: Vector3, speed: float) -> void:
 	var diff := target_center - from_pos
 	if diff.length_squared() < 0.0001:
 		return
-	var push_dir := (diff.normalized() + Vector3.UP * ThornplantBrain.LIFT).normalized()
+	var push_dir := (diff.normalized() + Vector3.UP * LIFT).normalized()
 	target.velocity = Combat.push_onto(target.velocity, push_dir, push_dir * speed, true)
 
 
@@ -213,28 +203,10 @@ func _process_touch_damage(_delta: float) -> void:
 		if Teams.teams_friendly(team, target_team):
 			continue
 		var last_touch: float = _touch_cooldowns.get(target, 0.0)
-		if now - last_touch < ThornplantBrain.TOUCH_EVERY:
+		if now - last_touch < TOUCH_EVERY:
 			continue
 		_touch_cooldowns[target] = now
-		target.take_damage(_brain.prick(), GameConsts.DamageType.PHYSICAL, owner_node)
-
-
-func is_growing() -> bool:
-	return _brain.growing
-
-
-func wants_nothing() -> bool:
-	return _brain.wants_nothing()
-
-
-func mendable() -> bool:
-	return _brain.mendable()
-
-
-## Levels up if not maxed and the caster can afford the full cost; otherwise heals with
-## whatever mana is on hand (1 mana per HP) if the plant is damaged. Returns mana spent.
-func upgrade(full_mana_cost: float, available_mana: float) -> float:
-	return _brain.tend(full_mana_cost, available_mana)
+		target.take_damage(prick(), GameConsts.DamageType.PHYSICAL, owner_node)
 
 
 func take_damage(amount: float, _type: int = GameConsts.DamageType.PHYSICAL, attacker: Node3D = null) -> void:
@@ -287,7 +259,7 @@ func _play_anim(anim_name: String) -> void:
 
 
 func _on_grow_finished(_anim_name: StringName) -> void:
-	_brain.grown()
+	grown()
 	var idle: String = LOOKS[level].idle
 	if _anim_player and _anim_player.has_animation(idle):
 		var idle_res := _anim_player.get_animation(idle)
@@ -296,7 +268,7 @@ func _on_grow_finished(_anim_name: StringName) -> void:
 
 
 func _on_attack_finished(_anim_name: StringName) -> void:
-	_brain.shot()
+	shot()
 	_on_grow_finished(_anim_name)
 
 
@@ -398,12 +370,12 @@ func _animate_gib(node: Node3D) -> void:
 
 ## Animation rides the shared NetInterp slot (see EntityBehavior.set_anim_player).
 func net_sync_properties() -> PackedStringArray:
-	return PackedStringArray([":level", "NetInterp:net_anim"])
+	return PackedStringArray([":net_level", "NetInterp:net_anim"])
 
 
-## Client: the spawner doesn't re-create a plant that levels up, so swap the model in place.
+## Swaps the model in place: on a client too, where the spawner doesn't re-create a plant that levels up.
 func _regrow() -> void:
-	_brain.growing = true
+	growing = true  # on the host it is already
 	if is_instance_valid(_model):
 		_model.queue_free()
 	_model = null

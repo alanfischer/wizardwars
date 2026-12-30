@@ -9,8 +9,6 @@ extends Bolt
 ## a poison missile, green all the way through, which is also what lets him re-element his own
 ## skull with it (see Skull.take_damage).
 
-const MISSILE_SPEED := BoltBrain.MAGIC_SPEED
-const MISSILE_DAMAGE := BoltBrain.MAGIC_DAMAGE
 const PLAIN_COLOR := Color(0.7, 0.8, 1.0)
 
 
@@ -18,7 +16,7 @@ const PLAIN_COLOR := Color(0.7, 0.8, 1.0)
 ## replicated again — unlike a skull's, a missile's type is fixed the moment it is cast.
 func setup(data: Dictionary, is_host := true) -> void:
 	damage_type = data.get("damage_type", GameConsts.DamageType.PHYSICAL)
-	_setup_bolt(BoltBrain.Kind.MAGIC, data, is_host)
+	_setup_bolt(Kind.MAGIC, data, is_host)
 
 
 func _ready() -> void:

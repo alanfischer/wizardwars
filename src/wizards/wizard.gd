@@ -13,7 +13,7 @@ var weapons: Array[Weapon] = []
 func _make_missile(hand_model: String, damage_type := GameConsts.DamageType.PHYSICAL) -> Weapon:
 	var w := MissileWeapon.new()
 	w.damage_type = damage_type
-	w.bot_lead_speed = MagicMissile.MISSILE_SPEED
+	w.bot_lead_speed = MagicMissile.MAGIC_SPEED
 	return _dress_missile(w, hand_model, 35.0)
 
 
@@ -21,7 +21,7 @@ func _make_missile(hand_model: String, damage_type := GameConsts.DamageType.PHYS
 ## same hand: the original gives both spells FPANIMS_MMIDLE/MMFIRE, so only the missile differs.
 func _make_mind_missile(hand_model: String) -> Weapon:
 	var w := MindMissileWeapon.new()
-	w.bot_lead_speed = MindMissile.MISSILE_SPEED
+	w.bot_lead_speed = MindMissile.MIND_SPEED
 	return _dress_missile(w, hand_model, 30.0)
 
 

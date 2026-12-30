@@ -79,13 +79,13 @@ func tick(delta: float) -> void:
 func on_damage_dealt(target: Node, damage_type: int, attacker: Node3D) -> void:
 	if attacker and Teams.nodes_friendly(attacker, target):
 		return
-	match damage_type:
-		GameConsts.DamageType.DEATH:
-			apply_status(target, GameConsts.StatusType.POISON)
-		GameConsts.DamageType.FIRE:
-			apply_status(target, GameConsts.StatusType.BURNING)
-		GameConsts.DamageType.ICE:
-			apply_frost(target, StatusLogic.FROST_DURATION)
+	match _logic.left_by(damage_type):
+		GameConsts.StatusType.NONE:
+			pass
+		GameConsts.StatusType.FROSTED:
+			apply_frost(target, StatusLogic.Ailments.FROST_TIME)
+		var status:
+			apply_status(target, status)
 
 
 func _sync_status_to_local_player(target: Node, status_type: int, active: bool) -> void:

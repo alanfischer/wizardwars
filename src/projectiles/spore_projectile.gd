@@ -1,12 +1,12 @@
 class_name SporeProjectile
 extends Bolt
 
-## Poison spore projectile fired by a full-grown thornplant: a bolt (bolt_brain.gd) that poisons.
+## Poison spore projectile fired by a full-grown thornplant: a bolt (src/shared/bolt.gd) that poisons.
 
 
 func setup(data: Dictionary, is_host := true) -> void:
 	damage_type = GameConsts.DamageType.DEATH
-	_setup_bolt(BoltBrain.Kind.SPORE, data, is_host)
+	_setup_bolt(Kind.SPORE, data, is_host)
 
 
 func _ready() -> void:

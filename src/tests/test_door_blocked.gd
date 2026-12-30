@@ -117,6 +117,29 @@ func test_a_blocked_plat_reverses_whatever_its_wait_says() -> void:
 		"CFuncPlat::Blocked has no wait check — it always goes back")
 
 
+## One nothing triggers goes back down by itself; one with a targetname waits to be told.
+func test_only_a_plat_without_a_name_comes_down_by_itself() -> void:
+	for script in [FuncPlat, FuncPlatRot]:
+		var p = _mover(script, {"wait": "0.2", "height": "16", "speed": "2000"})
+		assert_eq(p.state, FuncDoorBase.State.AT_BOTTOM, "it starts down")
+		p._door_activate()
+		assert_eq(p.state, FuncDoorBase.State.GOING_UP, "stepped on, it rises")
+		await _swing(6)
+		assert_eq(p.state, FuncDoorBase.State.AT_TOP, "and is up")
+		assert_true(p.position.is_equal_approx(p._base_position + p.position1), "where the top is")
+		await _swing(30)
+		assert_eq(p.state, FuncDoorBase.State.AT_BOTTOM, "its wait over, it is down again")
+
+		var named = _mover(script, {"targetname": "lift", "wait": "0.2", "height": "16", "speed": "2000"})
+		await _swing(30)
+		assert_eq(named.state, FuncDoorBase.State.AT_TOP, "a named one stays up")
+		named._door_activate()
+		await _swing(6)
+		assert_eq(named.state, FuncDoorBase.State.AT_BOTTOM, "till it is stepped on")
+		await _swing(30)
+		assert_eq(named.state, FuncDoorBase.State.AT_BOTTOM, "and then stays down")
+
+
 func test_a_blocked_button_stalls_instead_of_reversing() -> void:
 	var b = _slow_mover(FuncRotButton, {
 		"classname": "func_rot_button", "spawnflags": "64", "distance": "90", "wait": "3",

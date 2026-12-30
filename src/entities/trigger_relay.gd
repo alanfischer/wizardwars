@@ -16,8 +16,7 @@ var _is_auto: bool = false
 
 
 func _init() -> void:
-	super()
-	brain.threaded = true  # each trigger is passed on, though the one before is still waiting
+	threaded = true  # each trigger is passed on, though the one before is still waiting
 
 
 func _ready() -> void:
@@ -29,12 +28,10 @@ func _ready() -> void:
 	if _is_auto:
 		# Fire on spawn — defer to next frame so all entities are registered first
 		if _delay_time > 0:
-			_for(null, brain.set_off)
+			_for(null, set_off)
 		else:
-			_for.call_deferred(null, brain.set_off)
+			_for.call_deferred(null, set_off)
 
-
-# --- The brain's body (relay_brain_host.gd) ---
 
 func outputs() -> int:
 	return 1

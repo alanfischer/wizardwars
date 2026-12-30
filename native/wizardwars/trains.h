@@ -1,5 +1,5 @@
 // The map's trains, its func_trains, along their path_corners. When one sets off, for where, how fast and how long it
-// waits is the game's own GDScript, src/brains/train_brain.gd, as the C++ lite-godot's gdsub.py makes of it
+// waits is the game's own GDScript, src/shared/train.gd, as the C++ lite-godot's gdsub.py makes of it
 // (train_gen.h). This is its body, as src/entities/func_train.gd is in Godot: it slides the engine's brush entity, with
 // whoever stands on it (pushers.h).
 //
@@ -45,15 +45,15 @@ public:
 			}
 			const map::entity & is = *b.is;
 			const int32_t flags = is.number("spawnflags");
-			b.solid = !(flags & 8);
+			b.solid = !(flags & ::train::SF_TRAIN_PASSABLE);
 			train & t = train_[count_++];
 			t = train {};
 			t.world = this;
 			t.b = &b;
 			t.mind.body = &t;
 			t.mind.speed = is.number("speed", 100) * mm_a_unit;
-			t.mind.damage = is.thousandths("dmg", 2000);
-			t.mind.holding = flags & 1 || (*is.get("targetname") && !(flags & 4));
+			t.mind.crush = is.thousandths("dmg", 2000);
+			t.mind.holding = flags & ::train::SF_TRAIN_WAIT_RETRIGGER || (*is.get("targetname") && !(flags & ::train::SF_TRAIN_START_ON));
 			t.mind.begin(named(is.get("target")));
 		}
 	}
@@ -102,7 +102,7 @@ private:
 		all * world;
 		int32_t from[3], to[3]; // the leg it is on: Q16 map units from where the map has it
 		int32_t gone_ms, far_ms; // how much of it, of how long
-		::train::brain<train> mind;
+		::train::rules<train> mind;
 
 		const map::entity & at(int32_t c) const { return *world->corner_[c].is; }
 		// Its middle goes to the corner.
@@ -112,12 +112,12 @@ private:
 			for (int k = 0; k < 3; k++)
 				off[k] = at(c).pos[k] - middle[k];
 		}
-		// The brain's (train_brain_host.gd).
+		// What train.gd asks for.
 		int32_t after(int32_t c) { return c < 0 ? -1 : world->named(at(c).get("target")); }
 		int32_t speed_from(int32_t c) { return at(c).number("speed") * mm_a_unit; }
 		int32_t wait_at(int32_t c) { return at(c).thousandths("wait"); }
-		bool holds_at(int32_t c) { return at(c).number("spawnflags") & 1; }
-		bool teleports_to(int32_t c) { return at(c).number("spawnflags") & 2; }
+		bool holds_at(int32_t c) { return at(c).number("spawnflags") & ::train::SF_CORNER_WAIT_RETRIGGER; }
+		bool teleports_to(int32_t c) { return at(c).number("spawnflags") & ::train::SF_CORNER_TELEPORT; }
 		void put(int32_t c) {
 			int32_t off[3];
 			there(c, off);
@@ -138,7 +138,7 @@ private:
 			corner & here = world->corner_[c];
 			if (here.spent)
 				return;
-			here.spent = at(c).number("spawnflags") & 4;
+			here.spent = at(c).number("spawnflags") & ::train::SF_CORNER_FIRE_ONCE;
 			chains::fire(at(c).get("message"), nobody);
 		}
 	};

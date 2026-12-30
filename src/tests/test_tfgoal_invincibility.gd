@@ -82,7 +82,7 @@ func test_death_cloud_spares_invincible_capturer() -> void:
 	capturer.invincible_until = _now() + 11.0
 	var g := _make_goal()
 	g.goal_effects = TFGoalBaseScript.GE_SAME_ENVIRONMENT
-	g.req_team = 0
+	g.team_no = 0
 	g.heal_amount = -5000
 	g._apply_player_effects(capturer)
 	assert_false(capturer.is_dead, "invincible capturer survives the death cloud")
@@ -99,7 +99,7 @@ func _make_water_goal(goal_y: float) -> Node:
 	_root().add_child(g)
 	g.global_position = Vector3(0, goal_y, 0)
 	g.goal_effects = TFGoalBaseScript.GE_SAME_ENVIRONMENT
-	g.req_team = 0
+	g.team_no = 0
 	g.heal_amount = -5000
 	return g
 

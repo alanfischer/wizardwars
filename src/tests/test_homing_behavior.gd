@@ -1,6 +1,6 @@
 extends "res://src/tests/test_base.gd"
 ## HomingBehavior is the shared search-and-chase core the skull and bird fly on: turn rate is
-## capped, a lock is kept until the target dies, and searching is throttled to think_interval.
+## capped, a lock is kept until the target dies, and searching is throttled to looks_every.
 ##
 ## Scene-run only (needs autoloads): res://src/tests/run_tests.tscn.
 
@@ -41,9 +41,9 @@ func _homing(host: Projectile, turn_speed := 90.0, think := 0.1) -> Array:
 	var acq := Acquires.new()
 	var h := HomingBehavior.new()
 	h.initialize(host, 1, acq.on_acquire)
-	h.search_radius = 20.0
-	h.turn_speed = turn_speed
-	h.think_interval = think
+	h.sees = 20.0
+	h.turns = turn_speed
+	h.looks_every = think
 	return [h, acq]
 
 
@@ -55,7 +55,7 @@ func test_acquires_an_enemy_in_range_and_reports_the_lock() -> void:
 	var acq: Acquires = pair[1]
 
 	assert_eq(h.target, null, "starts unlocked")
-	h.steer(Vector3.FORWARD, 0.2)  # delta > think_interval: searches on the first tick
+	h.steered(Vector3.FORWARD, 0.2)  # delta > looks_every: searches on the first tick
 	assert_eq(h.target, enemy, "locks the enemy in range")
 	assert_eq(acq.count, 1, "and reports the lock exactly once")
 
@@ -67,7 +67,7 @@ func test_a_fresh_lock_does_not_steer_on_the_tick_it_acquires() -> void:
 	_target_at(Vector3(5, 0, 0))
 	var h: HomingBehavior = _homing(host)[0]
 
-	var dir := h.steer(Vector3.FORWARD, 0.2)
+	var dir := h.steered(Vector3.FORWARD, 0.2)
 	assert_vec3_almost_eq(dir, Vector3.FORWARD, 0.0001, "direction is untouched while acquiring")
 	assert_ne(h.target, null, "even though the lock landed")
 
@@ -77,9 +77,9 @@ func test_turn_rate_is_capped_by_turn_speed() -> void:
 	var host := _host()
 	_target_at(Vector3(5, 0, 0))
 	var h: HomingBehavior = _homing(host, 90.0)[0]
-	h.steer(Vector3.FORWARD, 0.2)  # acquire
+	h.steered(Vector3.FORWARD, 0.2)  # acquire
 
-	var dir := h.steer(Vector3.FORWARD, 0.1)
+	var dir := h.steered(Vector3.FORWARD, 0.1)
 	var turned := rad_to_deg(Vector3.FORWARD.angle_to(dir))
 	assert_almost_eq(turned, 9.0, 0.01, "turns exactly its 9° budget, not straight at the target")
 	assert_almost_eq(dir.length(), 1.0, 0.0001, "and stays normalized")
@@ -90,11 +90,11 @@ func test_a_faster_turn_speed_closes_the_angle_faster() -> void:
 	_target_at(Vector3(5, 0, 0))
 	var slow: HomingBehavior = _homing(host_slow, 90.0)[0]
 	var fast: HomingBehavior = _homing(host_slow, 360.0)[0]
-	slow.steer(Vector3.FORWARD, 0.2)
-	fast.steer(Vector3.FORWARD, 0.2)
+	slow.steered(Vector3.FORWARD, 0.2)
+	fast.steered(Vector3.FORWARD, 0.2)
 
-	var slow_dir := slow.steer(Vector3.FORWARD, 0.1)
-	var fast_dir := fast.steer(Vector3.FORWARD, 0.1)
+	var slow_dir := slow.steered(Vector3.FORWARD, 0.1)
+	var fast_dir := fast.steered(Vector3.FORWARD, 0.1)
 	assert_gt(Vector3.FORWARD.angle_to(fast_dir), Vector3.FORWARD.angle_to(slow_dir),
 		"the skull's 360 deg/s out-turns the bird's 150")
 
@@ -103,13 +103,13 @@ func test_steering_converges_on_the_target() -> void:
 	var host := _host()
 	_target_at(Vector3(5, 0, 0))
 	var h: HomingBehavior = _homing(host, 90.0)[0]
-	h.steer(Vector3.FORWARD, 0.2)
+	h.steered(Vector3.FORWARD, 0.2)
 
 	var dir := Vector3.FORWARD
 	var to_target := Vector3.RIGHT
 	var prev := dir.angle_to(to_target)
 	for i in 20:
-		dir = h.steer(dir, 0.1)
+		dir = h.steered(dir, 0.1)
 		var angle := dir.angle_to(to_target)
 		assert_lt(angle, prev + 0.0001, "tick %d closes the angle" % i)
 		prev = angle
@@ -120,9 +120,9 @@ func test_an_exactly_aligned_target_snaps_instead_of_dividing_by_zero() -> void:
 	var host := _host()
 	_target_at(Vector3(0, 0, -5))
 	var h: HomingBehavior = _homing(host)[0]
-	h.steer(Vector3.FORWARD, 0.2)
+	h.steered(Vector3.FORWARD, 0.2)
 
-	var dir := h.steer(Vector3.FORWARD, 0.1)
+	var dir := h.steered(Vector3.FORWARD, 0.1)
 	assert_vec3_almost_eq(dir, Vector3.FORWARD, 0.0001,
 		"already-on-target is the max_turn/angle divide-by-zero case; it takes the snap branch")
 
@@ -134,12 +134,12 @@ func test_the_lock_is_kept_while_the_target_lives() -> void:
 	var pair := _homing(host)
 	var h: HomingBehavior = pair[0]
 	var acq: Acquires = pair[1]
-	h.steer(Vector3.FORWARD, 0.2)
+	h.steered(Vector3.FORWARD, 0.2)
 	assert_eq(h.target, first, "locked the only enemy")
 
 	_target_at(Vector3(0, 0, -2))  # much closer
 	for i in 10:
-		h.steer(Vector3.FORWARD, 0.2)
+		h.steered(Vector3.FORWARD, 0.2)
 	assert_eq(h.target, first, "keeps chasing the original despite a nearer enemy")
 	assert_eq(acq.count, 1, "and never re-reports a lock it already had")
 
@@ -151,11 +151,11 @@ func test_a_dead_target_releases_the_lock_and_a_new_one_is_found() -> void:
 	var pair := _homing(host)
 	var h: HomingBehavior = pair[0]
 	var acq: Acquires = pair[1]
-	h.steer(Vector3.FORWARD, 0.2)
+	h.steered(Vector3.FORWARD, 0.2)
 	assert_eq(h.target, first, "locked the nearer enemy first")
 
 	first.is_dead = true
-	h.steer(Vector3.FORWARD, 0.2)
+	h.steered(Vector3.FORWARD, 0.2)
 	assert_eq(h.target, second, "drops the dead one and re-acquires")
 	assert_eq(acq.count, 2, "the second lock is reported too — projectiles re-extend their life")
 
@@ -164,12 +164,12 @@ func test_a_freed_target_releases_the_lock_without_crashing() -> void:
 	var host := _host()
 	var first := _target_at(Vector3(0, 0, -10))
 	var h: HomingBehavior = _homing(host)[0]
-	h.steer(Vector3.FORWARD, 0.2)
+	h.steered(Vector3.FORWARD, 0.2)
 	assert_eq(h.target, first, "locked")
 
 	_spawned.erase(first)
 	first.free()
-	var dir := h.steer(Vector3.FORWARD, 0.2)
+	var dir := h.steered(Vector3.FORWARD, 0.2)
 	assert_eq(h.target, null, "a freed target clears the lock instead of dangling")
 	assert_vec3_almost_eq(dir, Vector3.FORWARD, 0.0001, "and flies straight with nothing to chase")
 
@@ -178,12 +178,12 @@ func test_searching_is_throttled_to_think_interval() -> void:
 	# Searching is a group walk plus an LOS ray per candidate — it must not run every tick.
 	var host := _host()
 	var h: HomingBehavior = _homing(host, 90.0, 0.5)[0]
-	h.steer(Vector3.FORWARD, 0.1)  # first tick: timer 0.0 -> searches, finds nothing, arms 0.5
+	h.steered(Vector3.FORWARD, 0.1)  # first tick: timer 0.0 -> searches, finds nothing, arms 0.5
 
 	var enemy := _target_at(Vector3(0, 0, -5))
-	h.steer(Vector3.FORWARD, 0.1)
+	h.steered(Vector3.FORWARD, 0.1)
 	assert_eq(h.target, null, "the enemy that appeared mid-interval is not seen yet")
-	h.steer(Vector3.FORWARD, 0.4)  # 0.5 s since the interval was armed: think tick due
+	h.steered(Vector3.FORWARD, 0.4)  # 0.5 s since the interval was armed: think tick due
 	assert_eq(h.target, enemy, "and is picked up on the next think tick")
 
 
@@ -194,14 +194,14 @@ func test_a_friendly_is_never_acquired() -> void:
 	var h: HomingBehavior = _homing(host)[0]
 
 	for i in 5:
-		h.steer(Vector3.FORWARD, 0.2)
+		h.steered(Vector3.FORWARD, 0.2)
 	assert_eq(h.target, null, "homing never locks onto its own team")
 
 
 func test_a_target_beyond_search_radius_is_ignored() -> void:
 	var host := _host()
-	_target_at(Vector3(0, 0, -50))  # search_radius is 20
+	_target_at(Vector3(0, 0, -50))  # sees is 20
 	var h: HomingBehavior = _homing(host)[0]
 
-	h.steer(Vector3.FORWARD, 0.2)
+	h.steered(Vector3.FORWARD, 0.2)
 	assert_eq(h.target, null, "out of range stays out of range")

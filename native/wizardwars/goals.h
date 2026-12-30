@@ -1,7 +1,7 @@
 // The map's goals (info_tfgoal and i_t_g: pickups, ww_chasm's crystals, a flag's capture zone) and what it has
 // to be carried (item_tfgoal: the flags), in Team Fortress's rules, which its maps are written in. The rules are the game's own GDScript,
-// as the C++ lite-godot's gdsub.py makes of it: when a goal can be set off and is back (goal_brain.gd), how a
-// flag is taken, dropped and goes home (item_brain.gd), and what each asks for and does (goal_rules_brain.gd).
+// as the C++ lite-godot's gdsub.py makes of it: when a goal can be set off and is back (goal.gd), how a
+// flag is taken, dropped and goes home (item.gd), and what each asks for and does (goal_rules.gd).
 // These are their bodies, as info_tfgoal.gd, item_tfgoal.gd and tf_goal_base.gd are in Godot.
 //
 // Left out: timers (info_tfgoal_timer), grenades, invulnerability, what the announcer says, and whom a goal touches by being under water with them.
@@ -32,8 +32,9 @@ struct thing {
 	touch_box in;
 	int16_t no, group; // the map's numbers for it, 0 for none
 	int8_t by; // the visitor who set it off, or nobody
+	int8_t team_no; // whom it is for, 0 anyone
 	uint8_t was_in; // the visitors in it, a bit each
-	bool open, shown;
+	bool open : 1, shown : 1; // a bit each: there are forty-eight goals
 
 	visitor * who() const; // by, or null
 	bool allowed(); // its rules', of who
@@ -48,7 +49,7 @@ struct thing {
 
 struct goal : thing {
 	bool brush; // where the map has something to see (ww_chasm's crystals), if anything, else a model (ww_wstland4's backpacks)
-	::goal::brain<goal> mind;
+	::goal::rules<goal> mind;
 };
 
 struct item : thing {
@@ -59,14 +60,14 @@ struct item : thing {
 	int8_t sent_by; // home, by what they did, or nobody
 	uint8_t owned_by; // the team whose it is, 0 none
 	bool flag_model; // it looks like a flag, a grail in this game
-	::item::brain<item> mind;
+	::item::rules<item> mind;
 
 	void put(const int32_t at[3]) {
 		memcpy(pos, at, sizeof pos);
 		in.round(pos, metre); // item_tfgoal.gd's TOUCH_RADIUS
 	}
 	void follow(const visitor & v, int32_t ms);
-	// The brain's (item_brain_host.gd).
+	// What item.gd asks for.
 	bool there() { return who() && who()->team; }
 	void attach();
 	void detach() { carrier = nobody; }
@@ -206,11 +207,8 @@ private:
 	bool is_goal(const thing & t) const { return &t >= static_cast<const thing *>(goal_) && &t < static_cast<const thing *>(goal_ + max_goals); }
 	item * item_of(thing * t) { return t && !is_goal(*t) ? static_cast<item *>(t) : nullptr; }
 	item * numbered_item(int32_t no) { return item_of(numbered(no)); }
-	bool is_for(thing & t, int side) const {
-		return is_goal(t) ? static_cast<goal &>(t).mind.is_for(side) : static_cast<item &>(t).mind.is_for(side);
-	}
 	int state_of(const thing & t) const {
-		return is_goal(t) ? static_cast<int>(static_cast<const goal &>(t).mind.state) : static_cast<int>(static_cast<const item &>(t).mind.state);
+		return is_goal(t) ? static_cast<int>(static_cast<const goal &>(t).mind.goal_state) : static_cast<int>(static_cast<const item &>(t).mind.goal_state);
 	}
 	template <class Each> void every(Each each) {
 		for (int i = 0; i < goals_; i++)
@@ -255,13 +253,13 @@ private:
 		t.group = static_cast<int16_t>(e.number("group_no"));
 		t.by = nobody;
 		t.mind.body = &t;
-		t.mind.team_no = e.number("team_no");
+		t.team_no = static_cast<int8_t>(e.number("team_no"));
 		t.mind.delay = e.thousandths("delay_time");
 		t.mind.wait = e.thousandths("wait");
 		t.mind.rest = e.thousandths("active_time");
 		const int32_t state = e.number("goal_state");
-		using of = decltype(t.mind.state);
-		t.mind.state = static_cast<of>(state == 1 ? goal_rules::ACTIVE : state == 3 ? goal_rules::REMOVED : goal_rules::INACTIVE);
+		using of = decltype(t.mind.goal_state);
+		t.mind.goal_state = static_cast<of>(state == 1 ? goal_rules::ACTIVE : state == 3 ? goal_rules::REMOVED : goal_rules::INACTIVE);
 		t.open = t.shown = state != 3;
 	}
 	void add_goal(const map::entity & e);
@@ -276,12 +274,13 @@ struct deed {
 	const map::entity & is;
 	int by; // the visitor who is setting it off, or nobody
 	int32_t effects;
-	goal_rules::brain<deed> mind;
+	goal_rules::rules<deed> mind;
 
 	deed(thing & t, int who) : world(*t.world), from(t), is(*t.is), by(who), effects(0) { mind.body = this; }
 	void read_asks() {
-		goal_rules::brain<deed> & r = mind;
-		r.reversed = activation_of(is) & 64;
+		goal_rules::rules<deed> & r = mind;
+		r.team_no = from.team_no;
+		r.reversed = activation_of(is) & goal_rules::GA_IF_AP_FAILS_CRITERIA;
 		r.item_is_needed = is.number("items_allowed");
 		r.item_from_group = either("has_item_from_group", "h_i_g");
 		r.item_from_not_group = either("hasnt_item_from_group", "n_i_g");
@@ -301,7 +300,7 @@ struct deed {
 		mind.owned_by = is.number("owned_by");
 	}
 	void read_work() {
-		goal_rules::brain<deed> & r = mind;
+		goal_rules::rules<deed> & r = mind;
 		effects = effects_of(is);
 		r.item_to_give = is.number("items");
 		r.owned_by = is.number("owned_by");
@@ -324,16 +323,16 @@ struct deed {
 		r.all_active_goal = is.number("last_impulse");
 		r.all_carried = is.number("distance");
 		r.all_carried_goal = is.number("pain_finished");
-		r.single = results() & 1;
+		r.single = results() & goal_rules::GR_REMOVE_IMMEDIATELY;
 		r.points_own = is.number("increase_team") + is.number("count");
 		r.points_1 = is.number("increase_team1");
 		r.points_2 = is.number("increase_team2");
 		r.points_3 = is.number("increase_team3");
 		r.points_4 = is.number("increase_team4");
-		r.to_team = effects & 2;
-		r.to_others = effects & 4;
-		r.to_rest = effects & 8;
-		r.to_everyone = effects & 16;
+		r.to_team = effects & goal_rules::GE_AP_TEAM;
+		r.to_others = effects & goal_rules::GE_AP_NONTEAM;
+		r.to_rest = effects & goal_rules::GE_NONAP;
+		r.to_everyone = effects & goal_rules::GE_EVERYONE;
 	}
 	int32_t either(const char * key, const char * brief) const { return is.number(key, is.number(brief)); }
 
@@ -353,18 +352,18 @@ struct deed {
 	// goal_activation, or as a pickup that doesn't say has it: by touch.
 	static int32_t activation_of(const map::entity & e) {
 		const int32_t how = nonzero(e, "goal_activation", "g_a");
-		return how || !pickup(e) ? how : 1;
+		return how || !pickup(e) ? how : goal_rules::GA_PLAYER_TOUCH;
 	}
 	static int32_t effects_of(const map::entity & e) { // for whoever sets it off, the same
 		const int32_t whom = nonzero(e, "goal_effects", "g_e");
-		return whom || !pickup(e) ? whom : 1;
+		return whom || !pickup(e) ? whom : goal_rules::GE_AP;
 	}
 
 	visitor * at(int i) const { return i == nobody ? nullptr : &world.visitors_[i]; }
 	bool carries_it(const item * i) const { return i && (i->mind.held ? i->carrier == by : by == nobody); }
 
-	// The rules' (goal_rules_brain_host.gd).
-	bool for_side() { return by == nobody || world.is_for(from, at(by)->side); }
+	// What goal_rules.gd asks for.
+	bool anyone() { return by != nobody; }
 	int32_t by_side() { return by == nobody ? 0 : at(by)->side; }
 	int32_t state_of(int32_t goal) { return world.state_of(goal); }
 	bool all_are(int32_t group, int32_t state) {
@@ -430,18 +429,18 @@ struct deed {
 	void add_score(int32_t team, int32_t points) { world.score[team] += points; }
 	void affect() {
 		const int32_t health = health_of(is) * 1000, mana = mana_of(is) * 1000, points = is.number("frags");
-		const bool back = results() & 32; // TFCGOAL_RESULT_RESPAWN, without dying
+		const bool back = results() & goal_rules::GR_FORCE_RESPAWN_NO_DIE;
 		auto touch = [&](visitor & v) {
 			(health < 0 ? v.hurt : v.heal) += health < 0 ? -health : health;
 			v.points += points;
 			v.sent_back |= back;
 		};
-		if (by != nobody && effects & 1) {
+		if (by != nobody && effects & goal_rules::GE_AP) {
 			touch(*at(by));
 			at(by)->mana += mana;
 			at(by)->took |= health > 0 || mana > 0;
 		}
-		if (!(effects & 32)) // who is in the water, or out of it, with the goal
+		if (!(effects & goal_rules::GE_SAME_ENVIRONMENT)) // who is in the water, or out of it, with the goal
 			for (int i = 0; i < world.num_visitors_; i++)
 				if (at(i)->team && mind.touches(i == by, at(i)->side, by_side()))
 					touch(*at(i));
@@ -547,7 +546,7 @@ inline void item::came_home(bool quiet) {
 	d.read_return();
 	if (!quiet) {
 		const char * const theirs = is->get("noise3"), * const others = is->get("noise4");
-		const int32_t team = d.mind.owned_by > 0 ? d.mind.owned_by : mind.team_no;
+		const int32_t team = d.mind.owned_by > 0 ? d.mind.owned_by : team_no;
 		for (int i = 0; i < world->num_visitors_; i++) {
 			visitor & v = world->visitors_[i];
 			if (const char * said = v.side == team ? theirs : others; *said)
@@ -573,7 +572,7 @@ inline void all::add_goal(const map::entity & e) {
 		g.in.of(*e.shape());
 	else
 		g.in.round(e.pos, metre); // info_tfgoal.gd's
-	g.mind.by_touch = (g.brush || model) && deed::activation_of(e) & 1;
+	g.mind.by_touch = (g.brush || model) && deed::activation_of(e) & goal_rules::GA_PLAYER_TOUCH;
 }
 
 inline void all::add_item(const map::entity & e) {
@@ -588,14 +587,14 @@ inline void all::add_item(const map::entity & e) {
 	t.flag_model = strstr(e.get("mdl"), "flag.mdl");
 	const int32_t how = deed::activation_of(e);
 	t.mind.fixed = e.shape();
-	t.mind.by_touch = t.mind.fixed ? how & 1 : e.number("items") || !e.number("owned_by");
+	t.mind.by_touch = t.mind.fixed ? how & goal_rules::GA_PLAYER_TOUCH : e.number("items") || !e.number("owned_by");
 	t.mind.pause = e.thousandths("pausetime");
-	t.mind.home_when_dropped = how & 8;
-	t.mind.remove_after_pause = how & 128;
-	t.mind.home_after_pause = how & 32;
-	t.mind.home_when_removed = how & 16;
+	t.mind.home_when_dropped = how & goal_rules::GA_RETURN_ON_DEATH_DROP;
+	t.mind.remove_after_pause = how & goal_rules::GA_REMOVE_AFTER_PAUSE;
+	t.mind.home_after_pause = how & goal_rules::GA_RETURN_AFTER_PAUSE_REMOVE;
+	t.mind.home_when_removed = how & goal_rules::GA_RETURN_IF_REMOVE_BY_GOAL;
 	memcpy(t.home, e.pos, sizeof t.home);
-	if (how & 2048) { // put down where it starts
+	if (how & goal_rules::GA_DROP_MODEL_ON_SPAWN) { // put down where it starts
 		int32_t down[3] = { t.home[0], t.home[1] - 100 * metre, t.home[2] };
 		if (mover::probe_level(*walk::world(), t.home, down))
 			t.home[1] = down[1];

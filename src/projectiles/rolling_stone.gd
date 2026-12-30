@@ -1,15 +1,10 @@
 class_name RollingStone
-extends RigidBody3D
+extends "res://src/shared/rolling_stone.gd"
 
 ## Rolling stone projectile — thrown forward, affected by gravity, bounces off
 ## surfaces losing 25% speed each time. Deals 80 damage on direct hit.
-## Its numbers and what it does are StoneBrain's, which the native builds share; this is its body.
+## Its numbers and what it does are src/shared/rolling_stone.gd's.
 
-const StoneBrain = preload("res://src/brains/stone_brain.gd")
-
-## ROLLINGSTONE_VELOCITY, 700 GS * 0.025. Launch speed, and the reference the damage scale
-## and the animation rate are both measured against.
-const SPEED := StoneBrain.SPEED
 ## The hole a stone punches in a pool, against LiquidSounds' 1.0 = a person.
 const SPLASH_SIZE := 0.4
 
@@ -19,8 +14,7 @@ var exclude_rid: RID
 var owner_node: Node3D
 
 var _entity := EntityBehavior.new()
-var _brain := StoneBrain.new()
-var _hit: Object  # what it is up against, for the brain's smash
+var _hit: Object  # what it is up against, for smash()
 var _was_in_contact := false
 var _model: Node3D
 var _anim_player: AnimationPlayer
@@ -34,7 +28,6 @@ func setup(data: Dictionary, is_host := true) -> void:
 	speed = data.get("speed", SPEED)
 	exclude_rid = data.get("exclude_rid", RID())
 	_entity.initialize(self, is_host)
-	_brain.body = self
 	_entry.size = SPLASH_SIZE
 	linear_velocity = direction * speed
 	add_to_group("projectile")
@@ -51,11 +44,11 @@ func _ready() -> void:
 	continuous_cd = true
 	# gravity_scale stays 1.0 — the project default gravity is the world's 20 m/s².
 	var physics_material := PhysicsMaterial.new()
-	physics_material.bounce = StoneBrain.BOUNCE
+	physics_material.bounce = BOUNCE
 	physics_material_override = physics_material
 	var col := CollisionShape3D.new()
 	var sphere := SphereShape3D.new()
-	sphere.radius = StoneBrain.GIRTH
+	sphere.radius = GIRTH
 	col.shape = sphere
 	add_child(col)
 
@@ -82,8 +75,8 @@ func _physics_process(delta: float) -> void:
 	# a freed object at a typed `attacker: Node3D` parameter drops the whole damage call.
 	if not is_instance_valid(owner_node):
 		owner_node = null
-	_brain.think(delta)
-	if not _brain.flying:
+	think(delta)
+	if not flying:
 		return
 
 	if _anim_player and _anim_player.is_playing():
@@ -108,12 +101,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 func _on_physics_collision(_pos: Vector3, target: Object, impact_speed: float) -> void:
 	_hit = target
-	_brain.knock(impact_speed, target != null and target.is_in_group("damageable") \
+	knock(impact_speed, target != null and target.is_in_group("damageable") \
 		and not target.get("is_dead") and not Teams.nodes_friendly(owner_node, target))
 	_hit = null
 
-
-# --- The brain's body (stone_brain_host.gd) ---
 
 func show_bounce() -> void:
 	SoundSystem.play_3d("spells/stone_bounce.wav", global_position)

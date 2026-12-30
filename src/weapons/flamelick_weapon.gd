@@ -6,10 +6,10 @@ extends "res://src/weapons/aimed_burst_weapon.gd"
 
 
 func _init() -> void:
-	_kind = BurstBrain.Kind.FLAME
+	_kind = Kind.FLAME
 	auto_repeat = true
-	cooldown = BurstBrain.FLAME_COOLDOWN
-	mana_cost = BurstBrain.FLAME_MANA
+	cooldown = FLAME_COOLDOWN
+	mana_cost = FLAME_MANA
 
 
 func precache() -> void:
@@ -25,9 +25,6 @@ func play_attack_sound(attacker: Node3D) -> void:
 
 func _show_burst(scene_root: Node, pos: Vector3) -> void:
 	NetworkManager.register_effect(FlamelickEffect.spawn(scene_root, pos), "res://src/effects/flamelick_effect.gd")
-
-
-# --- The brain's body (burst_brain_host.gd) ---
 
 
 func hurt_near(damage: float, radius: float) -> void:

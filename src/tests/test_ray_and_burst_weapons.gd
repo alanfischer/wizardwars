@@ -1,5 +1,5 @@
 extends "res://src/tests/test_base.gd"
-## The rays, lightning and the bursts do through their brains (src/brains/ray_brain.gd, burst_brain.gd) what each spell is meant
+## The rays, lightning and the bursts do what each spell is meant
 ## to: how hard, as what kind of harm, and what comes back to the caster.
 
 
