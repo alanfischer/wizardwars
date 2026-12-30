@@ -3,9 +3,11 @@ extends Weapon
 
 ## Base class for sustained hitscan beam weapons (freeze ray, death ray, life ray) — dual-layer
 ## beam visuals (noisy outer + straight inner core), per-frame tracking, and cleanup.
-## Subclasses override beam colors and implement fire().
+## Subclasses override beam colors and implement fire(). What a beam does to whom it meets is RayBrain's,
+## which the native builds share; this is its body while it casts.
 
-const RANGE := 12.5             # 500 GS * 0.025
+const RayBrain = preload("res://src/brains/ray_brain.gd")
+const RANGE := RayBrain.REACH
 
 const BEAM_BONE := "Bip01 L Finger12"  # GoldSrc attachment point on the hand model
 const BEAM_BONE_FALLBACK := "Bip01 L Finger1"
@@ -23,6 +25,11 @@ const EFFECT_OFFSET := 0.1
 var _outer_beam_id := -1
 var _inner_beam_id := -1
 var _noise_offset := 0.0
+var _kind := RayBrain.Kind.FREEZE
+var _damage_type := GameConsts.DamageType.PHYSICAL
+# Who casts and whom the beam met, for the brain's strike, mend and feed.
+var _caster: Node3D
+var _met: Node
 var _attacker: Node3D
 var _beam_connected := false
 
@@ -31,6 +38,8 @@ func _init() -> void:
 	auto_repeat = true
 	sustained = true
 	bot_range = RANGE  # bots pulse the beam at medium range (each fire() is one damage tick)
+	cooldown = RayBrain.COOLDOWN
+	mana_drain = RayBrain.DRAIN
 
 
 func _get_outer_beam_color() -> Color:
@@ -54,9 +63,31 @@ func _stop_beam(attacker: Node3D, end_anim: String) -> void:
 		anim_player.play(end_anim)
 
 
-## Authority-only; never called with the caster as target. damage_mult is 2.0 on a head hitbox, else 1.0.
-func _apply_ray_hit(_ray_attacker: Node3D, _target: Node, _damage_mult: float = 1.0) -> void:
-	pass
+## Authority-only; never called with the caster as target.
+func _apply_ray_hit(attacker: Node3D, target: Node, head: bool) -> void:
+	_caster = attacker
+	_met = target
+	var brain := RayBrain.new()  # one a pulse: kept, it and the weapon would hold each other
+	brain.body = self
+	brain.land(_kind, Teams.nodes_friendly(attacker, target), head)
+	_caster = null
+	_met = null
+
+
+# --- The brain's body (ray_brain_host.gd) ---
+
+func strike(damage: float) -> void:
+	_met.take_damage(damage, _damage_type, _caster)
+
+
+func mend(health: float) -> void:
+	if _met.has_method("heal"):
+		_met.heal(health, _caster, true)
+
+
+func feed(health: float) -> void:
+	if _caster.has_method("heal"):
+		_caster.heal(health, _caster, true)
 
 
 ## Walk up from a hitscan collider (usually a per-bone hitbox Area3D) to the body that takes the
@@ -80,13 +111,9 @@ func _fire_ray(attacker: Node3D, aim_from: Vector3, aim_dir: Vector3,
 	if NetworkManager.is_authoritative_fire(attacker):
 		if not ray.result.is_empty():
 			var collider: Node = ray.result.collider
-			var damage_mult := 1.0
-			if collider and collider.has_meta("hitbox_group"):
-				if int(collider.get_meta("hitbox_group")) == GameConsts.HITBOX_GROUP_HEAD:
-					damage_mult = GameConsts.HEADSHOT_MULT
 			var target := _resolve_ray_target(attacker, collider)
 			if target:
-				_apply_ray_hit(attacker, target, damage_mult)
+				_apply_ray_hit(attacker, target, Combat.is_head(collider))
 
 		_on_ray_impact(ray.impact_pos)
 		var scene_root := attacker.get_tree().current_scene

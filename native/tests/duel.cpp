@@ -88,8 +88,8 @@ int main(int argc, char ** argv) {
 			const autopilot::bout & b = autopilot::bouts[e];
 			fprintf(stderr, "duel: the %s did %d harm%s%s%s", w.name, b.harm / 1000, b.ailed & 1 << status::POISON ? ", poisoned" : "",
 			    b.ailed & 1 << status::BURNING ? ", burnt" : "", b.ailed & 1 << status::FROSTED ? ", froze" : "");
-			// Poison Missile's and Fireball's; and an Ice Poke that near leaves nobody to freeze.
-			const int should = e == wizards::DEATH ? 1 << status::POISON : e == wizards::FIRE ? 1 << status::BURNING : 0;
+			// Poison, fire and frost; nobody else's spells leave a thing behind.
+			const int should = e == wizards::DEATH ? 1 << status::POISON : e == wizards::FIRE ? 1 << status::BURNING : e == wizards::ICE ? 1 << status::FROSTED : 0;
 			failed |= !b.harm || b.ailed != should;
 			for (int i = 1; i < w.slots; i++)
 				if (spells::here(w.carries[i])) {

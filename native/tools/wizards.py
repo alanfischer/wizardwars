@@ -33,17 +33,26 @@ names = dict(re.findall(r'Element\.([A-Z]+): "([a-z]+)"', one(r"^const ELEMENT_N
 labels = dict(re.findall(r'Element\.([A-Z]+): "([A-Za-z]+)"', one(r"^const ELEMENT_LABELS := \{(.*?)^\}", consts, "ELEMENT_LABELS")))
 
 
+def own_reach(spell):
+    """How far a bot uses a spell whose maker doesn't say: a ray as far as it goes, as RayWeapon has it; any other not at all."""
+    script = read(f"src/weapons/{spell.lower()}_weapon.gd") if os.path.exists(os.path.join(ROOT, f"src/weapons/{spell.lower()}_weapon.gd")) else ""
+    if "extends RayWeapon" not in script:
+        return 0
+    one(r"^\t(bot_range = RANGE)", read("src/weapons/ray_weapon.gd"), "RayWeapon")
+    return float(one(r"^const REACH := ([\d.]+)", read("src/brains/ray_brain.gd"), "RayBrain"))
+
+
 def carried(script, item, what):
     """An item of a wizard's weapons: its spell, the harm it does, and from how far a bot uses it."""
     made = re.fullmatch(r"(\w+)Weapon\.new\(\)", item)
     if made:
-        return made.group(1), "PHYSICAL", 0
+        return made.group(1), "PHYSICAL", own_reach(made.group(1))
     maker, args = re.fullmatch(r"(\w+)\((.*)\)", item).groups()
     here = [t for t in (script, base) if f"func {maker}(" in t][0]
     body = one(rf"^func {maker}\([^\n]*\n(.*?)(?:^func |\Z)", here, f"{what}: {maker}")
     reach = re.search(r"\.bot_range = ([\d.]+)|_dress_missile\(w, hand_model, ([\d.]+)\)", body)
     harm = re.search(r"DamageType\.(\w+)", args)
-    return re.search(r"(\w+)Weapon\.new\(\)", body).group(1), harm.group(1) if harm else "PHYSICAL", float(reach.group(1) or reach.group(2)) if reach else 0
+    return re.search(r"(\w+)Weapon\.new\(\)", body).group(1), harm.group(1) if harm else "PHYSICAL", float(reach.group(1) or reach.group(2)) if reach else own_reach(re.search(r"(\w+)Weapon\.new\(\)", body).group(1))
 
 
 spells, rows = ["STAFF"], []

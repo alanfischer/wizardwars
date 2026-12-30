@@ -149,6 +149,13 @@ class FakeBody:
 	# The comet's.
 	func hunted_dead() -> bool: return _on("dead")
 	func distance() -> float: return _num("distance")
+	# The rays' and the bursts'.
+	func mend(health: float) -> void: _note("mend %.3f" % health)
+	func feed(health: float) -> void: _note("feed %.3f" % health)
+	func land(reach: float) -> void: _note("land %.3f" % reach)
+	func lift(speed: float, radius: float) -> void: _note("lift %.3f %.3f" % [speed, radius])
+	func kick(speed: float) -> void: _note("kick %.3f" % speed)
+	func blow(speed: float, radius: float, damage: float) -> void: _note("blow %.3f %.3f %.3f" % [speed, radius, damage])
 	# The ailments'.
 	func hurt(damage: float) -> void:
 		_note("hurt %.3f" % damage)
@@ -293,6 +300,8 @@ func _play(path: String) -> Variant:
 			"hurt enter": brain.enter(int(w[1]))
 			"hurt empty": brain.empty()
 			"hurt toggle": brain.toggle()
+			"ray land": brain.land(int(w[1]), w[2] == "1", w[3] == "1")
+			"burst cast": brain.cast(int(w[1]))
 			"status poison": said = " -> %d" % int(brain.poison())
 			"status burn": said = " -> %d" % int(brain.burn())
 			"status frost": said = " -> %d" % int(brain.frost(float(w[1])))
@@ -335,7 +344,7 @@ func _play(path: String) -> Variant:
 			"hurt": state = "on %d occupied %d fired %d left %.3f" % [int(brain.on), int(brain.occupied), int(brain.fired), brain.left]
 			"item": state = "state %d held %d moved %d pending %d lying %d %.3f home %d untouched %.3f" % [brain.state, int(brain.held),
 					int(brain.moved), int(brain.pending), int(brain.lying), brain.lie_left, int(brain.going_home), brain.untouched_left]
-			"goal_rules", "spawns": state = "-"
+			"goal_rules", "spawns", "ray", "burst": state = "-"
 			"touch": state = "fired %d rest %.3f" % [int(brain.fired), brain.rest_left]
 			"train": state = "at %d holding %d rolling %d cut %d waiting %d %.3f speed %.3f hurt %.3f" % [brain.corner, int(brain.holding),
 					int(brain.rolling), int(brain.cut_short), int(brain.waiting), brain.wait_left, brain.speed, brain.hurt_left]

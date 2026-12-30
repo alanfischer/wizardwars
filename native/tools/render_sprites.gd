@@ -33,16 +33,17 @@ const BODY := [
 	["die", "die_simple", 4, 0, true],
 ]
 ## Each class's: how its body casts, and by slot, what its hand does with a spell the native builds have: <it>idle, the
-## animation that casts, and in how many frames.
+## animation that casts, and in how many frames: one of a ray's, which is cast anew four times a second while it is held.
 const CLASSES := {
-	"fire": ["fireball", {2: ["magicmissile", "magicmissileshoot", 4], 4: ["fireball", "fireballshoot", 6]}],
-	"ice": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["icepoke", "icepokeshoot", 6]}],
-	"lightning": ["zap", {}],
+	"fire": ["fireball", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["flamelick", "flamelickshoot", 4], 4: ["fireball", "fireballshoot", 6]}],
+	"ice": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["icepoke", "icepokeshoot", 6], 4: ["iceray", "icerayshoot", 1]}],
+	"lightning": ["zap", {2: ["lightningbolt", "lightningboltshoot", 2]}],
 	"earth": ["thornblast", {3: ["thornblast", "thornblastshoot", 5]}],
-	"wind": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4]}],
+	"wind": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["updraft", "updraftshoot", 4]}],
 	"nature": ["thornblast", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["thornblast", "thornblastshoot", 5]}],
-	"life": ["dualmagicmissile", {2: ["doublemagicmissile", "doublemagicmissileshoot", 4]}],
-	"death": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4]}],
+	"life": ["dualmagicmissile", {2: ["doublemagicmissile", "doublemagicmissileshoot", 4], 3: ["liferay", "liferayshoot", 1],
+			4: ["forceblast", "forceblastshoot", 5]}],
+	"death": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["deathray", "deathrayshoot", 1]}],
 	"archmage": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4]}],
 }
 # prop: a model that stands on its origin, alone; cell and span its own.

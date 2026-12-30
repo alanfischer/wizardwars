@@ -32,14 +32,14 @@ In the menu, left and right choose the map, up and down who you are, L and R who
 | Wizard | Spells here, besides the staff |
 |---|---|
 | Archmage | Missile |
-| Sanomancer (life) | Dual Missile |
-| Necromancer (death) | Poison Missile |
-| Pyromancer (fire) | Missile, Fireball |
-| Cryomancer (ice) | Mind Missile, Ice Poke |
-| Fulgomancer (lightning) | none yet |
+| Sanomancer (life) | Dual Missile, Life Ray, Force Blast |
+| Necromancer (death) | Poison Missile, Death Ray |
+| Pyromancer (fire) | Missile, Flame Lick, Fireball |
+| Cryomancer (ice) | Mind Missile, Ice Poke, Freeze Ray |
+| Fulgomancer (lightning) | Lightning Bolt |
 | Phytomancer (nature) | Missile, Thornblast |
 | Geomancer (earth) | Pebbleblast |
-| Aeromancer (wind) | Mind Missile |
+| Aeromancer (wind) | Mind Missile, Updraft |
 
 Their speed, health and spells are the game's own: `native/tools/wizards.py` makes `wizards_gen.h` of its scripts, and
 `native/tests/run.sh` checks that it is up to date. `spells.h` says which spells are here.
@@ -47,6 +47,12 @@ Their speed, health and spells are the game's own: `native/tools/wizards.py` mak
 Looking up and down is slow on a pad, so your shots and your staff aim themselves: face the other wizard, within ten degrees or so,
 and they go as high or as low as they must, and a few degrees to the side. The game itself does not do this. A shot sixty degrees
 or more from them, as a fireball at your own feet is, goes where you look.
+
+Fire burns for five seconds, or till you are in water. Poison lasts till you are healed, or have 1 health left. Ice takes the
+grip from your feet. The screen says which you have, over your health, and the bot has a light on it: orange, green or pale blue.
+
+A body here is one box, so there is no hitting a head for twice the harm, as the game's beams do. An Updraft goes off at whoever
+is in its way; the game's passes through them to the wall behind.
 
 ## One copy of the rules
 
@@ -58,6 +64,9 @@ The rules are GDScript in `src/brains/`, and the game itself runs on them:
 | `fireball_brain.gd`: a fireball's numbers, flight and burst | `Fireball` is its body | `duel.h`'s `ball` |
 | `bolt_brain.gd`: the missiles' and ice shards' numbers, flight and hit | `Bolt` is its body | `duel.h`'s `dart` |
 | `pellets_brain.gd`: a Thornblast's or a Pebbleblast's pellets | `PelletWeapon` is its body | `duel.h`'s `wizard` |
+| `ray_brain.gd`: the three rays' and the lightning bolt's numbers, and what they do to whom they meet | `RayWeapon` and `LightningboltWeapon` are its bodies | `duel.h`'s `arena::pulse` |
+| `burst_brain.gd`: Flame Lick, Updraft and Force Blast | each one's weapon is its body | `duel.h`'s `arena::burst_of` |
+| `status_brain.gd`: burning, poison and frost | `StatusLogic` has one for each target | `duel.h`'s `wizard` |
 | `staff_brain.gd`: a staff's blow | every `Staff` | `duel.h`'s `wizard` |
 | `duel_bot_brain.gd`: this build's simple bot | not used | `duel.h`'s `rival` |
 | `door_brain.gd`: when a door opens, waits, shuts and turns back | `FuncDoorBase` is its body | `doors.h` |
@@ -153,8 +162,7 @@ sides are a little out of place.
 
 ## What is not here yet
 
-- The other spells: the rays, Lightning Bolt, Flame Lick, Updraft and Force Blast, what seeks or rolls, what changes the wizard, and
-  what grows. Burning, poison and frost. So a Poison Missile only hurts as it hits. Satchels.
+- The other spells: what seeks or rolls, what changes the wizard, and what grows. Satchels.
 - Goals on a timer, and the announcer.
 - Of what the maps' scripts do: plants. Of what chains set off: glows, beams and fades of the screen.
 - What turns (doors, buttons, `func_tracktrain` and `func_platrot`), and buttons that are shot: they stand still. `func_plat`, which no

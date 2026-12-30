@@ -382,7 +382,7 @@ inline uint32_t bout_keys(uint32_t ticks_so_far) {
 	}
 	// Once in four ticks you are turned to it; then it is fired at.
 	const uint32_t tick = a.clock() / 50;
-	if (tick % 20 == 18)
+	if (tick % 12 == 10)
 		return act_item_next;
 	if (tick % 4 == 0)
 		loop::place(eye, yaw_of(int64_t(bot.pos[0]) - you.pos[0], int64_t(bot.pos[2]) - you.pos[2]));

@@ -318,16 +318,19 @@ func damage_force(victim: Node3D, damage: float, attacker: Node3D) -> Vector3:
 	return dir.normalized() * minf(damage * _DAMAGE_FORCE_PER_POINT, _DAMAGE_FORCE_MAX)
 
 
+## Whether a hitscan's collider is a body's head: a per-bone hitbox of that group.
+func is_head(collider: Node) -> bool:
+	return collider != null and collider.has_meta("hitbox_group") \
+			and int(collider.get_meta("hitbox_group")) == GameConsts.HITBOX_GROUP_HEAD
+
+
 ## Apply damage to the target of a hitscan ray, honoring headshot multipliers
 ## on per-bone hitbox colliders. Returns true if damage was applied.
 func apply_hitscan_damage(ray: Dictionary, damage: float, damage_type: int, attacker: Node3D) -> bool:
 	if ray.is_empty() or ray.result.is_empty():
 		return false
 	var collider: Node = ray.result.collider
-	var damage_mult := 1.0
-	if collider and collider.has_meta("hitbox_group"):
-		if int(collider.get_meta("hitbox_group")) == GameConsts.HITBOX_GROUP_HEAD:
-			damage_mult = GameConsts.HEADSHOT_MULT
+	var damage_mult := GameConsts.HEADSHOT_MULT if is_head(collider) else 1.0
 	return damage_chain(collider, damage * damage_mult, damage_type, attacker) != null
 
 

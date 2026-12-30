@@ -188,6 +188,14 @@ def comet(rng):
     return lines
 
 
+def ray(rng):
+    return [f"land {rng.randint(0, 3)} {rng.choice('01')} {rng.choice('01')}" for _ in range(20)]
+
+
+def burst(rng):
+    return [f"cast {rng.randint(0, 2)}" for _ in range(10)]
+
+
 def status(rng):
     lines = [f"sense life {rng.choice(['100.000', '12.000', '3.200', '1.000'])}"]
     rules = rng.choice("1110")

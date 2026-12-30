@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "bolt_gen.h"
+#include "burst_gen.h"
 #include "comet_gen.h"
 #include "door_gen.h"
 #include "duel_bot_gen.h"
@@ -25,6 +26,7 @@
 #include "item_gen.h"
 #include "pellets_gen.h"
 #include "potatoc_gen.h"
+#include "ray_gen.h"
 #include "relay_gen.h"
 #include "spawns_gen.h"
 #include "staff_gen.h"
@@ -155,6 +157,13 @@ struct body {
 	// The comet's.
 	bool hunted_dead() { return on("dead"); }
 	real distance() { return sense["distance"]; }
+	// The rays' and the bursts'.
+	void mend(real health) { note(text("mend %.3f", health / 1000.0)); }
+	void feed(real health) { note(text("feed %.3f", health / 1000.0)); }
+	void land(real reach) { note(text("land %.3f", reach / 1000.0)); }
+	void lift(real speed, real radius) { note(text("lift %.3f %.3f", speed / 1000.0, radius / 1000.0)); }
+	void kick(real speed) { note(text("kick %.3f", speed / 1000.0)); }
+	void blow(real speed, real radius, real damage) { note(text("blow %.3f %.3f %.3f", speed / 1000.0, radius / 1000.0, damage / 1000.0)); }
 	// The ailments'.
 	void hurt(real damage) {
 		note(text("hurt %.3f", damage / 1000.0));
@@ -282,9 +291,11 @@ bool play(const std::string & path, std::string & trace) {
 	spawns::brain<body> spn;
 	comet::brain<body> com;
 	status::brain<body> ail;
+	ray::brain<body> beam;
+	burst::brain<body> off;
 	potatoc::brain<body> pot;
 	train::brain<body> tr;
-	tch.body = rel.body = spn.body = com.body = pot.body = ail.body = &b;
+	tch.body = rel.body = spn.body = com.body = pot.body = ail.body = beam.body = off.body = &b;
 	tr.body = &b;
 	b.relay = &rel;
 	trig.body = ball.body = blow.body = blt.body = pel.body = bot.body = dr.body = gl.body = vol.body = it.body = rules.body = &b;
@@ -392,6 +403,10 @@ bool play(const std::string & path, std::string & trace) {
 			said = text(" -> %d", spn.is_home(atoi(w[1].c_str())));
 		else if (what == "spawns pick")
 			said = text(" -> %d", spn.pick(atoi(w[1].c_str()), atoi(w[2].c_str())));
+		else if (what == "ray land")
+			beam.land(static_cast<ray::Kind>(atoi(w[1].c_str())), w[2] == "1", w[3] == "1");
+		else if (what == "burst cast")
+			off.cast(static_cast<burst::Kind>(atoi(w[1].c_str())));
 		else if (what == "status poison")
 			said = text(" -> %d", ail.poison());
 		else if (what == "status burn")
@@ -549,7 +564,7 @@ bool play(const std::string & path, std::string & trace) {
 		else if (kind == "item")
 			state = text("state %d held %d moved %d pending %d lying %d %.3f home %d untouched %.3f", static_cast<int>(it.state), it.held, it.moved, it.pending,
 			    it.lying, it.lie_left / 1000.0, it.going_home, it.untouched_left / 1000.0);
-		else if (kind == "goal_rules" || kind == "spawns")
+		else if (kind == "goal_rules" || kind == "spawns" || kind == "ray" || kind == "burst")
 			state = "-";
 		else if (kind == "touch")
 			state = text("fired %d rest %.3f", tch.fired, tch.rest_left / 1000.0);
