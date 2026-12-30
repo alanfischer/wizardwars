@@ -25,7 +25,7 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 		return false
 	if NetworkManager.is_authoritative_fire(attacker):
 		var aim := Combat.get_aim(attacker, aim_from, aim_dir)
-		var spawn_pos := Combat.get_spawn_pos(aim)
+		var spawn_pos := Combat.get_spawn_pos(aim, attacker)
 
 		NetworkManager.spawn_projectile("res://src/projectiles/bird.gd", {
 			"position": spawn_pos,

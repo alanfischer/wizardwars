@@ -45,13 +45,9 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 		return false
 	if _fires_projectile(attacker):
 		var aim := Combat.get_aim(attacker, aim_from, aim_dir)
-		var spawn_pos := Combat.get_spawn_pos(aim)
-
 		var right: Vector3 = GeomUtil.perpendicular_axes(aim.aim_dir)[0]
-		if _fire_state:
-			spawn_pos += right * LEFT_OFFSET
-		else:
-			spawn_pos -= right * LEFT_OFFSET
+		var spawn_pos := Combat.get_spawn_pos(aim, attacker,
+				right * (LEFT_OFFSET if _fire_state else -LEFT_OFFSET))
 
 		_fire_projectile(attacker, "res://src/projectiles/magic_missile.gd", {
 			"position": spawn_pos,

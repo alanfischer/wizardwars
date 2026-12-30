@@ -218,3 +218,108 @@ func test_a_damageable_projectile_still_contacts_others() -> void:
 	p._trace_step(0.1)
 	assert_eq(p._player_contact(p._step_from, p._step_to, 0.8), enemy,
 		"self-exclusion doesn't blind it to everyone else")
+
+
+# --- Whoever is nearer: a body or the wall behind it ---
+
+## A projectile that keeps what its flight told it.
+class FlightProbe extends Projectile:
+	var met: Object
+	var met_body := false
+
+	func _on_world_hit(result: Dictionary) -> void:
+		met = result.collider
+
+	func _on_actor_hit(victim) -> void:
+		met = victim
+		met_body = true
+
+
+func _flight(from: Vector3, speed: float) -> FlightProbe:
+	var p := FlightProbe.new()
+	_root().add_child(p)
+	p.global_position = from
+	p.direction = Vector3.FORWARD
+	p.speed = speed
+	_spawned.append(p)
+	return p
+
+
+func test_a_body_before_a_wall_is_hit_and_not_the_wall() -> void:
+	# One 60 Hz tick of a magic missile is 0.83 m: the wall behind someone with their back to it is often in the
+	# same tick as they are. Flown from every part of a tick, so that no one phase of it decides.
+	_wall(ORIGIN + Vector3(0, 0, -5.0))
+	var target := _target_at(ORIGIN + Vector3(0, 0, -4.2))
+	await _settle()
+
+	for level: float in [0.0, 0.3, 0.45, 0.7]:  # how far over their middle it passes
+		for phase in 10:
+			var p := _flight(ORIGIN + Vector3(0.0, level, 0.083 * phase), 50.0)
+			p.contact_radius = 0.5
+			for tick in 12:
+				if p.met == null:
+					p._sweep_and_advance(1.0 / 60.0)
+			assert_eq(p.met, target, "%.2f m over their middle, phase %d" % [level, phase])
+
+
+func test_a_wall_before_a_body_is_hit_and_not_the_body() -> void:
+	var wall := _wall(ORIGIN + Vector3(0, 0, -2.0))
+	_target_at(ORIGIN + Vector3(0, 0, -2.8))
+	await _settle()
+
+	var p := _flight(ORIGIN, 50.0)
+	p._sweep_and_advance(0.1)
+	assert_eq(p.met, wall, "whoever is behind it is covered")
+
+
+func test_the_nearer_of_two_bodies_is_hit() -> void:
+	var far := _target_at(ORIGIN + Vector3(0.1, 0, -4.0))
+	var near := _target_at(ORIGIN + Vector3(0, 0, -2.0))
+	await _settle()
+
+	var p := _flight(ORIGIN, 50.0)
+	p._sweep_and_advance(0.1)
+	assert_eq(p.met, near, "not whichever joined the group first")
+	assert_ne(p.met, far, "nor the one behind")
+
+
+func test_the_dead_the_owner_and_bystanders_do_not_stop_a_flight() -> void:
+	var corpse := _target_at(ORIGIN + Vector3(0, 0, -1.5))
+	corpse.is_dead = true
+	var shooter := _target_at(ORIGIN + Vector3(0, 0, -2.5))
+	var spectator := _target_at(ORIGIN + Vector3(0, 0, -3.5))
+	spectator.remove_from_group("damageable")
+	var target := _target_at(ORIGIN + Vector3(0, 0, -4.5))
+	_wall(ORIGIN + Vector3(0, 0, -5.3))
+	await _settle()
+
+	var p := _flight(ORIGIN, 60.0)
+	p.owner_node = shooter
+	p._sweep_and_advance(0.1)
+	assert_eq(p.met, target, "it goes through all three to the one behind them")
+	assert_true(p.met_body, "and tells it as a body's hit")
+
+
+func test_a_shot_at_point_blank_starts_before_whoever_it_is_for() -> void:
+	# It starts 1.2 m from the eye, which is beyond the middle of someone toe to toe.
+	var shooter := _target_at(ORIGIN)
+	var target := _target_at(ORIGIN + Vector3(0, 0, -0.85))
+	await _settle()
+
+	for level: float in [0.0, 0.5, 0.75]:
+		var aim := {"from": ORIGIN + Vector3(0, level, 0), "aim_dir": Vector3.FORWARD, "camera": null}
+		var p := _flight(Combat.get_spawn_pos(aim, shooter), 50.0)
+		p.owner_node = shooter
+		p.contact_radius = 0.5
+		p._sweep_and_advance(1.0 / 60.0)
+		assert_eq(p.met, target, "aimed %.1f m over their middle" % level)
+
+
+func test_a_shot_does_not_start_beyond_a_wall() -> void:
+	var shooter := _target_at(ORIGIN)
+	var wall := _wall(ORIGIN + Vector3(0, 0, -0.8))
+	await _settle()
+
+	var p := _flight(Combat.get_spawn_pos({"from": ORIGIN, "aim_dir": Vector3.FORWARD, "camera": null}, shooter), 50.0)
+	p._sweep_and_advance(1.0 / 60.0)
+	assert_eq(p.met, wall, "the wall it was cast against")

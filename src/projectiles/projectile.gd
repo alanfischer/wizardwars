@@ -70,34 +70,61 @@ func setup(data: Dictionary, is_host := true) -> void:
 
 
 
-## Sweep this tick's motion against world geometry and entity colliders. Returns the ray
-## hit, empty when the path is clear; either way the segment travelled is left in
+## Sweep this tick's motion against world geometry, entity colliders and players, all in one ray,
+## so whatever is nearest is what is hit: someone with their back to a wall, not the wall. Returns
+## the ray hit, empty when the path is clear; either way the segment travelled is left in
 ## _step_from/_step_to, so callers finish the move with `global_position = _step_to`.
 func _trace_step(delta: float) -> Dictionary:
 	_step_from = global_position
 	_step_to = _step_from + direction * speed * delta
 	var params := PhysicsRayQueryParameters3D.create(_step_from, _step_to)
-	params.collision_mask = GameConsts.MASK_WORLD | GameConsts.MASK_ENTITY
+	params.collision_mask = GameConsts.MASK_WORLD | GameConsts.MASK_ENTITY | GameConsts.MASK_PLAYER
+	var excludes: Array[RID] = []
 	if exclude_rid.is_valid():
-		params.exclude = [exclude_rid]
-	return get_world_3d().direct_space_state.intersect_ray(params)
+		excludes.append(exclude_rid)
+	var space := get_world_3d().direct_space_state
+	while true:
+		params.exclude = excludes
+		var result := space.intersect_ray(params)
+		if result.is_empty() or not _is_player(result.collider) or _can_contact(result.collider):
+			return result
+		excludes.append(result.rid)  # the owner, the dead, a spectator: on through them
+	return {}
 
 
-## First damageable actor within `radius` of the segment travelled this host tick, ignoring
-## the owner. Every projectile detonates on the first live body it touches regardless of team
-## — friendly fire is rejected by the target (player.take_damage / dragon.take_damage), not here.
+static func _is_player(collider: Object) -> bool:
+	return (collider is CollisionObject3D
+			and (collider as CollisionObject3D).collision_layer & GameConsts.MASK_PLAYER != 0)
+
+
+## Whether a flight ends at `node`: at anyone live but its owner. Skull and bird are damageable
+## themselves (they can be shot down), so self is ruled out too, or they detonate on tick one at
+## the caster.
+func _can_contact(node: Node) -> bool:
+	if not is_instance_valid(node) or node == self or node == owner_node or node == exclude_node:
+		return false
+	return node.is_in_group(&"damageable") and not node.get("is_dead")
+
+
+## First damageable actor along the segment travelled this host tick whose middle is within
+## `radius` of it, ignoring the owner: the near misses of a path _trace_step found clear, and what
+## has no collider for its ray to meet (a skull, a bird). Every projectile detonates on the first
+## live body it touches regardless of team — friendly fire is rejected by the target
+## (player.take_damage / dragon.take_damage), not here.
 func _player_contact(seg_from: Vector3, seg_to: Vector3, radius := 0.6) -> Node3D:
+	var first: Node3D = null
+	var first_along := INF
 	for node in SpatialQuery.nodes_near_segment(&"damageable", seg_from, seg_to, radius):
-		# Skull and bird are damageable themselves (they can be shot down), so they are in
-		# this very group — self first, or they detonate on tick one at the caster.
-		if node == self or node == owner_node or node == exclude_node or not is_instance_valid(node):
-			continue
-		if node.get("is_dead"):
+		if not _can_contact(node):
 			continue
 		var center: Vector3 = SpatialQuery.collision_center(node)
-		if GeomUtil.dist_to_segment(center, seg_from, seg_to) <= radius:
-			return node
-	return null
+		if GeomUtil.dist_to_segment(center, seg_from, seg_to) > radius:
+			continue
+		var along := (center - seg_from).dot(seg_to - seg_from)
+		if first == null or along < first_along:
+			first = node
+			first_along = along
+	return first
 
 
 ## One host tick of straight-line flight: expire, sweep the path, advance. Every projectile
@@ -116,11 +143,15 @@ func _fly_step(delta: float, life: float) -> void:
 func _sweep_and_advance(delta: float) -> void:
 	_blow(delta)
 	var result := _trace_step(delta)
-	if not result.is_empty():
+	var victim: Node3D = null
+	if result.is_empty():
+		victim = _player_contact(_step_from, _step_to, contact_radius)
+	elif _is_player(result.collider):
+		victim = result.collider
+	else:
 		global_position = result.position
 		_on_world_hit(result)
 		return
-	var victim := _player_contact(_step_from, _step_to, contact_radius)
 	if victim != null:
 		global_position = SpatialQuery.collision_center(victim)
 		_on_actor_hit(victim)
