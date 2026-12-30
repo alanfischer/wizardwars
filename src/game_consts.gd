@@ -36,7 +36,7 @@ const OVERHEAL_DRAIN := 1.0      # HP per second drain back to max_health
 ## a wizard, a dragon, anything that would otherwise leave a corpse. It is the size of the
 ## LAST blow, not the overkill: a fireball bursts a wizard at full health as surely as a dying
 ## one, where a staff never does however little was left.
-const GIB_DAMAGE := 30.0
+const GIB_DAMAGE := preload("res://src/brains/rite_brain.gd").BURSTS_OVER
 
 
 ## Did this blow tear the body apart? Lives here rather than on any one of the things it can

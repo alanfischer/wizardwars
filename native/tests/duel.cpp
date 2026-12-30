@@ -86,11 +86,13 @@ int main(int argc, char ** argv) {
 		for (int e = 0; e < wizards::elements; e++) {
 			const wizards::wizard & w = wizards::all[e];
 			const autopilot::bout & b = autopilot::bouts[e];
-			fprintf(stderr, "duel: the %s did %d harm%s%s%s", w.name, b.harm / 1000, b.ailed & 1 << status::POISON ? ", poisoned" : "",
-			    b.ailed & 1 << status::BURNING ? ", burnt" : "", b.ailed & 1 << status::FROSTED ? ", froze" : "");
-			// Poison, fire and frost; nobody else's spells leave a thing behind.
-			const int should = e == wizards::DEATH ? 1 << status::POISON : e == wizards::FIRE ? 1 << status::BURNING : e == wizards::ICE ? 1 << status::FROSTED : 0;
-			failed |= !b.harm || b.ailed != should;
+			fprintf(stderr, "duel: the %s did %d harm%s%s%s", w.name, b.harm / 1000, b.seen & 1 << status::POISON ? ", poisoned" : "",
+			    b.seen & 1 << status::BURNING ? ", burnt" : "", b.seen & 1 << status::FROSTED ? ", froze" : "");
+			fprintf(stderr, "%s%s%s%s", b.seen & autopilot::a_bear ? ", was a bear" : "", b.seen & autopilot::bit ? ", bit" : "", b.seen & autopilot::ate ? ", ate" : "",
+			    b.seen & autopilot::rose ? ", rose" : "");
+			// Poison, fire and frost; a feast, a bear and its bite, a rise; nobody else's spells do any such thing.
+			const int should = e == wizards::DEATH ? 1 << status::POISON | autopilot::ate : e == wizards::EARTH ? autopilot::a_bear | autopilot::bit : e == wizards::WIND ? autopilot::rose : e == wizards::FIRE ? 1 << status::BURNING : e == wizards::ICE ? 1 << status::FROSTED : 0;
+			failed |= !b.harm || b.seen != should;
 			for (int i = 1; i < w.slots; i++)
 				if (spells::here(w.carries[i])) {
 					fprintf(stderr, ", cast %s %u", spells::name_of(w.carries[i]), b.casts[i]);

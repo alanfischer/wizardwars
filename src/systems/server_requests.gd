@@ -33,10 +33,10 @@ static func attack(remote: RemotePlayer, aim_from: Vector3, aim_dir: Vector3, ch
 	var weapon: Weapon = remote.weapon_at(remote.current_weapon_idx)
 	if remote.is_dead or weapon == null:
 		return FireControl.Shot.REFUSED
-	var already_draining := remote.mana_drain_active  # sustained weapons already draining skip the initial cost
 	var fire_aim_dir := aim_dir.normalized() if aim_dir.length_squared() > 0.001 else Vector3.ZERO
-	if weapon.mana_cost > 0.0 and not (weapon.mana_drain > 0.0 and already_draining) \
-			and remote.mana < weapon.min_mana_to_fire(remote, fire_aim_dir):
+	# A held spell already paid for costs nothing more (HoldBrain): it drains.
+	if weapon.mana_cost > 0.0 \
+			and remote.mana < remote.hold.price(weapon.min_mana_to_fire(remote, fire_aim_dir), weapon.mana_drain):
 		return FireControl.Shot.DENIED
 	if not weapon.can_fire(remote, fire_aim_dir):
 		NetworkManager.send_to_owner(remote.peer_id, &"sync_fire_warning")
@@ -54,11 +54,11 @@ static func attack(remote: RemotePlayer, aim_from: Vector3, aim_dir: Vector3, ch
 	if weapon.sustained and not secondary:
 		remote.sync_firing = true
 	NetworkManager.broadcast_attack(remote.peer_id, weapon_idx, fire_aim_dir, secondary)
-	if weapon.mana_cost > 0.0 and not (weapon.mana_drain > 0.0 and already_draining):
-		remote.mana = maxf(remote.mana - weapon.actual_mana_cost(remote), 0.0)
+	var cost := remote.hold.price(weapon.actual_mana_cost(remote), weapon.mana_drain)
+	if weapon.mana_cost > 0.0 and cost > 0.0:
+		remote.mana = maxf(remote.mana - cost, 0.0)
 		NetworkManager.sync_mana_to_owner(remote)
-	if weapon.mana_drain > 0.0:
-		remote.mana_drain_active = true
+	remote.hold.cast(weapon.mana_drain)
 	return FireControl.Shot.FIRED
 
 

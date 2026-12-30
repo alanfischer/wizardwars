@@ -5,17 +5,11 @@ extends Projectile
 ##
 ## A bird that spends itself on a body, or runs out of life, climbs away and fades out. A bird
 ## that runs into world geometry dies there and leaves a body that falls.
+## Its numbers and what becomes of it are SeekerBrain's, which the native builds share; this is its body.
 
-const SPEED := 12.5            # 500 GS * 0.025
-const TURN_SPEED := 150.0      # deg/s
-const SEARCH_RADIUS := 12.8    # 512 GS * 0.025
-const LIFE_NO_TARGET := 2.0    # seconds before expiry with no lock
-const LIFE_TOTAL := 7.0        # max lifetime from birth (even if hunting)
-const ESCAPE_TURN := 120.0     # deg/s toward straight up
-const ESCAPE_SPEED := 1.4      # climb speed multiplier
-const DAMAGE := 20.0
-const THINK_INTERVAL := 0.2    # target search tick (slower than skull)
-const FADE_TIME := 1.6         # seconds to fade out while climbing away
+const SeekerBrain = preload("res://src/brains/seeker_brain.gd")
+
+const SPEED := SeekerBrain.BIRD_SPEED
 const PROJECTILE_HP := 20.0
 const MODEL := "models/npc/bird.mdl"
 const MODEL_YAW := PI * 0.5    # the .mdl faces +X; see reference on GoldSrc model facing
@@ -28,22 +22,25 @@ const GIB_COUNT := 5
 
 var _health := HealthBehavior.new()
 var _homing := HomingBehavior.new()
-var _lifetime := LIFE_NO_TARGET
-var _escaping := false
-var _dropped := false
+var _brain := SeekerBrain.new()
+var _met := SeekerBrain.Met.NOTHING  # what this tick's flight ended at
+var _victim: Node  # whom, if anyone
+var _struck := Vector3.ZERO  # or the way out of the wall
 var _model: Node3D
 
 
 func setup(data: Dictionary, is_host := true) -> void:
 	speed = SPEED
 	super(data, is_host)
+	_brain.body = self
+	_brain.begin(SeekerBrain.Kind.BIRD)
 	_health.initialize(self, PROJECTILE_HP, is_host, _shot_down)
 	add_to_group("unhunted")  # shot down, never aimed at — Combat.find_homing_target
-	_homing.initialize(self, team, _on_target_acquired)
-	_homing.search_radius = SEARCH_RADIUS
-	_homing.turn_speed = TURN_SPEED
-	_homing.think_interval = THINK_INTERVAL
-	contact_radius = 0.8
+	_homing.initialize(self, team, _brain.found)
+	_homing.search_radius = SeekerBrain.BIRD_SEES
+	_homing.turn_speed = SeekerBrain.BIRD_TURNS
+	_homing.think_interval = SeekerBrain.BIRD_LOOKS
+	contact_radius = SeekerBrain.GIRTH
 
 
 func _ready() -> void:
@@ -71,88 +68,84 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var age = _age
-	_age += delta
-	if age < _lifetime and _age >= _lifetime:
-		_begin_escape()
-
 	if _is_host:
 		_forget_freed_owner()
 		if _process_pending_death(delta):
 			return
-		_host_physics(delta)
+		_brain.think(delta)
+	else:
+		# Where it is and when it is gone are the host's; a copy only fades when its time is up.
+		_age += delta
+		if _age >= SeekerBrain.BIRD_LIFE:
+			_brain.leave()
 	_orient_to_direction()
-
-
-## _age is advanced by _physics_process above, which owns the escape, so this flies the sweep
-## half of _fly_step only.
-func _host_physics(delta: float) -> void:
-	if _escaping:
-		direction = _steer_to_sky(delta)
-		global_position += direction * speed * delta
-		return
-	direction = _homing.steer(direction, delta)
-	_sweep_and_advance(delta)
-
-
-## The bird is done — it spent its hit, or it ran out of life with nothing to chase — so it
-## climbs away, fading as it goes. On its way out it is scenery: it touches nothing and
-## nothing touches it, it just thins out until there is nothing left.
-func _begin_escape() -> void:
-	if _escaping:
-		return
-	_escaping = true
-	_homing.target = null
-	speed = SPEED * ESCAPE_SPEED
-	remove_from_group("damageable")
-	var tween := create_tween()
-	tween.tween_method(func(alpha): AssetLoader.set_model_alpha(_model, alpha), 1.0, 0.0, FADE_TIME)
-	tween.tween_callback(_perform_die)
-
-
-## Flew into a wall, which is the end of the bird: it dies where it struck and what is left of
-## it drops off the surface and falls. The flight pose goes with it, so the corpse can build a
-## ragdoll on the bird's own rig and fold up on the way down (TumblingCorpse.spawn).
-func _drop(normal: Vector3) -> void:
-	if _dropped:
-		return
-	_dropped = true
-	var pose := RagdollBuilder.capture_pose(RagdollBuilder.find_skeleton(_model)) if _model \
-		else PackedFloat32Array()
-	# A corpse is built upright, so the heading the bird was flying has to be handed over on
-	# top of the model's own facing correction — the flight pitch is about to be the fall's.
-	var yaw := atan2(-direction.x, -direction.z) + MODEL_YAW
-	TumblingCorpse.spawn_deflected(MODEL, global_position, direction, SPEED, normal, yaw, pose)
-	_perform_die()
-
-
-func _steer_to_sky(delta: float) -> Vector3:
-	var angle := direction.angle_to(Vector3.UP)
-	if angle <= 0.001:
-		return Vector3.UP
-	var max_turn := deg_to_rad(ESCAPE_TURN) * delta
-	return direction.slerp(Vector3.UP, clampf(max_turn / angle, 0.0, 1.0)).normalized()
 
 
 ## A wall is not a body, so the bird breaks against it rather than spending itself on it.
 func _on_world_hit(result: Dictionary) -> void:
-	_drop(result.get("normal", Vector3.UP))
+	_met = SeekerBrain.Met.MAP
+	_struck = result.get("normal", Vector3.UP)
 
 
 ## Any live body ends the bird's hunt, whether it had anything to take or not — a teammate
 ## body-blocks it exactly as they body-block a skull, take_damage refusing the hit and the
 ## bird leaving as though it had landed one.
 func _on_actor_hit(victim) -> void:
-	victim.take_damage(DAMAGE, GameConsts.DamageType.PHYSICAL, owner_node)
-	_begin_escape()
+	_met = SeekerBrain.Met.SOMEONE
+	_victim = victim
 
 
-func _on_target_acquired() -> void:
-	_lifetime = LIFE_TOTAL  # measured from birth (_age), not from now
+# --- The brain's body (seeker_brain_host.gd) ---
+
+func steer(dt: float) -> void:
+	direction = _homing.steer(direction, dt)
+
+
+func fly(dt: float) -> int:
+	_met = SeekerBrain.Met.NOTHING
+	_sweep_and_advance(dt)
+	return _met
+
+
+func strike(damage: float) -> void:
+	_victim.take_damage(damage, GameConsts.DamageType.PHYSICAL, owner_node)
+
+
+## The bird is done — it spent its hit, or it ran out of life with nothing to chase — so it
+## climbs away, fading as it goes. On its way out it is scenery: it touches nothing and
+## nothing touches it, it just thins out until there is nothing left.
+func show_leaving(seconds: float) -> void:
+	_homing.target = null
+	speed = _brain.speed()
+	remove_from_group("damageable")
+	var tween := create_tween()
+	tween.tween_method(func(alpha): AssetLoader.set_model_alpha(_model, alpha), 1.0, 0.0, seconds)
+
+
+func climb(degrees: float, dt: float) -> void:
+	direction = HomingBehavior.turned(direction, Vector3.UP, degrees * dt)
+	global_position += direction * speed * dt
+
+
+## Flew into a wall, which is the end of the bird: it dies where it struck and what is left of
+## it drops off the surface and falls. The flight pose goes with it, so the corpse can build a
+## ragdoll on the bird's own rig and fold up on the way down (TumblingCorpse.spawn).
+func drop(_off_a_wall: bool) -> void:
+	var pose := RagdollBuilder.capture_pose(RagdollBuilder.find_skeleton(_model)) if _model \
+		else PackedFloat32Array()
+	# A corpse is built upright, so the heading the bird was flying has to be handed over on
+	# top of the model's own facing correction — the flight pitch is about to be the fall's.
+	var yaw := atan2(-direction.x, -direction.z) + MODEL_YAW
+	TumblingCorpse.spawn_deflected(MODEL, global_position, direction, SPEED, _struck, yaw, pose)
+	_perform_die()
+
+
+func gone() -> void:
+	_perform_die()
 
 
 func take_damage(amount: float, _type: int = 0, attacker: Node3D = null) -> void:
-	if _escaping:
+	if _brain.leaving:
 		return
 	_health.take_damage(amount, _type, attacker)
 

@@ -70,11 +70,11 @@ def staff(rng):
 def duel_bot(rng):
     lines = []
     for _ in range(rng.randint(30, 150)):
-        lines += senses(rng, ["seen", "mana", "faced", "seen", "bursts"], 2)
+        lines += senses(rng, ["seen", "mana", "faced", "seen", "bursts", "hidden"], 2)
         if rng.random() < 0.05:
             lines.append(f"sense range {rng.choice(['0.000', '6.000', '12.000', '30.000'])}")
         if rng.random() < 0.4:
-            lines.append(f"sense distance {rng.choice([rng.uniform(0, 20), 1.4, 5.0, 14.0]):.3f}")
+            lines.append(f"sense distance {rng.choice([rng.uniform(0, 20), 1.4, 2.0, 5.0, 14.0]):.3f}")
         lines += [f"sense roll {rng.choice('01')}", f"think {rng.choice(['0.022', '0.033', '0.077', '0.297'])}"]
     return lines
 
@@ -184,7 +184,57 @@ def comet(rng):
     for _ in range(rng.randint(5, 80)):
         if rng.random() < 0.03:
             lines.append(rng.choice(["sense met 1", "sense dead 1", "sense distance 1.200"]))
+        if rng.random() < 0.2:
+            lines += [f"sense {k} {rng.randint(0, 200)}" for k in ("far", "faces", "hides")] + [f"sense foes {rng.randint(0, 6)}", "pick"]
         lines.append("burst" if rng.random() < 0.01 else f"think {rng.choice(['0.049', '0.105', '0.301'])}")
+    return lines
+
+
+def homing(rng):
+    lines = [f"sees {rng.choice(['12.500', '12.800'])}", f"looks_every {rng.choice(['0.100', '0.200'])}"]
+    for _ in range(rng.randint(20, 100)):
+        lines += senses(rng, ["lives", "lives", "there"], 1)
+        lines.append(f"steer {rng.choice(['0.033', '0.077'])}")
+    return lines
+
+
+def seeker(rng):
+    lines = [f"begin {rng.choice('01')}"]
+    for _ in range(rng.randint(20, 100)):
+        if rng.random() < 0.02:
+            lines.append(f"sense met {rng.choice('012')}")
+        r = rng.random()
+        lines.append("found" if r < 0.05 else "burst" if r < 0.055 else "leave" if r < 0.06 else f"think {rng.choice(['0.049', '0.077', '0.301'])}")
+    return lines
+
+
+def stone(rng):
+    lines = []
+    for _ in range(rng.randint(20, 80)):
+        lines.append(f"knock {rng.choice(['17.500', '9.100', '2.100', '2.300', '0.000'])} {rng.choice('00001')}" if rng.random() < 0.15 else
+                     f"think {rng.choice(['0.049', '0.077'])}")
+    return lines
+
+
+def hold(rng):
+    drain = rng.choice(["1.000", "2.000", "0.000"])
+    lines = [f"sense left {rng.choice(['100.000', '9.000', '1.000'])}"]
+    for _ in range(rng.randint(20, 100)):
+        lines.append(rng.choices([f"price 5.000 {drain}", f"cast {drain}", "let_go", f"think {rng.choice(['0.049', '0.301'])} {drain}"], [2, 2, 0.5, 8])[0])
+    return lines
+
+
+def bear(rng):
+    lines = [f"sense left {rng.choice(['100.000', '12.000', '5.000', '3.000'])}"]
+    for _ in range(rng.randint(20, 100)):
+        lines.append(rng.choices(["turn", "clear", f"think {rng.choice(['0.101', '0.303', '0.909'])}"], [1, 0.2, 10])[0])
+    return lines
+
+
+def rite(rng):
+    lines = []
+    for _ in range(10):
+        lines += [f"sense foes {rng.randint(0, 3)}", f"sense life {rng.choice(['150.000', '62.000'])}", f"sense there {rng.choice('01')}", f"cast {rng.choice('01')}"]
     return lines
 
 

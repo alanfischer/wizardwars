@@ -27,6 +27,7 @@ template <typename Host> struct DuelBotBrain : Host {
 	static constexpr real SIDESTEP = Host::lit(1.25); // seconds one way before it may turn
 	static constexpr real REACTION = Host::lit(0.75); // seconds in sight before it first casts
 	static constexpr real PATIENCE = Host::lit(2.5); // seconds of running in with the staff before it casts even so: it can't get there
+	static constexpr real NOTICES = Host::lit(2.0); // as near as this it sees even who has made themselves invisible
 	static constexpr real LOST = Host::lit(1.5); // seconds out of sight before it feels its way round what is between
 
 	int32_t side = 1;
@@ -42,7 +43,7 @@ template <typename Host> struct DuelBotBrain : Host {
 			step_left = SIDESTEP;
 			side = (this->roll(2) == 0 ? 1 : -1);
 		}
-		if (!this->foe_seen()) {
+		if ((this->foe_hidden() && this->foe_distance() > NOTICES) || !this->foe_seen()) {
 			seen_for = Host::lit(0.0);
 			lost_for += dt;
 			this->hold(Hold::STAFF, false);
@@ -77,6 +78,7 @@ template <typename Body> struct host {
 
 protected:
 	bool foe_seen() { return body->foe_seen(); }
+	bool foe_hidden() { return body->foe_hidden(); }
 	real foe_distance() { return body->foe_distance(); }
 	bool can_cast() { return body->can_cast(); }
 	bool bursts() { return body->bursts(); }

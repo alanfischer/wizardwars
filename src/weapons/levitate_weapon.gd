@@ -3,11 +3,8 @@ extends Weapon
 
 ## Levitate — hold attack to float with reduced gravity and air steering; release to drop.
 
-const GRAVITY_SCALE := 0.1
-const LIFT_IMPULSE := 5.0  # initial upward push, applied via cmd.custom_flags
-
-const MANA_COST := 5.0
-const MANA_DRAIN := 2.0
+## Its numbers, which the native builds share.
+const HoldBrain = preload("res://src/brains/hold_brain.gd")
 
 var _levitating := false
 var _levitate_just_started := false
@@ -23,9 +20,9 @@ func contribute_input_flags(cmd) -> void:
 
 func contribute_modifiers(mods: Movement.MovementModifiers, cmd, _state: Movement.MovementState) -> void:
 	if cmd.custom_flags & GameConsts.CMF_LEVITATING:
-		mods.gravity_scale = GRAVITY_SCALE
+		mods.gravity_scale = HoldBrain.LEVITATE_GRAVITY
 		if cmd.custom_flags & GameConsts.CMF_LEVITATE_START:
-			mods.velocity_impulse.y = LIFT_IMPULSE
+			mods.velocity_impulse.y = HoldBrain.LEVITATE_LIFT  # applied via cmd.custom_flags
 	else:
 		mods.gravity_scale = 1.0
 
@@ -35,9 +32,9 @@ func _init() -> void:
 	# level-triggered via PLAYER_FLAG_FIRING (RemotePlayer._reconcile_firing), not the unreliable
 	# sync_stop_attack event — so losing that event or leaving PVS mid-float can't strand LevitateLoop
 	sustained = true
-	cooldown = 0.1  # fast repeat so fire() runs frequently while held
-	mana_cost = MANA_COST
-	mana_drain = MANA_DRAIN
+	cooldown = HoldBrain.COOLDOWN  # fast repeat so fire() runs frequently while held
+	mana_cost = HoldBrain.LEVITATE_MANA
+	mana_drain = HoldBrain.LEVITATE_DRAIN
 
 
 func precache() -> void:

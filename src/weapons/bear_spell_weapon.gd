@@ -4,7 +4,7 @@ extends Weapon
 func _init() -> void:
 	element = GameConsts.Element.EARTH
 	# hand_model_path/hand_idle_anim/mana_cost set by the caller (differ by wizard vs bear form)
-	cooldown = 0.5
+	cooldown = preload("res://src/brains/bear_brain.gd").COOLDOWN
 
 
 func fire(attacker: Node3D, _aim_from: Vector3 = Vector3.INF, _aim_dir: Vector3 = Vector3.ZERO, _charge: float = 0.0, secondary: bool = false) -> bool:

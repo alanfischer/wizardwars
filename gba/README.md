@@ -31,15 +31,15 @@ In the menu, left and right choose the map, up and down who you are, L and R who
 
 | Wizard | Spells here, besides the staff |
 |---|---|
-| Archmage | Missile |
-| Sanomancer (life) | Dual Missile, Life Ray, Force Blast |
-| Necromancer (death) | Poison Missile, Death Ray |
+| Archmage | Missile, Comet |
+| Sanomancer (life) | Dual Missile, Life Ray, Force Blast, Sacrifice |
+| Necromancer (death) | Poison Missile, Death Ray, Skull, Grimfeast |
 | Pyromancer (fire) | Missile, Flame Lick, Fireball |
-| Cryomancer (ice) | Mind Missile, Ice Poke, Freeze Ray |
+| Cryomancer (ice) | Mind Missile, Ice Poke, Freeze Ray, Invisibility |
 | Fulgomancer (lightning) | Lightning Bolt |
 | Phytomancer (nature) | Missile, Thornblast |
-| Geomancer (earth) | Pebbleblast |
-| Aeromancer (wind) | Mind Missile, Updraft |
+| Geomancer (earth) | Rolling Stone, Pebbleblast, Bird, Bear Form |
+| Aeromancer (wind) | Mind Missile, Updraft, Levitate |
 
 Their speed, health and spells are the game's own: `native/tools/wizards.py` makes `wizards_gen.h` of its scripts, and
 `native/tests/run.sh` checks that it is up to date. `spells.h` says which spells are here.
@@ -50,6 +50,13 @@ or more from them, as a fireball at your own feet is, goes where you look.
 
 Fire burns for five seconds, or till you are in water. Poison lasts till you are healed, or have 1 health left. Ice takes the
 grip from your feet. The screen says which you have, over your health, and the bot has a light on it: orange, green or pale blue.
+
+A stone falls as it goes, so it is thrown as high as it takes to come down on them, and a comet is called down on whoever you face.
+
+The rays, Levitate and Invisibility are paid for once and then drink mana for as long as B is held; the screen says HIDDEN while nobody
+sees you. The game's own bots see you all the same, but this one loses you, unless you are within two metres. A bear has a bite and
+the way back; it drinks mana too, and out of it is a wizard again. Grimfeast wants a body, and whoever dies of more than 30 harm at once
+leaves none, as in the game.
 
 A body here is one box, so there is no hitting a head for twice the harm, as the game's beams do.
 
@@ -78,7 +85,13 @@ The rules are GDScript in `src/brains/`, and the game itself runs on them:
 | `relay_brain.gd`: what fires others, at once or in turn | `MultiManager` and `TriggerRelay` are its bodies | `chains.h`'s `relay` |
 | `potatoc_brain.gd`: the language of the maps' scripts | `PotatoC` is its body | `scripts.h` |
 | `spawns_brain.gd`: which spawn points a round begins with, and which one you get | `SpawnSystem` is its body | `spawns.h` |
-| `comet_brain.gd`: a spawn guard's comet | `Comet` is its body | `duel.h`'s `meteor` |
+| `comet_brain.gd`: a comet, a spawn guard's or the archmage's, and whom that is for | `Comet` and `CometWeapon` are its bodies | `duel.h`'s `meteor` and `arena::call_comet` |
+| `homing_brain.gd`: how what seeks someone finds them and keeps to them | `HomingBehavior` is its body | `duel.h`'s `hunter` |
+| `seeker_brain.gd`: a skull and a bird | `Skull` and `Bird` are its bodies | `duel.h`'s `hunter` |
+| `stone_brain.gd`: a rolling stone's numbers, and what it does to what it hits | `RollingStone` is its body | `duel.h`'s `boulder` |
+| `hold_brain.gd`: a spell that lasts while it is held, and its mana | `Player` is its body | `duel.h`'s `wizard` |
+| `bear_brain.gd`: the geomancer as a bear | `Player` is its body | `duel.h`'s `wizard` |
+| `rite_brain.gd`: Sacrifice and Grimfeast | each one's weapon is its body | `duel.h`'s `arena::rite_of` |
 
 `gdsub.py` turns each into C++ (`native/wizardwars/*_gen.h`). After changing one:
 
@@ -161,7 +174,8 @@ sides are a little out of place.
 
 ## What is not here yet
 
-- The other spells: what seeks or rolls, what changes the wizard, and what grows. Satchels.
+- The other spells: Fissure, Spot Bolt, Beanstalk, Thornplant and Clone. Satchels, and the spells two wizards make together.
+- A skull or a bird can't be shot down, nor a skull set alight by a friend; and what is left of one that hits a wall doesn't fall.
 - Goals on a timer, and the announcer.
 - Of what the maps' scripts do: plants. Of what chains set off: glows, beams and fades of the screen.
 - What turns (doors, buttons, `func_tracktrain` and `func_platrot`), and buttons that are shot: they stand still. `func_plat`, which no

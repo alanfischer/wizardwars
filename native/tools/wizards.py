@@ -72,6 +72,14 @@ for element, number in elements:
     speed, health = (float(one(rf"^\t{k} = ([\d.]+)", script, f"{path}: {k}")) for k in ("speed_multiplier", "max_health"))
     rows.append(f'\t{{ "{labels[element].upper()}", "{names[element].capitalize()}", {round(speed * 1000)}, {round(health * 1000)}, {len(weapons)},\n'
                 f'\t  {{ {", ".join(weapons)} }} }},')
+# The bear a geomancer can be (EarthWizard.make_bear_loadout), its numbers BearBrain's: a bite in the staff's slot, and the way back.
+earth, bear = read("src/wizards/earth_wizard.gd"), read("src/brains/bear_brain.gd")
+made = dict(re.findall(r"var (\w+) := (\w+)Weapon\.new\(\)", one(r"^func make_bear_loadout\(.*?\n(.*)", earth, "make_bear_loadout")))
+carries = [re.sub(r"(?<!^)(?=[A-Z])", "_", made[k]).upper() for k in one(r"^\treturn \[(bite, spell)\]$", earth, "make_bear_loadout").split(", ")]
+spells += [s for s in carries if s not in spells]
+speed, health = (float(one(rf"^const {k} := ([\d.]+)", bear, f"BearBrain.{k}")) for k in ("SPEED", "HEALTH"))
+bear_row = (f'inline constexpr wizard bear = {{ "BEAR", "Bear", {round(speed * 1000)}, {round(health * 1000)}, {len(carries)},\n'
+            f'\t{{ {", ".join(f"{{ {s}, harm::PHYSICAL, 0 }}" for s in carries)} }} }};')
 most = max(row.count("{") - 2 for row in rows)
 text = "\n".join([
     "// Made by native/tools/wizards.py from src/wizards/*_wizard.gd: edit those, not this. Numbers are thousandths.", "#pragma once", "#include <stdint.h>", "",
@@ -82,7 +90,7 @@ text = "\n".join([
     "struct weapon {", "\tspell is;", "\tharm does;", "\tint32_t bot_range; // 0: the bots don't fight with it", "};",
     "struct wizard {", "\tconst char * name; // for the screen", "\tconst char * sheet; // its sprites' (render_sprites.gd); its hand's have a slot's number after it, from 1",
     "\tint32_t speed; // of a wizard's whole speed, 1000", "\tint32_t health;", "\tuint8_t slots;", f"\tweapon carries[{most}];", "};",
-    "inline constexpr wizard all[elements] = {", *rows, "};", "", "} // namespace wizards", ""])
+    "inline constexpr wizard all[elements] = {", *rows, "};", "// What the geomancer turns into.", bear_row, "", "} // namespace wizards", ""])
 if [int(n) for _, n in elements] != list(range(1, len(elements) + 1)) or [int(n) for _, n in harms] != list(range(len(harms))):
     sys.exit("GameConsts.Element or DamageType isn't numbered in order")
 path = os.path.join(ROOT, OUT)

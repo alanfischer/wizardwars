@@ -12,6 +12,7 @@ const FAR := 14.0  # further, or further than its spell is good for, it closes i
 const SIDESTEP := 1.25  # seconds one way before it may turn
 const REACTION := 0.75  # seconds in sight before it first casts
 const PATIENCE := 2.5  # seconds of running in with the staff before it casts even so: it can't get there
+const NOTICES := 2.0  # as near as this it sees even who has made themselves invisible
 const LOST := 1.5  # seconds out of sight before it feels its way round what is between
 
 var side := 1
@@ -27,7 +28,7 @@ func think(dt: float) -> void:
 	if step_left <= 0.0:
 		step_left = SIDESTEP
 		side = 1 if roll(2) == 0 else -1
-	if not foe_seen():
+	if (foe_hidden() and foe_distance() > NOTICES) or not foe_seen():
 		seen_for = 0.0
 		lost_for += dt
 		hold(Hold.STAFF, false)

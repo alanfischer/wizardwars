@@ -10,6 +10,11 @@ func foe_seen() -> bool:
 	return body.foe_seen()
 
 
+## Whether the foe has made themselves invisible.
+func foe_hidden() -> bool:
+	return body.foe_hidden()
+
+
 ## How far off the foe is, metres.
 func foe_distance() -> float:
 	return body.foe_distance()

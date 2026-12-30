@@ -33,8 +33,16 @@ void open_menu() {
 	loop::begin(nullptr); // on its feet, at the map's start
 }
 
-// Whether a sheet is one the duel shows: the grail, the bot's body and your hands. Their names are as wizards::wizard::sheet
-// says, but in lower case.
+// Whether wizard e has spell s, and is there.
+bool has(wizards::element e, wizards::spell s) {
+	for (int i = 0; e < wizards::elements && i < wizards::all[e].slots; i++)
+		if (wizards::all[e].carries[i].is == s)
+			return true;
+	return false;
+}
+
+// Whether a sheet is one the duel shows: the grail, the bot's body, your hands and what flies or rolls. Their names are as
+// wizards::wizard::sheet says, but in lower case.
 bool shown_here(const char * name) {
 	const auto starts = [name](const char * with) {
 		const char * c = name;
@@ -43,6 +51,11 @@ bool shown_here(const char * name) {
 				return false;
 		return *c == 0 || (*c >= '1' && *c <= '9');
 	};
+	const auto either = [](wizards::spell s) { return has(game::yours, s) || has(game::theirs, s); };
+	if (starts("Skull") || starts("Bird") || starts("Stone"))
+		return either(starts("Skull") ? wizards::SKULL : starts("Bird") ? wizards::BIRD : wizards::ROLLING_STONE);
+	if (starts(wizards::bear.sheet))
+		return has(game::yours, wizards::BEAR_SPELL);
 	return starts("Grail") || starts(wizards::all[game::yours].sheet) || (game::theirs < wizards::elements && starts(wizards::all[game::theirs].sheet));
 }
 

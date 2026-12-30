@@ -37,7 +37,7 @@ template <typename Host> struct PelletsBrain : Host {
 	void cast(Kind kind) {
 		bool thorns = kind == Kind::THORNS;
 		real spread = (thorns ? THORN_SPREAD : PEBBLE_SPREAD);
-		for (int32_t i = 0; i < (thorns ? THORN_COUNT : PEBBLE_COUNT); ++i) {
+		for (int32_t i = 0, i_end = (thorns ? THORN_COUNT : PEBBLE_COUNT); i < i_end; ++i) {
 			real right = this->stray(spread);
 			real up = this->stray(spread);
 			if (!this->pellet(right, up, REACH, (thorns ? THORN_DAMAGE : PEBBLE_DAMAGE))) {

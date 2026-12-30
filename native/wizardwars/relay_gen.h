@@ -24,7 +24,7 @@ template <typename Host> struct RelayBrain : Host {
 		}
 		running = !threaded;
 		int32_t many = this->outputs();
-		for (int32_t i = 0; i < many; ++i) {
+		for (int32_t i = 0, i_end = many; i < i_end; ++i) {
 			if (this->delay_of(i) > Host::lit(0.0)) {
 				this->fire_later(i, this->delay_of(i));
 			} else {

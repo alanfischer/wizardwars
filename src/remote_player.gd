@@ -531,48 +531,32 @@ func _load_staff_model(staff_path: String) -> void:
 
 
 func toggle_bear_form() -> void:
-	if not NetworkManager.is_authority():
-		return
-	if is_bear:
-		become_wizard()
+	if NetworkManager.is_authority():
+		bear.turn()
+
+
+## BearBrain's: the server's.
+func change(to_bear: bool) -> void:
+	if to_bear:
+		_rescale_health(EarthWizard.BEAR_MAX_HEALTH)
+		speed_multiplier = EarthWizard.BEAR_SPEED
+		_load_player_model("bear")
+		_stop_all_attacks()
+		weapons = EarthWizard.new().make_bear_loadout()
+		current_weapon_idx = 0
+		SoundSystem.spawn_on(self, "spells/bearmorph.wav")
 	else:
-		become_bear()
-
-
-func become_bear() -> void:
-	is_bear = true
-	_bear_mana_drain_timer = 0.0
-	var health_frac := health / max_health
-	max_health = EarthWizard.BEAR_MAX_HEALTH
-	health = health_frac * max_health
-	speed_multiplier = EarthWizard.BEAR_SPEED
-	_load_player_model("bear")
-	var ew := EarthWizard.new()
-	_stop_all_attacks()
-	weapons = ew.make_bear_loadout()
-	current_weapon_idx = 0
-	SoundSystem.spawn_on(self, "spells/bearmorph.wav")
+		var share := health / max_health
+		# set_element reloads model, weapons, speed, and max_health for earth wizard
+		set_element(element)
+		health = share * max_health
 	NetworkManager.broadcast_and_dispatch(&"sync_bear_morph",
-		[peer_id, true, health, max_health])
+		[peer_id, to_bear, health, max_health])
 
 
-func become_wizard() -> void:
-	is_bear = false
-	_bear_mana_drain_timer = 0.0
-	var health_frac := health / max_health
-	# set_element reloads model, weapons, speed, and max_health for earth wizard
-	set_element(element)
-	health = health_frac * max_health
-	NetworkManager.broadcast_and_dispatch(&"sync_bear_morph",
-		[peer_id, false, health, max_health])
-
-
-func _on_bear_drain_tick() -> void:
+func drink_at_once(amount: float) -> void:
+	super(amount)
 	NetworkManager.sync_mana_to_owner(self)
-
-
-func _on_bear_mana_empty() -> void:
-	become_wizard()
 
 
 func _on_dragon_mount_authority(dragon: Node) -> void:
@@ -605,7 +589,7 @@ func apply_dragon_mount_visual(entity_id: int, mounted: bool) -> void:
 ## Called on client-side puppets via _on_sync_bear_morph to swap the visible model
 ## and weapon list so play_attack() picks the right animation.
 func apply_bear_morph_visual(new_is_bear: bool) -> void:
-	is_bear = new_is_bear
+	bear.is_bear = new_is_bear
 	var element_name: String = GameConsts.ELEMENT_NAMES[element]
 	if new_is_bear:
 		_load_player_model("bear")
@@ -1015,11 +999,11 @@ func capture_bone_pose() -> PackedFloat32Array:
 	return RagdollBuilder.capture_pose(_skeleton)
 
 
-func dress_local_avatar(new_element: int, new_team: int, bear: bool,
+func dress_local_avatar(new_element: int, new_team: int, as_bear: bool,
 		loadout: Array[Weapon], weapon_idx: int) -> void:
 	element = new_element
 	team = new_team
-	is_bear = bear
+	is_bear = as_bear
 	weapons = loadout
 	current_weapon_idx = weapon_idx
 	var model_name: String = "bear" if is_bear else GameConsts.ELEMENT_NAMES.get(element, "")
@@ -1100,7 +1084,7 @@ func _physics_process(delta: float) -> void:
 	if NetworkManager.is_authority() and health > max_health:
 		health = maxf(health - GameConsts.OVERHEAL_DRAIN * delta, max_health)
 
-	_tick_bear_mana_drain(delta)
+	_tick_bear(delta)
 
 	# Primed-satchel fuse + sustained-beam mana drain (server only — host owns the puppet sim).
 	# The charge clock runs on commands, in fire_frame.

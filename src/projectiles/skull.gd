@@ -8,15 +8,11 @@ extends Projectile
 ##
 ## A skull leaves the hand as plain bone, carrying no element: it hits for PHYSICAL and leaves
 ## nothing behind. An ally's spell is what gives it one — see take_damage.
+## Its numbers and what becomes of it are SeekerBrain's, which the native builds share; this is its body.
 
-const SPEED := 10.0          # 400 GS * 0.025
-const TURN_SPEED := 360.0    # degrees per second — aggressive homing
-const SEARCH_RADIUS := 12.5  # 500 GS * 0.025
-const LIFE_NO_TARGET := 1.0  # seconds before expiry with no lock
-const LIFE_HUNTING := 5.0    # seconds after acquiring target
-const DAMAGE := 15.0
-const RADIUS := 1.6          # 64 GS * 0.025
-const THINK_INTERVAL := 0.1  # target search tick
+const SeekerBrain = preload("res://src/brains/seeker_brain.gd")
+
+const SPEED := SeekerBrain.SKULL_SPEED
 const PROJECTILE_HP := 25.0
 # Same file ww_feudal's breakable names as its gibmodel. The map hardcodes that path, so it is
 # the one copy of the asset that has to exist; pointing here rather than at a duplicate under
@@ -43,21 +39,24 @@ var damage_type := GameConsts.DamageType.PHYSICAL:
 
 var _health := HealthBehavior.new()
 var _homing := HomingBehavior.new()
-var _lifetime := LIFE_NO_TARGET
-var _exploded := false
+var _brain := SeekerBrain.new()
+var _met := SeekerBrain.Met.NOTHING  # what this tick's flight ended at
+var _struck := Vector3.ZERO  # and the way out of it
 var _model: Node3D
 
 
 func setup(data: Dictionary, is_host := true) -> void:
 	speed = SPEED
 	super(data, is_host)
-	_health.initialize(self, PROJECTILE_HP, is_host, _explode)
+	_brain.body = self
+	_brain.begin(SeekerBrain.Kind.SKULL)
+	_health.initialize(self, PROJECTILE_HP, is_host, _brain.burst)
 	add_to_group("unhunted")  # shot down, never aimed at — Combat.find_homing_target
-	_homing.initialize(self, team, _on_target_acquired)
-	_homing.search_radius = SEARCH_RADIUS
-	_homing.turn_speed = TURN_SPEED
-	_homing.think_interval = THINK_INTERVAL
-	contact_radius = 0.8
+	_homing.initialize(self, team, _brain.found)
+	_homing.search_radius = SeekerBrain.SKULL_SEES
+	_homing.turn_speed = SeekerBrain.SKULL_TURNS
+	_homing.think_interval = SeekerBrain.SKULL_LOOKS
+	contact_radius = SeekerBrain.GIRTH
 
 
 func _ready() -> void:
@@ -91,26 +90,16 @@ func _update_visuals(_delta: float) -> void:
 
 
 func _host_physics(delta: float) -> void:
-	_age += delta
-	if _age >= _lifetime:
-		_drop(Vector3.ZERO)  # never found anyone: it runs out of flight, it doesn't go off
-		return
-	direction = _homing.steer(direction, delta)
-	_sweep_and_advance(delta)
+	_brain.think(delta)
 
 
-## A wall is not a target, so the skull doesn't spend its blast on one: it falls out of the air
-## and tumbles to the ground instead.
 func _on_world_hit(result: Dictionary) -> void:
-	_drop(result.get("normal", Vector3.UP))
+	_met = SeekerBrain.Met.MAP
+	_struck = result.get("normal", Vector3.UP)
 
 
 func _on_actor_hit(_victim) -> void:
-	_explode()
-
-
-func _on_target_acquired() -> void:
-	_lifetime = _age + LIFE_HUNTING  # extend lifetime on lock
+	_met = SeekerBrain.Met.SOMEONE
 
 
 ## A skull carries whatever damage it last survived, and who dealt it decides only whether it is
@@ -121,7 +110,7 @@ func _on_target_acquired() -> void:
 ## Its own side is the exception to the hurting: a teammate can re-dress your skull but never
 ## shoot it down. Everything else — an enemy, the map — takes its 25 HP off as before.
 func take_damage(amount: float, type: int = 0, attacker: Node3D = null) -> void:
-	if _exploded:
+	if not _brain.flying:
 		return
 	if GameConsts.DAMAGE_TYPE_COLORS.has(type):
 		damage_type = type as GameConsts.DamageType
@@ -163,39 +152,44 @@ func net_sync_properties() -> PackedStringArray:
 	return PackedStringArray([":damage_type"])
 
 
-func _explode() -> void:
-	if _exploded:
-		return
-	_exploded = true
+# --- The brain's body (seeker_brain_host.gd) ---
 
-	# Registered online (like the satchel's): _explode runs on the host alone, so every other
+func steer(dt: float) -> void:
+	direction = _homing.steer(direction, dt)
+
+
+func fly(dt: float) -> int:
+	_met = SeekerBrain.Met.NOTHING
+	_sweep_and_advance(dt)
+	return _met
+
+
+func show_burst() -> void:
+	# Registered online (like the satchel's): this runs on the host alone, so every other
 	# peer needs the replicated effect — and a skull that drops instead has nothing to replicate.
 	if is_instance_valid(_scene_root):
 		var flash: Color = GameConsts.DAMAGE_TYPE_COLORS.get(damage_type, ExplosionEffect.DEFAULT_LIGHT)
 		ExplosionEffect.spawn(_scene_root, global_position, NetworkManager.is_online(),
 			ExplosionEffect.DEFAULT_SPR, flash)
 
-	if _is_host:
-		Combat.apply_aoe_damage(
-			get_world_3d().direct_space_state,
-			global_position, DAMAGE, RADIUS, {},
-			damage_type, owner_node
-		)
 
-	_die()
+func hurt_near(damage: float, radius: float) -> void:
+	Combat.apply_aoe_damage(get_world_3d().direct_space_state, global_position, damage, radius, {},
+		damage_type, owner_node)
 
 
-## Swap the skull for a spent body that falls where it stopped. `normal` is the surface it
-## struck, or zero when it simply ran out of life mid-air and keeps drifting forward.
-func _drop(normal: Vector3) -> void:
-	if _exploded:
-		return
-	_exploded = true  # the same latch _explode sets: this skull has spent itself, one way or the other
-	if normal.length_squared() > 0.001:
-		TumblingCorpse.spawn_deflected(MODEL, global_position, direction, SPEED, normal, MODEL_YAW)
+## Swap the skull for a spent body that falls where it stopped: off the surface it struck, or
+## when it simply ran out of life mid-air, drifting on forward.
+func drop(struck: bool) -> void:
+	if struck:
+		TumblingCorpse.spawn_deflected(MODEL, global_position, direction, SPEED, _struck, MODEL_YAW)
 	else:
 		TumblingCorpse.spawn(MODEL, global_position, direction * SPEED * DROP_SPEED, MODEL_YAW)
 	_perform_die()
+
+
+func gone() -> void:
+	_die()
 
 
 func _exit_tree() -> void:

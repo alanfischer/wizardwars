@@ -56,7 +56,7 @@ template <typename Host> struct HurtBrain : Host {
 		occupied = false;
 		bool hit = false;
 		int32_t many = this->inside();
-		for (int32_t i = 0; i < many; ++i) {
+		for (int32_t i = 0, i_end = many; i < i_end; ++i) {
 			occupied = true;
 			if (this->alive(i) && hurts(this->side(i)) && this->harm(i, false)) {
 				hit = true;

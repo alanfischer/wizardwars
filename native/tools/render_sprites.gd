@@ -36,18 +36,26 @@ const BODY := [
 ## animation that casts, and in how many frames: one of a ray's, which is cast anew four times a second while it is held.
 const CLASSES := {
 	"fire": ["fireball", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["flamelick", "flamelickshoot", 4], 4: ["fireball", "fireballshoot", 6]}],
-	"ice": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["icepoke", "icepokeshoot", 6], 4: ["iceray", "icerayshoot", 1]}],
+	"ice": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["icepoke", "icepokeshoot", 6], 4: ["iceray", "icerayshoot", 1], 5: ["iceray", "icerayidle", 1]}],
 	"lightning": ["zap", {2: ["lightningbolt", "lightningboltshoot", 2]}],
-	"earth": ["thornblast", {3: ["thornblast", "thornblastshoot", 5]}],
-	"wind": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["updraft", "updraftshoot", 4]}],
+	"earth": ["thornblast", {2: ["rollingstone", "rollingstoneshoot", 5], 3: ["thornblast", "thornblastshoot", 5], 4: ["bird", "birdshoot", 5],
+			5: ["staff", "staffidle", 1]}],
+	"wind": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["updraft", "updraftshoot", 4], 4: ["fly", "flyidle", 1]}],
 	"nature": ["thornblast", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["thornblast", "thornblastshoot", 5]}],
 	"life": ["dualmagicmissile", {2: ["doublemagicmissile", "doublemagicmissileshoot", 4], 3: ["liferay", "liferayshoot", 1],
-			4: ["forceblast", "forceblastshoot", 5]}],
-	"death": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["deathray", "deathrayshoot", 1]}],
-	"archmage": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4]}],
+			4: ["forceblast", "forceblastshoot", 5], 5: ["forceblast", "forceblastshoot", 3]}],
+	"death": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["deathray", "deathrayshoot", 1], 4: ["skull", "skullshoot", 5], 5: ["staff", "staffmiss1", 3]}],
+	"archmage": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["shield", "shieldidle", 1]}],
 }
-# prop: a model that stands on its origin, alone; cell and span its own.
+# prop: a model that stands on its origin, alone; cell and span its own. One that flies or rolls has its middle so far over that, and
+# is drawn about it (duel.h's skulls_middle and its like know how much is under the origin). turned: from its front to +Z.
 const PROPS := [
+	{"name": "skull", "prop": "res://models/flyingskull.mdl", "cell": 28, "span": 0.6, "middle": 0.1, "anims": [["idle", "idle", 1, 1000, false]]},
+	{"name": "bird", "prop": "res://models/npc/bird.mdl", "cell": 72, "span": 2.3, "middle": 0.25, "turned": MODEL_FRONT,
+			"anims": [["idle", "flapping", 4, 100, false]]},
+	{"name": "stone", "prop": "res://models/rollingstone.mdl", "cell": 28, "span": 0.65, "middle": 0.0, "anims": [["idle", "roll1", 4, 0, false]]},
+	{"name": "bear1", "element": "bear", "held": true, "anims": [["idle", "biteidle", 1, 1000, false], ["staff", "biteattack", 5, 0, true],
+			["cast", "biteidle", 1, 1000, true]]},
 	{"name": "grail", "prop": "res://models/flag.mdl", "cell": 48, "span": 1.3, "anims": [["idle", "on_ground", 1, 1000, false]]},
 ]
 
@@ -137,6 +145,9 @@ func _render(sheet: Dictionary) -> void:
 		camera.frustum_offset = Vector2(VIEW_ASPECT - HELD_REACH, HELD_REACH - 1.0) * h / 2.0
 		camera.transform = Transform3D.IDENTITY
 	elif prop:
+		model.rotation.y = sheet.get("turned", 0.0)
+		if sheet.has("middle"):
+			model.position.y = span / 2.0 - sheet.middle
 		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 		camera.size = span
 	else:

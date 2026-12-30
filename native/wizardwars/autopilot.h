@@ -25,19 +25,19 @@ constexpr uint32_t after_ticks[game::num_maps] = { 1300, 800, 600, 1000 }; // th
 constexpr uint32_t next_ticks = 100; // on the next map
 inline int leg = 0; // the map it is here for, or bouts_leg
 constexpr int bouts_leg = game::num_maps, legs = bouts_leg + 1;
-constexpr uint32_t bout_ticks = 170; // with its menu
+constexpr uint32_t bout_ticks = 240; // with its menu
 constexpr int home_of(int leg) { return leg == bouts_leg ? 0 : leg; } // the map it is played on
 inline uint32_t leg_ticks() { return leg == bouts_leg ? wizards::elements * bout_ticks : menu_ticks + duels[leg] + after_ticks[leg]; } // till it leaves that
 inline uint32_t ticks() { return leg_ticks() + (leg == bouts_leg ? 0 : menu_ticks + next_ticks); }
 
 // What came of the pickup and the fall, for the check on the PC to insist on.
 struct tried {
-	int tries; // at a pickup
+	int16_t tries; // at a pickup
 	bool took, dropped, fell;
-	int flag; // how far it has got with the flag: flag_steps
-	uint32_t flag_tries;
-	int point, under, pit; // at a script's point, under a comet, in the pit: how long
-	int starts, kills; // yours as you went into the pit
+	int16_t flag; // how far it has got with the flag: flag_steps
+	uint16_t flag_tries;
+	int16_t point, under, pit; // at a script's point, under a comet, in the pit: how long
+	int16_t starts, kills; // yours as you went into the pit
 	bool burnt, sent_back; // the comet got you; the pit's chain put you back at your base, at a point's cost
 	uint32_t pressed; // the chains' firings as it pressed a button
 	uint32_t chained; // and how many more there have been
@@ -51,10 +51,11 @@ enum flag_steps { to_take, to_lose, to_wait, to_take_again, to_score, scored };
 inline tried after_duel[game::num_maps];
 // What came of the bouts: how often each wizard cast what each slot has, and what harm it did the other.
 struct bout {
-	uint16_t casts[5];
+	uint8_t casts[5];
 	int32_t harm;
-	uint8_t ailed; // what it left the other with: a bit for each status::Status
+	uint8_t seen; // what it left the other with, a bit for each status::Status; and what became of itself, one of these
 };
+enum marks : uint8_t { a_bear = 1 << 4, bit = 1 << 5, ate = 1 << 6, rose = 1 << 7 };
 inline bout bouts[wizards::elements];
 
 // A line of how wizard w does: where (whole map units, from the map's corner so that none is below
@@ -348,30 +349,50 @@ inline uint32_t bout_keys(uint32_t ticks_so_far) {
 	const duel::wizard & you = a.who(duel::you), & bot = a.who(duel::bot);
 	bout & b = bouts[yours];
 	static int32_t mana, health;
-	static int held;
+	static int8_t held;
+	static bool bear, remains;
 	static uint32_t clock;
 	if (a.clock() > clock) { // the same bout: what the last tick did
-		if (you.mana < mana && you.held == held)
+		if (you.mana < mana && !bear)
 			b.casts[held]++;
-		if (bot.health < health)
+		if (bot.health < health) {
 			b.harm += health - bot.health;
+			b.seen |= bear ? bit : 0;
+		}
+		b.seen |= (you.beast.is_bear ? a_bear : 0) | (remains && !bot.remains && bot.dead ? ate : 0) | (you.levitates() && walk::body().velocity[1].raw > duel::metre ? rose : 0);
 	}
-	mana = you.mana, health = bot.health, held = you.held, clock = a.clock();
-	if (you.dead || bot.dead)
+	mana = you.mana, health = bot.health, held = static_cast<int8_t>(you.held), clock = a.clock(), bear = you.beast.is_bear, remains = bot.remains;
+	if (you.dead)
 		return 0;
+	int slot = 0;
+	for (int i = 1; i < you.is->slots; i++)
+		slot = you.is->carries[i].is == wizards::GRIMFEAST ? i : slot;
+	if (bot.dead) { // by its body, for whoever eats those
+		if (!slot || !bot.remains)
+			return 0;
+		if (space::distance(you.pos, bot.pos, false) > duel::metre * 3 / 2) {
+			const int turn = static_cast<int>(a.clock() / 50 % 8) * 128; // one side of it and another, for where there is room
+			const int32_t by[3] = { bot.pos[0] + space::way_x(turn) * 160, bot.pos[1] + duel::eye_height + duel::unit, bot.pos[2] + space::way_z(turn) * 160 };
+			loop::place(by, 0);
+			return 0;
+		}
+		return a.clock() / 50 % 2 ? uint32_t(you.held != slot ? act_item_next : act_attack) : 0u;
+	}
 	for (int s = status::POISON; s <= status::FROSTED; s++)
-		b.ailed |= bot.ailing(s) << s;
+		b.seen |= bot.ailing(s) << s;
 	int32_t eye[3];
 	you.eye(eye);
 	bool casts = false;
 	for (int i = 1; i < you.is->slots; i++)
 		casts |= spells::here(you.is->carries[i]);
-	const int32_t off = casts ? 4 * duel::metre : 5 * duel::metre / 4; // with a staff alone, near enough for it
-	if (space::distance(you.pos, bot.pos, false) > off * 7 / 4 || !mover::clear_line(*walk::world(), eye, bot.pos)) {
+	casts &= !you.beast.is_bear;
+	const int32_t off = slot ? 9 * duel::metre : casts ? 4 * duel::metre : 5 * duel::metre / 4; // who has to kill it first, out of its staff's reach; with a staff alone, or teeth, near enough for it
+	const int64_t gap = space::distance(you.pos, bot.pos, false);
+	if (gap > off * 7 / 4 || (slot && gap < off / 2) || !mover::clear_line(*walk::world(), eye, bot.pos)) {
 		// So far off the bot, facing it, on a side of it where there is room.
 		for (int turn = 0; turn < 1024; turn += 128) {
 			const int32_t x = -space::way_x(turn), z = -space::way_z(turn);
-			const int32_t past[3] = { bot.pos[0] + space::mul(5 * duel::metre, x), bot.pos[1], bot.pos[2] + space::mul(5 * duel::metre, z) };
+			const int32_t past[3] = { bot.pos[0] + space::mul(off + duel::metre, x), bot.pos[1], bot.pos[2] + space::mul(off + duel::metre, z) };
 			const int32_t at[3] = { bot.pos[0] + space::mul(off, x), bot.pos[1] + duel::eye_height + duel::unit, bot.pos[2] + space::mul(off, z) };
 			if (mover::clear_line(*walk::world(), bot.pos, past)) {
 				loop::place(at, turn);
@@ -382,6 +403,8 @@ inline uint32_t bout_keys(uint32_t ticks_so_far) {
 	}
 	// Once in four ticks you are turned to it; then it is fired at.
 	const uint32_t tick = a.clock() / 50;
+	if (slot && (you.held == 0 || you.held == slot)) // neither will do it from here
+		return tick % 2 ? uint32_t(act_item_next) : 0u;
 	if (tick % 12 == 10)
 		return act_item_next;
 	if (tick % 4 == 0)

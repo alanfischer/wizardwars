@@ -79,7 +79,7 @@ template <typename Host> struct PotatocBrain : Host {
 		bool in_quotes = false;
 		int32_t was = 0;
 		int32_t next = (this->raw_length() > 0 ? this->raw(0) : 0);
-		for (int32_t i = 0; i < this->raw_length(); ++i) {
+		for (int32_t i = 0, i_end = this->raw_length(); i < i_end; ++i) {
 			int32_t c = next;
 			next = (i + 1 < this->raw_length() ? this->raw(i + 1) : 0);
 			if (c == QUOTE) {
@@ -249,7 +249,7 @@ template <typename Host> struct PotatocBrain : Host {
 	// The loosest operator before a ; or a (, the first of the loosest, and split where it is.
 	Op next_op(int32_t at, int32_t end) {
 		Op best = Op::NONE;
-		for (int32_t i = at; i < end; ++i) {
+		for (int32_t i = at, i_end = end; i < i_end; ++i) {
 			int32_t c = this->letter(i);
 			if (c == SEMICOLON || c == OPEN) {
 				return best;
@@ -412,7 +412,7 @@ template <typename Host> struct PotatocBrain : Host {
 			return this->read(here);
 		}
 		int32_t it = 0;
-		for (int32_t i = at; i < end; ++i) {
+		for (int32_t i = at, i_end = end; i < i_end; ++i) {
 			if (this->letter(i) < ZERO || this->letter(i) > NINE) {
 				return 0;
 			}
@@ -447,7 +447,7 @@ template <typename Host> struct PotatocBrain : Host {
 
 	// Where c is next, from at; end if it isn't there.
 	int32_t find(int32_t at, int32_t end, int32_t c) {
-		for (int32_t i = at; i < end; ++i) {
+		for (int32_t i = at, i_end = end; i < i_end; ++i) {
 			if (this->letter(i) == c) {
 				return i;
 			}
@@ -462,7 +462,7 @@ template <typename Host> struct PotatocBrain : Host {
 	// Where what opens at at is closed again; -1 if it isn't.
 	int32_t partner(int32_t at, int32_t end, int32_t open, int32_t closing) {
 		int32_t deep = 0;
-		for (int32_t i = at; i < end; ++i) {
+		for (int32_t i = at, i_end = end; i < i_end; ++i) {
 			if (this->letter(i) == open) {
 				deep += 1;
 			} else if (this->letter(i) == closing) {

@@ -34,7 +34,9 @@ SHEETS    := $(filter-out blue,$(notdir $(basename $(wildcard $(SPRITES)/*.png))
 # The sounds, by the names duel.h plays them by; those the maps' chains play, by their files'.
 HG        := 1 2 3 4 5
 SOUNDS    := $(foreach s,fireball_cast magicmissile mindmissile icepoke thornblast rayspell_aqua rayspell_life rayspell_death \
-             lightningzap flamelick_cast flamelick_hit updraft_cast updraft_hit forceblast,$(s)=spells/$(s)) bolt_hit=weapons/xbow_hitbod1 explode=ambience/explode3 staff_hit=spells/staff_hitbod1 staff_miss=spells/staff_miss1 pickup=items/smallmedkit2 \
+             lightningzap flamelick_cast flamelick_hit updraft_cast updraft_hit forceblast flyingskull birdspell stone_cast stone_bounce levitate bearmorph,$(s)=spells/$(s)) \
+             comet_cast=spells/combos/comet_cast comet_miss=spells/combos/comet_miss sacrifice=spells/healer_sacrifice grimfeast=spells/necro_grimfeast \
+             bite_hit=spells/bearbite_hitbod1 bite_wall=spells/bearbite_hitwall bite_miss=spells/bearbite_miss bolt_hit=weapons/xbow_hitbod1 explode=ambience/explode3 staff_hit=spells/staff_hitbod1 staff_miss=spells/staff_miss1 pickup=items/smallmedkit2 \
              door1=doors/doormove1 door2=doors/doormove2 \
              $(foreach s,vox/doop $(HG:%=hgrunt/c2a2_hg_chat%a),$(notdir $(s))=$(s))
 SOUND_N   := $(foreach s,$(SOUNDS),$(word 1,$(subst =, ,$(s))))

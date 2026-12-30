@@ -3,25 +3,32 @@
 #pragma once
 #include <stdint.h>
 
+#include "bear_gen.h"
 #include "bolt_gen.h"
 #include "burst_gen.h"
 #include "caption.h"
+#include "comet_gen.h"
 #include "fireball_gen.h"
+#include "hold_gen.h"
 #include "pellets_gen.h"
 #include "ray_gen.h"
+#include "rite_gen.h"
+#include "seeker_gen.h"
 #include "staff_gen.h"
+#include "stone_gen.h"
 #include "wizards_gen.h"
 
 namespace spells {
 
 struct spell {
 	const char * name = nullptr; // on the screen, short enough for the HUD's line (fits); null: not here yet
-	const char * sound = nullptr; // as it is cast
+	const char * sound = nullptr; // as it is cast; null: its own to say
 	int32_t cooldown = 0, mana = 0; // thousandths
 	uint32_t show_ms = 0; // how long casting it is to be seen
 	bool repeats = false; // while the trigger is held (Weapon.auto_repeat)
 	bool bursts = false; // and hurts its caster too
-	uint32_t sung_ms = 0; // a ray's: held, it is heard anew this often, and not at each pulse
+	uint32_t sung_ms = 0; // held, it is heard anew this often, and not each time it is cast
+	int32_t drain = 0; // one that lasts for as long as it is held (hold_brain.gd): the mana it drinks a second
 };
 
 namespace detail {
@@ -31,6 +38,13 @@ using pellet = pellets::brain<nothing>;
 using fire = fireball::brain<nothing>;
 using rays = ray::brain<nothing>;
 using bursts = burst::brain<nothing>;
+using seeks = seeker::brain<nothing>;
+using stones = stone::brain<nothing>;
+using comets = comet::brain<nothing>;
+using holds = hold::brain<nothing>;
+using rites = rite::brain<nothing>;
+using bears = bear::brain<nothing>;
+constexpr uint32_t once = 1u << 30; // heard as it begins, and no more
 constexpr uint32_t pulse_ms = rays::COOLDOWN + 50; // a ray's hand stays out from one pulse to the next
 
 struct table {
@@ -44,13 +58,23 @@ struct table {
 		of[wizards::THORNBLAST] = { "THORNBLAST", "thornblast", pellet::THORN_COOLDOWN, pellet::THORN_MANA, 780, false, false };
 		of[wizards::PEBBLEBLAST] = { "PEBBLEBLAST", "thornblast", pellet::PEBBLE_COOLDOWN, pellet::PEBBLE_MANA, 970, false, false };
 		of[wizards::FIREBALL] = { "FIREBALL", "fireball_cast", fire::COOLDOWN, fire::MANA_COST, 720, false, true };
-		of[wizards::FREEZE_RAY] = { "FREEZE RAY", "rayspell_aqua", rays::COOLDOWN, rays::FREEZE_MANA, pulse_ms, true, false, 750 };
-		of[wizards::LIFE_RAY] = { "LIFE RAY", "rayspell_life", rays::COOLDOWN, rays::LIFE_MANA, pulse_ms, true, false, 1000 };
-		of[wizards::DEATH_RAY] = { "DEATH RAY", "rayspell_death", rays::COOLDOWN, rays::DEATH_MANA, pulse_ms, true, false, 500 };
+		of[wizards::FREEZE_RAY] = { "FREEZE RAY", "rayspell_aqua", rays::COOLDOWN, rays::FREEZE_MANA, pulse_ms, true, false, 750, rays::DRAIN };
+		of[wizards::LIFE_RAY] = { "LIFE RAY", "rayspell_life", rays::COOLDOWN, rays::LIFE_MANA, pulse_ms, true, false, 1000, rays::DRAIN };
+		of[wizards::DEATH_RAY] = { "DEATH RAY", "rayspell_death", rays::COOLDOWN, rays::DEATH_MANA, pulse_ms, true, false, 500, rays::DRAIN };
 		of[wizards::LIGHTNINGBOLT] = { "LIGHTNING", "lightningzap", rays::COOLDOWN, rays::LIGHTNING_MANA, 240, true, false };
 		of[wizards::FLAMELICK] = { "FLAME LICK", "flamelick_cast", bursts::FLAME_COOLDOWN, bursts::FLAME_MANA, 480, true, true };
 		of[wizards::UPDRAFT] = { "UPDRAFT", "updraft_cast", bursts::UPDRAFT_COOLDOWN, bursts::UPDRAFT_MANA, 480, true, true };
 		of[wizards::FORCE_BLAST] = { "FORCE BLAST", "forceblast", bursts::FORCE_COOLDOWN, bursts::FORCE_MANA, 1000, false, false };
+		of[wizards::COMET] = { "COMET", nullptr, comets::COOLDOWN, comets::MANA, 480, false, false };
+		of[wizards::SKULL] = { "SKULL", "flyingskull", seeks::SKULL_COOLDOWN, seeks::SKULL_MANA, 720, false, false };
+		of[wizards::BIRD] = { "BIRD", "birdspell", seeks::BIRD_COOLDOWN, seeks::BIRD_MANA, 720, false, false };
+		of[wizards::ROLLING_STONE] = { "STONE", "stone_cast", stones::COOLDOWN, stones::MANA, 720, false, false };
+		of[wizards::LEVITATE] = { "LEVITATE", "levitate", holds::COOLDOWN, holds::LEVITATE_MANA, pulse_ms, true, false, 1450, holds::LEVITATE_DRAIN };
+		of[wizards::INVISIBILITY] = { "INVISIBILITY", "icepoke", holds::COOLDOWN, holds::INVISIBILITY_MANA, pulse_ms, true, false, once, holds::INVISIBILITY_DRAIN };
+		of[wizards::SACRIFICE] = { "SACRIFICE", "sacrifice", rites::SACRIFICE_COOLDOWN, rites::SACRIFICE_MANA, 480, false, false };
+		of[wizards::GRIMFEAST] = { "GRIMFEAST", nullptr, rites::GRIMFEAST_COOLDOWN, rites::GRIMFEAST_MANA, 540, false, false };
+		of[wizards::BEAR_SPELL] = { "BEAR FORM", nullptr, bears::COOLDOWN, bears::MANA, 480, false, false };
+		of[wizards::BEAR_BITE] = { "BITE", nullptr, bears::BITE_COOLDOWN, 0, 540, false, false };
 	}
 };
 inline constexpr table all;
@@ -62,17 +86,22 @@ constexpr bool here(const wizards::weapon & w) { return of(w).name; }
 constexpr const char * name_of(const wizards::weapon & w) { return w.does == wizards::harm::DEATH ? "POISON" : of(w).name; }
 
 // Whether the HUD's line, HP and MANA and it, is one the caption has room for, whatever the wizard holds.
-constexpr bool fits() {
-	for (const wizards::wizard & w : wizards::all)
-		for (int i = 0; i < w.slots; i++) {
-			int n = w.health >= 100000 ? 20 : 19; // "HP 100  MANA 100  "
-			for (const char * c = here(w.carries[i]) ? name_of(w.carries[i]) : ""; *c; c++)
-				n++;
-			if (n - 2 > caption::cols)
-				return false;
-		}
+constexpr bool fits(const wizards::wizard & w) {
+	for (int i = 0; i < w.slots; i++) {
+		int n = w.health >= 100000 ? 20 : 19; // "HP 100  MANA 100  "
+		for (const char * c = here(w.carries[i]) ? name_of(w.carries[i]) : ""; *c; c++)
+			n++;
+		if (n - 2 > caption::cols)
+			return false;
+	}
 	return true;
 }
-static_assert(fits());
+constexpr bool fit() {
+	for (const wizards::wizard & w : wizards::all)
+		if (!fits(w))
+			return false;
+	return fits(wizards::bear);
+}
+static_assert(fit());
 
 } // namespace spells

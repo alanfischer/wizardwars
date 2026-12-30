@@ -1,7 +1,7 @@
 // Made by lite-godot's tools/gdsub.py from src/brains/comet_brain.gd, whose host is src/brains/comet_brain_host.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
-// What a comet is, a spawn guard's (trigger_comet) or a combo's: its numbers, when it bursts and what that does. One
+// What a comet is, a spawn guard's (trigger_comet), the archmage's or a combo's: its numbers, when it bursts and what that does. One
 // copy for every build: Godot runs this (src/projectiles/comet.gd), and the native builds its C++
 // (native/wizardwars/comet_gen.h, made by extern/lite-godot/tools/gdsub.py). Metres and seconds.
 #pragma once
@@ -19,6 +19,10 @@ template <typename Host> struct CometBrain : Host {
 	static constexpr real CLOSE = Host::lit(1.25); // this near them it bursts
 	static constexpr real DAMAGE = Host::lit(200.0);
 	static constexpr real RADIUS = Host::lit(5.0);
+	static constexpr real COOLDOWN = Host::lit(3.0);
+	static constexpr real MANA = Host::lit(45.0);
+	static constexpr real REACH = Host::lit(102.4); // 4096 GS * 0.025
+	static constexpr real FACING = Host::lit(0.25); // they have to be this well before the caster: the cosine of how far to a side
 
 	bool flying = true;
 	real age = Host::lit(0.0);
@@ -42,6 +46,19 @@ template <typename Host> struct CometBrain : Host {
 		this->hurt_near(DAMAGE, RADIUS);
 		this->gone();
 	}
+
+	// The spell: whom it is for, of all there are, or -1. The one most nearly in the middle of the caster's view, not the nearest.
+	int32_t pick() {
+		int32_t best = -1;
+		real most = FACING;
+		for (int32_t i = 0, i_end = this->foes(); i < i_end; ++i) {
+			if (this->how_far(i) <= REACH && this->facing(i) > most && this->in_sight(i)) {
+				most = this->facing(i);
+				best = i;
+			}
+		}
+		return best;
+	}
 };
 
 // The host, as src/brains/comet_brain_host.gd: each function hands on to the body
@@ -60,6 +77,10 @@ protected:
 	void show_burst() { body->show_burst(); }
 	void hurt_near(real damage, real radius) { body->hurt_near(damage, radius); }
 	void gone() { body->gone(); }
+	int32_t foes() { return body->foes(); }
+	real how_far(int32_t i) { return body->how_far(i); }
+	real facing(int32_t i) { return body->facing(i); }
+	bool in_sight(int32_t i) { return body->in_sight(i); }
 };
 
 // The script on a body: CometBrain<host<Body>>.
