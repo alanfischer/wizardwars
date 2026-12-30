@@ -88,15 +88,18 @@ public:
 			relay_[p.relay].by_whom(p.by, [&](relay & r) { r.mind.due(p.output); });
 			i = 0;
 		}
-		triggers::set near = triggers_near(visitors);
+		triggers::set in[N];
+		const auto look = [&] {
+			for (int c = 0; c < N; c++)
+				in[c] = triggers_in(c, visitors[c]);
+		};
+		look();
 		for (int i = 0; i < volumes_; i++) {
 			volume & v = volume_[i];
 			v.mind.think(ms);
-			for (int c = 0; near.has(v.number) && c < N && v.mind.ready_again(); c++)
-				if (visitors[c].team && reach(visitors[c].pos).touches(triggers::box_of(v.number))) {
-					v.work(c, visitors[c].team);
-					near = triggers_near(visitors); // it may have moved someone
-				}
+			for (int c = 0; c < N && v.mind.ready_again(); c++)
+				if (visitors[c].team && in[c].has(v.number) && v.work(c, visitors[c].team))
+					look(); // it may have moved someone
 		}
 	}
 
@@ -203,9 +206,9 @@ private:
 		int8_t by;
 		::touch::rules<volume> mind;
 
-		void work(int who, int side) {
+		bool work(int who, int side) {
 			by = static_cast<int8_t>(who);
-			mind.work(side);
+			return mind.work(side);
 		}
 		// What touch.gd asks for.
 		void fire() {

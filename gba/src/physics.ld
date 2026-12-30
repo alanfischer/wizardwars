@@ -4,5 +4,4 @@
 *hull_walk.o(.text .text.*)
 *(.text.*10lite_levelIN*11trace_solidE*)
 *(.text.*4lite9simulatorIN*11trace_solidE*)
-*(.text._ZN5goals3all4tickILi2E*)
-*(.text._ZN8triggers8touching*)
+*(.text._ZN5goals3all4tickI*)

@@ -75,8 +75,7 @@ $(eval $(call gba_rom,check,WIZWARSCHK,-DGBA_CHECK))
 # The match on the PC: the same game and engine, with the autopilot at the keys.
 $(B)/match: ../native/tests/match.cpp $(GAME)/game.cpp $(NE)/loop.cpp $(NE)/walk.cpp $(NE)/render.cpp $(NE)/ground.cpp \
            $(NE)/hud.cpp $(NE)/sprites.cpp $(GAME)/*.h $(NE)/*.h $(B)/tables.h
-	$(HOSTCXX) -O2 -g -std=c++20 -Wall -Wextra -Wno-unused-parameter $(AXES) -I$(GAME) -I$(NE) -I$(B) -I$(HOP)/include \
-		-I$(HOP_GODOT)/src -I$(PMOVE)/src $(filter %.cpp,$^) -o $@
+	$(HOSTCXX) -O2 -g -std=c++20 -Wall -Wextra -Wno-unused-parameter $(INC) $(filter %.cpp,$^) -o $@
 MAP_FILES := $(foreach m,$(MAPS_IN),$(B)/map_$(m).bin $(B)/hulls_$(m).bin)
 # A leg of the check for each map, by its place in MAPS_IN, and one of every wizard's spells: they are apart, so make -j runs
 # them at once.
@@ -102,8 +101,7 @@ $(B)/%.rays: $(B)/brush_rays $(B)/map_%.bin
 
 # Each map's trigger_hurts, moved (moved_hurts.cpp).
 $(B)/moved_hurts: ../native/tests/moved_hurts.cpp $(NE)/walk.cpp $(GAME)/*.h $(NE)/*.h $(B)/tables.h
-	$(HOSTCXX) -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter $(AXES) -I$(GAME) -I$(NE) -I$(B) -I$(HOP)/include \
-		-I$(HOP_GODOT)/src -I$(PMOVE)/src $(filter %.cpp,$^) -o $@
+	$(HOSTCXX) -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter $(INC) $(filter %.cpp,$^) -o $@
 hurts: $(MAPS_IN:%=$(B)/%.hurts)
 $(B)/%.hurts: $(B)/moved_hurts $(B)/map_%.bin
 	$^ > $@ || { cat $@; rm $@; exit 1; }
@@ -128,8 +126,7 @@ check: $(LEGS:%=$(B)/check_%.txt) play rays hurts
 
 # What the native ladders say round each of ww_wstland4's, for the game's test_ladder_points.gd.
 $(B)/ladder_points: ../native/tests/ladder_points.cpp $(NE)/walk.cpp $(NE)/*.h $(GAME)/player_config.h $(B)/tables.h
-	$(HOSTCXX) -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter $(AXES) -DWALK_BODIES=64 -I$(GAME) -I$(NE) -I$(B) -I$(HOP)/include \
-		-I$(HOP_GODOT)/src -I$(PMOVE)/src $(filter %.cpp,$^) -o $@
+	$(HOSTCXX) -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter $(INC) -DWALK_BODIES=64 $(filter %.cpp,$^) -o $@
 ladder_points: $(B)/ladder_points $(B)/map_ww_wstland4.bin $(B)/hulls_ww_wstland4.bin
 	$(B)/ladder_points $(B)/map_ww_wstland4.bin $(B)/hulls_ww_wstland4.bin > ../src/tests/fixtures/ladder_points.csv
 

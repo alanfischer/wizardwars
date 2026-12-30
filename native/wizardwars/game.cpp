@@ -135,14 +135,11 @@ void screen_frame(uint32_t) {
 	char line[32];
 	int middle = rows / 2 - 5;
 	const char * const keys[] = { "LEFT RIGHT MAP  UP DOWN YOU", "L R AGAINST  A PLAY" };
-#ifdef HUD_STRIP
 	if (platform::has_strip()) {
 		middle += 9;
 		for (int i = 0; i < platform::strip_lines; i++)
 			platform::strip_text(i, keys[i]);
-	} else
-#endif
-	{
+	} else {
 		hud::centred(fb, middle + 22, keys[0]);
 		hud::centred(fb, middle + 33, keys[1]);
 	}

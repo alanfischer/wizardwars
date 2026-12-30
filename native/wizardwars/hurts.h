@@ -13,8 +13,8 @@ namespace hurts {
 
 struct one {
 	const map::entity * is; // null: free
-	int number; // triggers.h's
 	int32_t damage; // thousandths; below 0 it heals
+	uint8_t number; // triggers.h's
 	uint8_t was_in; // the visitors in it, a bit each
 	uint8_t who[max_visitors]; // those the script asks after, by its numbers
 	int num;
@@ -41,7 +41,7 @@ public:
 
 	// The map's, as it begins: triggers::find has been asked.
 	void find() {
-		count_ = left_out_ = 0;
+		left_out_ = 0;
 		is_ = on_ = {};
 		for (one & h : busy_)
 			h.is = nullptr;
@@ -49,7 +49,6 @@ public:
 			const map::entity & e = triggers::at(i);
 			if (!e.is("trigger_hurt"))
 				continue;
-			count_++;
 			is_.put(i, true);
 			on_.put(i, !(e.number("spawnflags") & ::hurt::SF_START_OFF));
 		}
@@ -59,10 +58,13 @@ public:
 	// mind is only kept for those with someone in: one that nobody is in is as it was at the start.
 	template <int N> void tick(int32_t ms, visitor (&visitors)[N]) {
 		static_assert(N <= max_visitors);
-		reach at[N];
-		for (int c = 0; c < N; c++)
-			at[c] = reach(visitors[c].pos);
-		triggers_near(visitors).each([&](int i) {
+		triggers::set in[N], any;
+		for (int c = 0; c < N; c++) {
+			in[c] = triggers_in(c, visitors[c]);
+			if (visitors[c].team)
+				any.add(in[c]);
+		}
+		any.each([&](int i) {
 			if (is_.has(i) && !busy(i))
 				take(i);
 		});
@@ -72,7 +74,7 @@ public:
 			h.visitors = visitors;
 			uint8_t now_in = 0;
 			for (int c = 0; c < N; c++)
-				if (visitors[c].team && at[c].touches(triggers::box_of(h.number)))
+				if (visitors[c].team && in[c].has(h.number))
 					now_in |= static_cast<uint8_t>(1 << c);
 			for (int c = 0; c < N; c++)
 				if ((now_in & ~h.was_in) >> c & 1) {
@@ -93,7 +95,6 @@ public:
 		}
 	}
 
-	int count() const { return count_; }
 	int left_out() const { return left_out_; }
 	bool is(int i) const { return is_.has(i); } // whether trigger i is one
 	int index_of(const map::entity * e) const {
@@ -119,7 +120,7 @@ public:
 private:
 	triggers::set is_, on_;
 	one busy_[max_busy] {};
-	int count_ = 0, left_out_ = 0;
+	int left_out_ = 0;
 
 	static int32_t damage_of(const map::entity & e) { return e.thousandths("dmg", ::hurt::rules<one>::DEFAULT_DAMAGE); }
 	bool on(int i) const { return on_.has(i); }
@@ -136,7 +137,7 @@ private:
 			const map::entity & e = triggers::at(i);
 			h = one {};
 			h.is = &e;
-			h.number = i;
+			h.number = static_cast<uint8_t>(i);
 			h.mind.body = &h;
 			h.mind.on = on(i);
 			h.damage = damage_of(e);
