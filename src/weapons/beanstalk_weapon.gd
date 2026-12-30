@@ -98,7 +98,6 @@ func top_stands() -> bool:
 
 
 func roof_within(height: float) -> bool:
-	var query := PhysicsRayQueryParameters3D.create(_next_pos(), _next_pos() + Vector3(0, height, 0), GameConsts.MASK_WORLD)
 	# exclude own segments so the check doesn't block on itself
 	var excludes: Array[RID] = []
 	var seg := _stalk_root
@@ -106,8 +105,7 @@ func roof_within(height: float) -> bool:
 		if seg._collision_body:
 			excludes.append(seg._collision_body.get_rid())
 		seg = seg.next_segment
-	query.exclude = excludes
-	return not _attacker.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	return not Combat.raycast_world(_attacker, _next_pos(), Vector3.UP, height, RID(), GameConsts.MASK_WORLD, false, excludes).result.is_empty()
 
 
 func grow() -> void:

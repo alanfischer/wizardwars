@@ -438,13 +438,14 @@ func apply_aoe_knockback(space: PhysicsDirectSpaceState3D, impact_pos: Vector3, 
 		pushed[node] = factor
 		var push := push_dir * strength * factor
 		if node is CharacterBody3D:
-			node.velocity = _push_onto(node.velocity, push_dir, push, set_along)
+			node.velocity = push_onto(node.velocity, push_dir, push, set_along)
 		elif node is RigidBody3D:
-			node.linear_velocity = _push_onto(node.linear_velocity, push_dir, push, set_along)
+			node.linear_velocity = push_onto(node.linear_velocity, push_dir, push, set_along)
 	return pushed
 
 
-func _push_onto(velocity: Vector3, push_dir: Vector3, push: Vector3, set_along: bool) -> Vector3:
+## velocity with push on top; or, set along, as fast that way as push and no faster for having gone that way before.
+func push_onto(velocity: Vector3, push_dir: Vector3, push: Vector3, set_along: bool) -> Vector3:
 	if set_along:
 		return velocity - push_dir * velocity.dot(push_dir) + push
 	return velocity + push

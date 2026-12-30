@@ -5,15 +5,11 @@ extends Weapon
 
 const BoltBrain = preload("res://src/brains/bolt_brain.gd")
 const SHARD_SPEED := BoltBrain.SHARD_SPEED
-const SHARD_COUNT := BoltBrain.SHARDS
-const RING_RADIUS := BoltBrain.SHARD_RING
-const COOLDOWN := BoltBrain.SHARD_COOLDOWN
-const MANA_COST := BoltBrain.SHARD_MANA
 
 
 func _init() -> void:
-	cooldown = COOLDOWN
-	mana_cost = MANA_COST
+	cooldown = BoltBrain.SHARD_COOLDOWN
+	mana_cost = BoltBrain.SHARD_MANA
 
 
 func precache() -> void:
@@ -36,9 +32,9 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 		var right: Vector3 = axes[0]
 		var up: Vector3 = axes[1]
 
-		for i in SHARD_COUNT:
-			var angle := (float(i) / SHARD_COUNT) * TAU
-			var offset := (right * cos(angle) + up * sin(angle)) * RING_RADIUS
+		for i in BoltBrain.SHARDS:
+			var angle := (float(i) / BoltBrain.SHARDS) * TAU
+			var offset := (right * cos(angle) + up * sin(angle)) * BoltBrain.SHARD_RING
 			var shard_pos := Combat.get_spawn_pos(aim, attacker, offset)
 
 			NetworkManager.spawn_projectile("res://src/projectiles/ice_shard.gd", {

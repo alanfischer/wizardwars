@@ -86,7 +86,4 @@ func facing(i: int) -> float:
 
 
 func in_sight(i: int) -> bool:
-	var params := PhysicsRayQueryParameters3D.create(_from, SpatialQuery.collision_center(_foes[i]))
-	params.collision_mask = GameConsts.MASK_WORLD
-	params.exclude = [_caster.get_rid(), _foes[i].get_rid()]
-	return _caster.get_world_3d().direct_space_state.intersect_ray(params).is_empty()
+	return not Combat.los_blocked(_caster.get_world_3d().direct_space_state, _from, _foes[i])

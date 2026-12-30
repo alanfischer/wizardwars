@@ -71,6 +71,19 @@ template <typename Host> struct SeekerBrain : Host {
 		return (leaving ? BIRD_CLIMBS : BIRD_SPEED);
 	}
 
+	// What its homing_brain.gd goes by: how far it finds someone, how fast it turns to them, a second, and how often it looks.
+	real sees() {
+		return (kind == Kind::SKULL ? SKULL_SEES : BIRD_SEES);
+	}
+
+	real turns() {
+		return (kind == Kind::SKULL ? SKULL_TURNS : BIRD_TURNS);
+	}
+
+	real looks_every() {
+		return (kind == Kind::SKULL ? SKULL_LOOKS : BIRD_LOOKS);
+	}
+
 	// It has found someone (homing_brain.gd).
 	void found() {
 		life = (kind == Kind::SKULL ? age + SKULL_HUNTS : BIRD_HUNTS);

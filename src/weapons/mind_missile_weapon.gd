@@ -7,7 +7,6 @@ extends Weapon
 const BoltBrain = preload("res://src/brains/bolt_brain.gd")
 const COOLDOWN := BoltBrain.MIND_COOLDOWN
 const MANA_COST := BoltBrain.MIND_MANA
-const LEFT_OFFSET := BoltBrain.SIDE
 
 
 func _init() -> void:
@@ -35,7 +34,7 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 		var aim := Combat.get_aim(attacker, aim_from, aim_dir)
 		# Off the left hand, like the magic missile (vOrigin - v_right * 8).
 		var spawn_pos := Combat.get_spawn_pos(aim, attacker,
-				-GeomUtil.perpendicular_axes(aim.aim_dir)[0] * LEFT_OFFSET)
+				-GeomUtil.perpendicular_axes(aim.aim_dir)[0] * BoltBrain.SIDE)
 
 		NetworkManager.spawn_projectile("res://src/projectiles/mind_missile.gd", {
 			"position": spawn_pos,

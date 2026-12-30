@@ -308,7 +308,7 @@ func _physics_process(delta: float) -> void:
 ## A projectile outlives its caster — a disconnect, a round reset, /killbots — so a freed owner
 ## must not reach damage credit. GDScript refuses a freed object at a typed `attacker: Node3D`
 ## parameter, and that refusal drops the WHOLE damage call: the hit then deals nothing at all
-## (seen as damage_chain errors from MagicMissile._hit_target). The summons do the same at the
+## (seen as damage_chain errors from a bolt). The summons do the same at the
 ## top of their own tick; every host tick entry here has to call this, including a subclass that
 ## replaces _physics_process rather than _host_physics (see Bird).
 func _forget_freed_owner() -> void:

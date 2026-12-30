@@ -13,11 +13,9 @@ const MISSILE_SPEED := BoltBrain.MAGIC_SPEED
 const MISSILE_DAMAGE := BoltBrain.MAGIC_DAMAGE
 const PLAIN_COLOR := Color(0.7, 0.8, 1.0)
 
-## Rides the spawn data, so both peers build the same coloured missile and it never has to be
+
+## The damage type rides the spawn data, so both peers build the same coloured missile and it never has to be
 ## replicated again — unlike a skull's, a missile's type is fixed the moment it is cast.
-var damage_type := GameConsts.DamageType.PHYSICAL
-
-
 func setup(data: Dictionary, is_host := true) -> void:
 	damage_type = data.get("damage_type", GameConsts.DamageType.PHYSICAL)
 	_setup_bolt(BoltBrain.Kind.MAGIC, data, is_host)
@@ -54,10 +52,6 @@ func _ready() -> void:
 			"lifetime": lifetime,
 			"damage_type": damage_type,
 		})
-
-
-func strike(damage: float) -> void:
-	Combat.damage_chain(_met, damage, damage_type, owner_node, global_position)
 
 
 func show_hit() -> void:

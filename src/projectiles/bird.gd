@@ -1,13 +1,11 @@
 class_name Bird
-extends Projectile
+extends "res://src/projectiles/seeker.gd"
 
 ## Homing bird for the earth wizard — faster than skull, weaker homing, direct-hit only (no AoE).
 ##
 ## A bird that spends itself on a body, or runs out of life, climbs away and fades out. A bird
 ## that runs into world geometry dies there and leaves a body that falls.
 ## Its numbers and what becomes of it are SeekerBrain's, which the native builds share; this is its body.
-
-const SeekerBrain = preload("res://src/brains/seeker_brain.gd")
 
 const SPEED := SeekerBrain.BIRD_SPEED
 const PROJECTILE_HP := 20.0
@@ -20,27 +18,9 @@ const MODEL_YAW := PI * 0.5    # the .mdl faces +X; see reference on GoldSrc mod
 const GIB_EXTENT := Vector3(0.4, 0.4, 0.4)
 const GIB_COUNT := 5
 
-var _health := HealthBehavior.new()
-var _homing := HomingBehavior.new()
-var _brain := SeekerBrain.new()
-var _met := SeekerBrain.Met.NOTHING  # what this tick's flight ended at
-var _victim: Node  # whom, if anyone
-var _struck := Vector3.ZERO  # or the way out of the wall
-var _model: Node3D
-
 
 func setup(data: Dictionary, is_host := true) -> void:
-	speed = SPEED
-	super(data, is_host)
-	_brain.body = self
-	_brain.begin(SeekerBrain.Kind.BIRD)
-	_health.initialize(self, PROJECTILE_HP, is_host, _shot_down)
-	add_to_group("unhunted")  # shot down, never aimed at — Combat.find_homing_target
-	_homing.initialize(self, team, _brain.found)
-	_homing.search_radius = SeekerBrain.BIRD_SEES
-	_homing.turn_speed = SeekerBrain.BIRD_TURNS
-	_homing.think_interval = SeekerBrain.BIRD_LOOKS
-	contact_radius = SeekerBrain.GIRTH
+	_setup_seeker(SeekerBrain.Kind.BIRD, PROJECTILE_HP, _shot_down, data, is_host)
 
 
 func _ready() -> void:
@@ -81,31 +61,7 @@ func _physics_process(delta: float) -> void:
 	_orient_to_direction()
 
 
-## A wall is not a body, so the bird breaks against it rather than spending itself on it.
-func _on_world_hit(result: Dictionary) -> void:
-	_met = SeekerBrain.Met.MAP
-	_struck = result.get("normal", Vector3.UP)
-
-
-## Any live body ends the bird's hunt, whether it had anything to take or not — a teammate
-## body-blocks it exactly as they body-block a skull, take_damage refusing the hit and the
-## bird leaving as though it had landed one.
-func _on_actor_hit(victim) -> void:
-	_met = SeekerBrain.Met.SOMEONE
-	_victim = victim
-
-
 # --- The brain's body (seeker_brain_host.gd) ---
-
-func steer(dt: float) -> void:
-	direction = _homing.steer(direction, dt)
-
-
-func fly(dt: float) -> int:
-	_met = SeekerBrain.Met.NOTHING
-	_sweep_and_advance(dt)
-	return _met
-
 
 func strike(damage: float) -> void:
 	_victim.take_damage(damage, GameConsts.DamageType.PHYSICAL, owner_node)

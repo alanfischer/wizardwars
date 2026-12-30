@@ -75,9 +75,9 @@ func _ready() -> void:
 	_touch_area.monitoring = true
 	var touch_shape := CollisionShape3D.new()
 	var touch_box := BoxShape3D.new()
-	touch_box.size = Vector3(1.2, 1.4, 1.2)
+	touch_box.size = Vector3(ThornplantBrain.TOUCH_WIDE, ThornplantBrain.TOUCH_HIGH, ThornplantBrain.TOUCH_WIDE)
 	touch_shape.shape = touch_box
-	touch_shape.position.y = 0.7
+	touch_shape.position.y = ThornplantBrain.TOUCH_HIGH / 2.0
 	_touch_area.add_child(touch_shape)
 	add_child(_touch_area)
 
@@ -157,7 +157,7 @@ func _push(target: Node3D, from_pos: Vector3, speed: float) -> void:
 	if diff.length_squared() < 0.0001:
 		return
 	var push_dir := (diff.normalized() + Vector3.UP * ThornplantBrain.LIFT).normalized()
-	target.velocity = target.velocity - push_dir * target.velocity.dot(push_dir) + push_dir * speed
+	target.velocity = Combat.push_onto(target.velocity, push_dir, push_dir * speed, true)
 
 
 ## Called on clients via sync_entity_event. Attacks and death are one-shot EVENTS rather than
@@ -225,6 +225,10 @@ func is_growing() -> bool:
 
 func wants_nothing() -> bool:
 	return _brain.wants_nothing()
+
+
+func mendable() -> bool:
+	return _brain.mendable()
 
 
 ## Levels up if not maxed and the caster can afford the full cost; otherwise heals with

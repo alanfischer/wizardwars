@@ -32,14 +32,10 @@ var health := 100.0
 var max_health := 100.0
 var mana := 100.0
 var max_mana := 100.0
-## Server-authoritative: this player is sustaining a mana-draining beam (rays,
-## levitate). Ticked from RemotePlayer._physics_process like the satchel fuse.
-## A held spell's mana (HoldBrain, which the native builds share): paid for once, then it drinks.
+## A held spell's mana (HoldBrain, which the native builds share): paid for once, then it drinks. The server's says whether this
+## player is sustaining one (a ray, levitate); it is ticked from RemotePlayer._physics_process like the satchel fuse.
 const HoldBrain = preload("res://src/brains/hold_brain.gd")
 var hold := HoldBrain.new()
-var mana_drain_active: bool:
-	get: return hold.paid
-	set(v): hold.paid = v
 var _mana_drain_sync_timer := 0.0
 ## Server-side cooldown gate for call_for_help (Time.get_ticks_msec()/1000.0).
 var _next_help_call := 0.0
@@ -621,7 +617,7 @@ func _tick_bear(delta: float) -> void:
 func _stop_all_attacks() -> void:
 	for w in weapons:
 		w.stop_firing(self)
-	mana_drain_active = false
+	hold.let_go()
 	fire.reset()
 
 func _drop_all_items() -> void:
@@ -902,14 +898,14 @@ func call_for_help() -> Array:
 ## draining value on the throttled unreliable channel (newer values supersede, so
 ## a dropped update self-heals). Called each physics tick from the puppet.
 func tick_mana_drain(delta: float) -> void:
-	if not mana_drain_active:
+	if not hold.paid:
 		return
 	if is_dead:
-		mana_drain_active = false
+		hold.let_go()
 		return
 	var fired_weapon := last_fired_weapon()
 	if fired_weapon == null or fired_weapon.mana_drain <= 0.0:
-		mana_drain_active = false
+		hold.let_go()
 		return
 	hold.think(delta, fired_weapon.mana_drain)
 	if not hold.paid:

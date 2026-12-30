@@ -87,7 +87,7 @@ text = "\n".join([
     "// GameConsts.Element, from 0.", f"enum element : uint8_t {{ {', '.join(e for e, _ in elements)}, elements }};",
     "// GameConsts.DamageType.", f"enum class harm : uint8_t {{ {', '.join(h for h, _ in harms)} }};",
     f"enum spell : uint8_t {{ {', '.join(spells)}, spells }};",
-    "struct weapon {", "\tspell is;", "\tharm does;", "\tint32_t bot_range; // 0: the bots don't fight with it", "};",
+    "struct weapon {", "\tspell is;", "\tharm missile; // what it hurts with, if it is one: any other spell's is its own (duel.h's cast)", "\tint32_t bot_range; // 0: the bots don't fight with it", "};",
     "struct wizard {", "\tconst char * name; // for the screen", "\tconst char * sheet; // its sprites' (render_sprites.gd); its hand's have a slot's number after it, from 1",
     "\tint32_t speed; // of a wizard's whole speed, 1000", "\tint32_t health;", "\tuint8_t slots;", f"\tweapon carries[{most}];", "};",
     "inline constexpr wizard all[elements] = {", *rows, "};", "// What the geomancer turns into.", bear_row, "", "} // namespace wizards", ""])

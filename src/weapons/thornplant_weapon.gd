@@ -104,7 +104,7 @@ func wants_nothing() -> bool:
 
 
 func mendable() -> bool:
-	return not _plant.is_growing() and _plant.missing() > 0.0
+	return _plant.mendable()
 
 
 func tend(cost: float) -> float:

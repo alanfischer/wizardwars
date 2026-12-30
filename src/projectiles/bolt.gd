@@ -7,9 +7,13 @@ extends Projectile
 
 const BoltBrain = preload("res://src/brains/bolt_brain.gd")
 
+## What it hits for; and so what it leaves behind on whom it hits (StatusSystem.on_damage_dealt).
+var damage_type := GameConsts.DamageType.PHYSICAL
+
 var _brain := BoltBrain.new()
 ## What this tick's flight met: a wall's collider or a body; null for nothing.
 var _met: Object
+var _hurt: Node  # whom that hurt, if anyone
 
 
 func _setup_bolt(kind: BoltBrain.Kind, data: Dictionary, is_host: bool) -> void:
@@ -33,11 +37,6 @@ func _on_actor_hit(victim) -> void:
 	_met = victim
 
 
-func _hit_target(collider) -> void:
-	_met = collider
-	_brain.hit()
-
-
 # --- The brain's body (bolt_brain_host.gd) ---
 
 func fly(dt: float) -> bool:
@@ -47,7 +46,7 @@ func fly(dt: float) -> bool:
 
 
 func strike(damage: float) -> void:
-	Combat.damage_chain(_met, damage, GameConsts.DamageType.PHYSICAL, owner_node, global_position)
+	_hurt = Combat.damage_chain(_met, damage, damage_type, owner_node, global_position)
 
 
 func rock() -> void:

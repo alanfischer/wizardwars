@@ -12,6 +12,7 @@ var _met_body := false  # it met a body, not a wall
 
 
 func setup(data: Dictionary, is_host := true) -> void:
+	damage_type = GameConsts.DamageType.ICE
 	_setup_bolt(BoltBrain.Kind.SHARD, data, is_host)
 
 
@@ -55,9 +56,9 @@ func _on_actor_hit(victim) -> void:
 
 func strike(damage: float) -> void:
 	if _met_body:
-		_met.take_damage(damage, GameConsts.DamageType.ICE, owner_node)
+		_met.take_damage(damage, damage_type, owner_node)
 	else:
-		Combat.damage_chain(_met, damage, GameConsts.DamageType.ICE, owner_node, global_position)
+		super(damage)
 
 
 ## Its flight has already put it at the impact point, so the shatter goes where it is.

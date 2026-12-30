@@ -6,7 +6,6 @@ extends Weapon
 const BoltBrain = preload("res://src/brains/bolt_brain.gd")
 const COOLDOWN := BoltBrain.MAGIC_COOLDOWN
 const MANA_COST := BoltBrain.MAGIC_MANA
-const LEFT_OFFSET := BoltBrain.SIDE
 
 ## What the missiles this weapon fires hit for. PHYSICAL is the plain bolt every class gets; a
 ## class that sets something else (the necromancer's poison) colours the missile to match and
@@ -40,7 +39,7 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 		var aim := Combat.get_aim(attacker, aim_from, aim_dir)
 		# offset left like the original (vOrigin - v_right * 8)
 		var spawn_pos := Combat.get_spawn_pos(aim, attacker,
-				-GeomUtil.perpendicular_axes(aim.aim_dir)[0] * LEFT_OFFSET)
+				-GeomUtil.perpendicular_axes(aim.aim_dir)[0] * BoltBrain.SIDE)
 
 		_fire_projectile(attacker, "res://src/projectiles/magic_missile.gd", {
 			"position": spawn_pos,

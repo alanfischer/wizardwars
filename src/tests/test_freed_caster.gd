@@ -47,7 +47,8 @@ func test_a_missile_outliving_its_caster_still_deals_its_damage() -> void:
 	# those reads as "dropped" on the dangling reference this test is about.
 	assert_eq(typeof(m.owner_node), TYPE_NIL, "the freed caster is dropped, not just dangling")
 
-	m._hit_target(target)
+	m._met = target
+	m._brain.hit()
 	assert_eq(target.damage_taken, MagicMissile.MISSILE_DAMAGE, "the hit still lands")
 	assert_eq(target.credited, [null], "credited to nobody, rather than refused outright")
 

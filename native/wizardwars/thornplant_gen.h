@@ -18,6 +18,8 @@ template <typename Host> struct ThornplantBrain : Host {
 	static constexpr real MENDS = Host::lit(3.0);
 	static constexpr real MENDS_EVERY = Host::lit(2.0);
 	static constexpr real TOUCH_EVERY = Host::lit(1.0); // it pricks whoever touches it
+	static constexpr real TOUCH_WIDE = Host::lit(1.2); // or its foot, so far across and up
+	static constexpr real TOUCH_HIGH = Host::lit(1.4);
 	static constexpr real GROWS_FOR = Host::lit(10.0); // its animations, where there is none to say so
 	static constexpr real SHOOTS_FOR = Host::lit(0.8);
 	static constexpr real FROM = Host::lit(0.6); // over its foot: it sees and shoots from there
@@ -150,6 +152,10 @@ template <typename Host> struct ThornplantBrain : Host {
 	// As big as it gets, and whole; or not to be touched yet.
 	bool wants_nothing() {
 		return growing || (level == LEVELS - 1 && this->missing() <= Host::lit(0.0));
+	}
+
+	bool mendable() {
+		return !growing && this->missing() > Host::lit(0.0);
 	}
 
 	// For a caster with so much mana: the next level, if that is cost or more; else what is missing of its health, a point of mana for

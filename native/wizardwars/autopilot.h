@@ -183,7 +183,7 @@ inline void with_flag(const duel::arena & a) {
 	}
 	if (you.dead || t.flag == to_wait || t.flag == scored || t.flag_tries++ % 10)
 		return;
-	int32_t feet[3];
+	int32_t feet[3] {};
 	if (t.flag == to_score) {
 		zone->in.middle(feet);
 		feet[1] = zone->in.lo[1]; // on its floor
@@ -378,8 +378,8 @@ inline uint32_t bout_keys(uint32_t ticks_so_far) {
 			return 0;
 		if (space::distance(you.pos, bot.pos, false) > duel::metre * 3 / 2) {
 			const int turn = static_cast<int>(a.clock() / 50 % 8) * 128; // one side of it and another, for where there is room
-			const int32_t by[3] = { bot.pos[0] + space::way_x(turn) * 160, bot.pos[1] + duel::eye_height + duel::unit, bot.pos[2] + space::way_z(turn) * 160 };
-			loop::place(by, 0);
+			const int32_t by[3] = { bot.pos[0] + space::way_x(turn) * 160, bot.pos[1] - mover::body_feet, bot.pos[2] + space::way_z(turn) * 160 };
+			stand_at(by);
 			return 0;
 		}
 		return a.clock() / 50 % 2 ? uint32_t(you.held != slot ? act_item_next : act_attack) : 0u;
@@ -405,8 +405,8 @@ inline uint32_t bout_keys(uint32_t ticks_so_far) {
 	if (const duel::thorns & t = a.thornplant(); t.there && !t.mind.growing && !(b.seen & stung)) { // by it, for the bot to come there
 		if (into % 20 == 0) {
 			const int turn = static_cast<int>(into / 20 % 8) * 128; // a side of it, for where there is room
-			const int32_t by[3] = { t.foot[0] + space::way_x(turn) * 320, t.foot[1] + mover::body_feet + duel::eye_height + duel::unit, t.foot[2] + space::way_z(turn) * 320 };
-			loop::place(by, 0);
+			const int32_t by[3] = { t.foot[0] + space::way_x(turn) * 320, t.foot[1], t.foot[2] + space::way_z(turn) * 320 };
+			stand_at(by);
 		}
 		return 0;
 	}

@@ -2044,7 +2044,7 @@ func _physics_process(delta: float) -> void:
 	# Sustained mana drain (rays, levitate, etc.) — offline only. Online the server
 	# puppet's tick_mana_drain owns the drain for every player including the listen-
 	# server host (the puppet's trigger fires through ServerRequests.attack, which sets
-	# mana_drain_active), and mana arrives back via sync_mana / sync_mana_drain.
+	# hold.paid), and mana arrives back via sync_mana / sync_mana_drain.
 	if fire.auto_firing and weapon and weapon.mana_drain > 0.0 and not NetworkManager.is_online():
 		hold.think(delta, weapon.mana_drain)
 		if _hud:

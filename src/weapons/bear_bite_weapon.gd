@@ -1,14 +1,8 @@
 class_name BearBiteWeapon
-extends Weapon
+extends "res://src/weapons/melee_weapon.gd"
 
-## Its numbers; and a blow's rules, a staff's. The native builds share both; the weapon is their body while it bites.
+## Its numbers, which the native builds share.
 const BearBrain = preload("res://src/brains/bear_brain.gd")
-const StaffBrain = preload("res://src/brains/staff_brain.gd")
-
-# The bite under way, for the brain's questions.
-var _biter: Node3D
-var _aim := {}
-var _met := {}
 
 const HIT_SOUNDS := [
 	"spells/bearbite_hitbod1.wav",
@@ -33,15 +27,9 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 	if secondary:
 		return false
 	var anim_player: AnimationPlayer = attacker.get("_hand_anim_player")
-	_biter = attacker
-	_aim = Combat.get_aim(attacker, aim_from, aim_dir)
-	var brain := StaffBrain.new()  # one a bite: kept, it and the weapon would hold each other
-	brain.body = self
-	var hit := brain.swing(BearBrain.BITE_REACH, BearBrain.BITE_DAMAGE)
-	var hit_body: bool = hit and _met.collider is StaticBody3D
-	_biter = null
-	_aim = {}
-	_met = {}
+	var met := _swing(attacker, aim_from, aim_dir, BearBrain.BITE_REACH, BearBrain.BITE_DAMAGE)
+	var hit := not met.is_empty()
+	var hit_body: bool = hit and met.collider is StaticBody3D
 
 	if hit and not hit_body:
 		SoundSystem.spawn_on(attacker, HIT_SOUNDS[randi() % HIT_SOUNDS.size()])
@@ -60,14 +48,9 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 
 # --- The brain's body (staff_brain_host.gd) ---
 
-func meets(reach: float) -> bool:
-	_met = Combat.raycast_world(_biter, _aim.from, _aim.aim_dir, reach, _biter.get_rid(), GameConsts.MASK_MELEE).result
-	return not _met.is_empty()
-
-
 func strike(damage: float) -> void:
-	if NetworkManager.is_authoritative_fire(_biter):
-		Combat.damage_chain(_met.collider, damage, GameConsts.DamageType.PHYSICAL, _biter)
+	if NetworkManager.is_authoritative_fire(_swinger):
+		Combat.damage_chain(_met.collider, damage, GameConsts.DamageType.PHYSICAL, _swinger)
 
 
 func precache() -> void:

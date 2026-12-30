@@ -1,5 +1,5 @@
 class_name Skull
-extends Projectile
+extends "res://src/projectiles/seeker.gd"
 
 ## Homing skull projectile for the death wizard.
 ## Flies forward; searches for enemies within range; locks on and chases.
@@ -9,8 +9,6 @@ extends Projectile
 ## A skull leaves the hand as plain bone, carrying no element: it hits for PHYSICAL and leaves
 ## nothing behind. An ally's spell is what gives it one — see take_damage.
 ## Its numbers and what becomes of it are SeekerBrain's, which the native builds share; this is its body.
-
-const SeekerBrain = preload("res://src/brains/seeker_brain.gd")
 
 const SPEED := SeekerBrain.SKULL_SPEED
 const PROJECTILE_HP := 25.0
@@ -37,26 +35,9 @@ var damage_type := GameConsts.DamageType.PHYSICAL:
 		damage_type = value
 		_dress()
 
-var _health := HealthBehavior.new()
-var _homing := HomingBehavior.new()
-var _brain := SeekerBrain.new()
-var _met := SeekerBrain.Met.NOTHING  # what this tick's flight ended at
-var _struck := Vector3.ZERO  # and the way out of it
-var _model: Node3D
-
 
 func setup(data: Dictionary, is_host := true) -> void:
-	speed = SPEED
-	super(data, is_host)
-	_brain.body = self
-	_brain.begin(SeekerBrain.Kind.SKULL)
-	_health.initialize(self, PROJECTILE_HP, is_host, _brain.burst)
-	add_to_group("unhunted")  # shot down, never aimed at — Combat.find_homing_target
-	_homing.initialize(self, team, _brain.found)
-	_homing.search_radius = SeekerBrain.SKULL_SEES
-	_homing.turn_speed = SeekerBrain.SKULL_TURNS
-	_homing.think_interval = SeekerBrain.SKULL_LOOKS
-	contact_radius = SeekerBrain.GIRTH
+	_setup_seeker(SeekerBrain.Kind.SKULL, PROJECTILE_HP, _brain.burst, data, is_host)
 
 
 func _ready() -> void:
@@ -91,15 +72,6 @@ func _update_visuals(_delta: float) -> void:
 
 func _host_physics(delta: float) -> void:
 	_brain.think(delta)
-
-
-func _on_world_hit(result: Dictionary) -> void:
-	_met = SeekerBrain.Met.MAP
-	_struck = result.get("normal", Vector3.UP)
-
-
-func _on_actor_hit(_victim) -> void:
-	_met = SeekerBrain.Met.SOMEONE
 
 
 ## A skull carries whatever damage it last survived, and who dealt it decides only whether it is
@@ -153,16 +125,6 @@ func net_sync_properties() -> PackedStringArray:
 
 
 # --- The brain's body (seeker_brain_host.gd) ---
-
-func steer(dt: float) -> void:
-	direction = _homing.steer(direction, dt)
-
-
-func fly(dt: float) -> int:
-	_met = SeekerBrain.Met.NOTHING
-	_sweep_and_advance(dt)
-	return _met
-
 
 func show_burst() -> void:
 	# Registered online (like the satchel's): this runs on the host alone, so every other

@@ -150,6 +150,8 @@ func teardown() -> void:
 	_last_local_pos = Vector3.INF
 	_last_culled_leaf = _LEAF_NONE
 	_disabled_reason = ""
+	for entry: EntityEntry in _entities.values():
+		_retire(entry)
 	_entities.clear()
 	_leaf_sets.clear()
 	_player_entries.clear()
@@ -341,9 +343,7 @@ func untrack_node(entity_id: int) -> void:
 	var h: int = entry.handle
 	if _vm and h != -1:
 		_vm.unregister_entity(h)
-	if is_instance_valid(entry.watcher):
-		entry.watcher.entity_id = -1
-		entry.watcher.queue_free()
+	_retire(entry)
 	_entities.erase(entity_id)
 	_dirty.erase(entity_id)
 	_awake.erase(entity_id)
@@ -352,6 +352,13 @@ func untrack_node(entity_id: int) -> void:
 	# always comes with a NEW synchronizer, and the send filter caches per synchronizer, so a
 	# recycled id can never collide with a stale cached row.
 	_entity_epoch.erase(entity_id)
+
+
+## Its node's moves are nothing to anyone any more.
+func _retire(entry: EntityEntry) -> void:
+	if is_instance_valid(entry.watcher):
+		entry.watcher.entity_id = -1
+		entry.watcher.queue_free()
 
 
 ## Register a player puppet for server-side PVS send filtering (host-only consumer).

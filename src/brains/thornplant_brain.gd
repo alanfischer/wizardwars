@@ -7,6 +7,8 @@ const LEVELS := 3
 const MENDS := 3.0
 const MENDS_EVERY := 2.0
 const TOUCH_EVERY := 1.0  # it pricks whoever touches it
+const TOUCH_WIDE := 1.2  # or its foot, so far across and up
+const TOUCH_HIGH := 1.4
 const GROWS_FOR := 10.0  # its animations, where there is none to say so
 const SHOOTS_FOR := 0.8
 const FROM := 0.6  # over its foot: it sees and shoots from there
@@ -96,6 +98,10 @@ func shot() -> void:
 ## As big as it gets, and whole; or not to be touched yet.
 func wants_nothing() -> bool:
 	return growing or (level == LEVELS - 1 and missing() <= 0.0)
+
+
+func mendable() -> bool:
+	return not growing and missing() > 0.0
 
 
 ## For a caster with so much mana: the next level, if that is cost or more; else what is missing of its health, a point of mana for

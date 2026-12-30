@@ -5,6 +5,7 @@ extends Bolt
 
 
 func setup(data: Dictionary, is_host := true) -> void:
+	damage_type = GameConsts.DamageType.DEATH
 	_setup_bolt(BoltBrain.Kind.SPORE, data, is_host)
 
 
@@ -36,11 +37,6 @@ func _ready() -> void:
 			"speed": speed,
 			"lifetime": lifetime,
 		})
-
-
-func strike(damage: float) -> void:
-	# DamageType.DEATH triggers poison via StatusSystem.on_damage_dealt
-	Combat.damage_chain(_met, damage, GameConsts.DamageType.DEATH, owner_node, global_position)
 
 
 func show_hit() -> void:

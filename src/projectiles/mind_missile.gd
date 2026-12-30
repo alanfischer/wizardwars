@@ -12,8 +12,6 @@ const PUNCH_ROLL := 20.0        # degrees either way, as GoldSrc's own RANDOM_FL
 const SPRITE := "sprites/xspark1.spr"
 const HIT_SOUND := "weapons/xbow_hitbod1.wav"
 
-var _hurt: Node  # whom it hurt, if anyone
-
 
 func setup(data: Dictionary, is_host := true) -> void:
 	_setup_bolt(BoltBrain.Kind.MIND, data, is_host)
@@ -34,10 +32,6 @@ func _ready() -> void:
 		Color(0.5, 0.2, 0.8, 0.5),
 		Color(0.2, 0.0, 0.4, 0.0),   # dark violet, faded
 	], 0.08, 0.25)
-
-
-func strike(damage: float) -> void:
-	_hurt = Combat.damage_chain(_met, damage, GameConsts.DamageType.PHYSICAL, owner_node, global_position)
 
 
 func rock() -> void:

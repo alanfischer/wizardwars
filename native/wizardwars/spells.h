@@ -96,7 +96,7 @@ inline constexpr table all;
 constexpr const spell & of(const wizards::weapon & w) { return detail::all.of[w.is]; }
 constexpr bool here(const wizards::weapon & w) { return of(w).name; }
 // What the screen calls it: the necromancer's missile is a poison one.
-constexpr const char * name_of(const wizards::weapon & w) { return w.does == wizards::harm::DEATH ? "POISON" : of(w).name; }
+constexpr const char * name_of(const wizards::weapon & w) { return w.missile == wizards::harm::DEATH ? "POISON" : of(w).name; }
 
 // Whether the HUD's line, HP and MANA and it, is one the caption has room for, whatever the wizard holds.
 constexpr bool fits(const wizards::wizard & w) {

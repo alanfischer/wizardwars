@@ -15,21 +15,6 @@ var _clock := preload("res://src/brains/charge_brain.gd").new()
 var _host: Node3D
 
 
-## The clock's body: the player, and the weapon that goes off in their hand (charge_brain_host.gd).
-class Backfire:
-	extends RefCounted
-	var _host: Node3D
-	var _weapon: Weapon
-
-	func _init(host: Node3D, weapon: Weapon) -> void:
-		_host = host
-		_weapon = weapon
-
-	func backfire() -> void:
-		_host.charge.weapon_idx = -1
-		_host.take_damage(_weapon.backfire_damage(), _weapon.backfire_damage_type(), _host)
-
-
 func initialize(host: Node3D) -> void:
 	_host = host
 
@@ -44,7 +29,6 @@ func begin(idx: int) -> bool:
 		return false
 	if charging_weapon.mana_cost > 0.0 and _host.mana < charging_weapon.mana_cost:
 		return false
-	_clock.body = Backfire.new(_host, charging_weapon)
 	_clock.begin()
 	weapon_idx = idx
 	return true
@@ -52,7 +36,6 @@ func begin(idx: int) -> bool:
 
 func clear() -> void:
 	_clock.clear()
-	_clock.body = null
 	weapon_idx = -1
 
 
@@ -72,4 +55,13 @@ func tick(delta: float) -> void:
 		return
 	# The clock always advances (charge_percent_at reads it); overcharge_time() == 0
 	# just means this weapon never backfires.
+	_clock.body = self  # for the call alone, or the two would hold each other
 	_clock.think(delta, charging_weapon.overcharge_time())
+	_clock.body = null
+
+
+## It went off in the caster's hand (charge_brain_host.gd).
+func backfire() -> void:
+	var charged: Weapon = _host.weapon_at(weapon_idx)
+	weapon_idx = -1
+	_host.take_damage(charged.backfire_damage(), charged.backfire_damage_type(), _host)

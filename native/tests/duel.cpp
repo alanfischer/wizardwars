@@ -83,17 +83,25 @@ int main(int argc, char ** argv) {
 	}
 	if (autopilot::leg == autopilot::bouts_leg) {
 		int failed = tick_no < autopilot::ticks();
+		static constexpr struct {
+			int bit;
+			const char * said;
+			wizards::element whose; // it is to do so
+		} marks[] = {
+			{ 1 << status::POISON, ", poisoned", wizards::DEATH }, { 1 << status::BURNING, ", burnt", wizards::FIRE }, { 1 << status::FROSTED, ", froze", wizards::ICE },
+			{ autopilot::a_bear, ", was a bear", wizards::EARTH }, { autopilot::bit, ", bit", wizards::EARTH }, { autopilot::ate, ", ate", wizards::DEATH },
+			{ autopilot::rose, ", rose", wizards::WIND }, { autopilot::cracked, ", cracked the air", wizards::FIRE }, { autopilot::doubled, ", was two", wizards::WIND },
+			{ autopilot::climbed, ", climbed", wizards::NATURE }, { autopilot::stung, ", stung", wizards::NATURE },
+		};
 		for (int e = 0; e < wizards::elements; e++) {
 			const wizards::wizard & w = wizards::all[e];
 			const autopilot::bout & b = autopilot::bouts[e];
-			fprintf(stderr, "duel: the %s did %d harm%s%s%s", w.name, b.harm / 1000, b.seen & 1 << status::POISON ? ", poisoned" : "",
-			    b.seen & 1 << status::BURNING ? ", burnt" : "", b.seen & 1 << status::FROSTED ? ", froze" : "");
-			fprintf(stderr, "%s%s%s%s", b.seen & autopilot::a_bear ? ", was a bear" : "", b.seen & autopilot::bit ? ", bit" : "", b.seen & autopilot::ate ? ", ate" : "",
-			    b.seen & autopilot::rose ? ", rose" : "");
-			fprintf(stderr, "%s%s%s%s", b.seen & autopilot::cracked ? ", cracked the air" : "", b.seen & autopilot::doubled ? ", was two" : "", b.seen & autopilot::climbed ? ", climbed" : "",
-			    b.seen & autopilot::stung ? ", stung" : "");
-			// Poison, fire and frost; a feast, a bear and its bite, a rise, a fissure, a clone, a stalk and a thornplant; nobody else's spells do any such thing.
-			const int should = e == wizards::DEATH ? 1 << status::POISON | autopilot::ate : e == wizards::EARTH ? autopilot::a_bear | autopilot::bit : e == wizards::WIND ? autopilot::rose | autopilot::doubled : e == wizards::NATURE ? autopilot::climbed | autopilot::stung : e == wizards::FIRE ? 1 << status::BURNING | autopilot::cracked : e == wizards::ICE ? 1 << status::FROSTED : 0;
+			fprintf(stderr, "duel: the %s did %d harm", w.name, b.harm / 1000);
+			int should = 0; // nobody else's spells do any such thing
+			for (const auto & m : marks) {
+				fprintf(stderr, "%s", b.seen & m.bit ? m.said : "");
+				should |= m.whose == e ? m.bit : 0;
+			}
 			failed |= !b.harm || b.seen != should;
 			for (int i = 1; i < w.slots; i++)
 				if (spells::here(w.carries[i])) {

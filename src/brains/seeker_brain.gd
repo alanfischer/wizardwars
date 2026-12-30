@@ -51,6 +51,19 @@ func speed() -> float:
 	return BIRD_CLIMBS if leaving else BIRD_SPEED
 
 
+## What its homing_brain.gd goes by: how far it finds someone, how fast it turns to them, a second, and how often it looks.
+func sees() -> float:
+	return SKULL_SEES if kind == Kind.SKULL else BIRD_SEES
+
+
+func turns() -> float:
+	return SKULL_TURNS if kind == Kind.SKULL else BIRD_TURNS
+
+
+func looks_every() -> float:
+	return SKULL_LOOKS if kind == Kind.SKULL else BIRD_LOOKS
+
+
 ## It has found someone (homing_brain.gd).
 func found() -> void:
 	life = age + SKULL_HUNTS if kind == Kind.SKULL else BIRD_HUNTS

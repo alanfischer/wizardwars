@@ -1,8 +1,5 @@
 class_name Staff
-extends Weapon
-
-## A blow's rules, which the native builds share; the staff is its body while it swings.
-const StaffBrain = preload("res://src/brains/staff_brain.gd")
+extends "res://src/weapons/melee_weapon.gd"
 
 @export var staff_model_path := ""
 ## The hand model's surfaces that are the bare hand and arm, not the staff it holds. Set, the
@@ -15,11 +12,6 @@ const StaffBrain = preload("res://src/brains/staff_brain.gd")
 const COMBO_HITS := 5  # clashes each partner must land before the spell drops
 const CLASH_SOUNDS := ["spells/staff_combo1.wav", "spells/staff_combo2.wav"]
 
-# The swing under way, for the brain's questions.
-var _swinger: Node3D
-var _aim := {}
-var _met := {}
-
 
 func precache() -> void:
 	for s in ["spells/staff_hitbod1.wav", "spells/staff_hitbod2.wav",
@@ -31,17 +23,8 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 	if _secondary:
 		return false
 	var anim_player: AnimationPlayer = attacker.get("_hand_anim_player")
-	var aim := Combat.get_aim(attacker, aim_from, aim_dir)
-	# all peers trace for hit anim; only authority deals damage
-	_swinger = attacker
-	_aim = aim
-	var brain := StaffBrain.new()  # one a swing: kept, it and the staff would hold each other
-	brain.body = self
-	var hit := brain.swing(melee_range, melee_damage)
-	var met := _met
-	_swinger = null
-	_aim = {}
-	_met = {}
+	var met := _swing(attacker, aim_from, aim_dir, melee_range, melee_damage)
+	var hit := not met.is_empty()
 	# Port-only, by choice: 1.2.9 commented out CStaff::Smack's DecalGunshot, but WW leaves a mark.
 	# Authority-only, to avoid each peer spawning its own copy.
 	if hit and NetworkManager.is_authoritative_fire(attacker):
@@ -74,11 +57,6 @@ func fire(attacker: Node3D, aim_from: Vector3 = Vector3.INF, aim_dir: Vector3 = 
 
 
 # --- The brain's body (staff_brain_host.gd) ---
-
-func meets(reach: float) -> bool:
-	_met = Combat.raycast_world(_swinger, _aim.from, _aim.aim_dir, reach, _swinger.get_rid(), GameConsts.MASK_MELEE).result
-	return not _met.is_empty()
-
 
 func strike(damage: float) -> void:
 	if not NetworkManager.is_authoritative_fire(_swinger):

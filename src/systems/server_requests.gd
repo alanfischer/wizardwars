@@ -63,8 +63,8 @@ static func attack(remote: RemotePlayer, aim_from: Vector3, aim_dir: Vector3, ch
 
 
 static func stop_attack(remote: RemotePlayer) -> void:
-	if remote.mana_drain_active:
-		remote.mana_drain_active = false
+	if remote.hold.paid:
+		remote.hold.let_go()
 		NetworkManager.sync_mana_to_owner(remote)
 	var stopped := remote.last_fired_weapon()
 	remote.end_sustained_fire(stopped)

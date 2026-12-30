@@ -13,6 +13,7 @@ const EFFECT_OFFSET := 0.1
 const ZOOM_FOV := 25.0  # degrees — roughly 3x magnification for sniping
 
 var _clock := ChargeBrain.new()
+var _caster: Node3D  # while the clock thinks
 var _was_full := false
 var _crackle_started := false
 var _zoomed := false
@@ -70,9 +71,11 @@ func begin_charge(attacker: Node3D) -> void:
 func update_charge(attacker: Node3D, delta: float) -> void:
 	if not _clock.charging:
 		return
-	_clock.body = Backfire.new(self, attacker)
+	_caster = attacker
+	_clock.body = self  # for the call alone, or the two would hold each other
 	_clock.think(delta, overcharge_time())
 	_clock.body = null
+	_caster = null
 	if not _clock.charging:
 		return
 	_update_dot_position(attacker)
@@ -114,20 +117,8 @@ func update_charge(attacker: Node3D, delta: float) -> void:
 
 
 ## It was held too long (charge_brain_host.gd).
-class Backfire:
-	extends RefCounted
-	var _weapon: SpotboltWeapon
-	var _attacker: Node3D
-
-	func _init(weapon: SpotboltWeapon, attacker: Node3D) -> void:
-		_weapon = weapon
-		_attacker = attacker
-
-	func backfire() -> void:
-		_weapon._backfire(_attacker)
-
-
-func _backfire(attacker: Node3D) -> void:
+func backfire() -> void:
+	var attacker := _caster
 	_cleanup_dot()
 	_stop_crackle(attacker)
 	SoundSystem.spawn_on(attacker, "spells/spotbolt.wav")
