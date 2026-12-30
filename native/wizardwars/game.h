@@ -1,9 +1,9 @@
-// Wizard Wars on the native builds: two wizards (duel.h), or you alone, on one of a few maps, chosen from
+// Wizard Wars on the native builds: two wizards (arena.h), or you alone, on one of a few maps, chosen from
 // a menu, on lite-godot's frame loop (loop.h) and platform.h alone.
 #pragma once
 #include <stdint.h>
 
-#include "duel.h"
+#include "arena.h"
 #include "loop.h"
 
 namespace game {
@@ -26,7 +26,7 @@ inline constexpr const char * map_names[num_maps] = {
 
 // The menu, over the first of the count maps, kept, not copied. False if its blob is rejected.
 bool init(const place * maps, int count);
-const duel::arena & arena();
+const ww::arena & arena();
 // Whether the menu is up, and the map it shows, or that is played.
 bool choosing();
 int chosen();

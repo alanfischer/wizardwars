@@ -9,12 +9,12 @@
 
 namespace {
 
-constinit duel::arena duel_now;
-sprites::item shown[duel::arena::max_visible]; // this frame's sprites, for sprites_ahead()
+constinit ww::arena arena_now;
+sprites::item shown[ww::arena::max_visible]; // this frame's sprites, for sprites_ahead()
 
 const game::place * places;
 int num_places;
-int now; // the map loaded: the menu's, or the duel's
+int now; // the map loaded: the menu's, or the match's
 bool in_menu;
 uint32_t menu_ticks;
 
@@ -41,7 +41,7 @@ bool has(wizards::element e, wizards::spell s) {
 	return false;
 }
 
-// Whether a sheet is one the duel shows: the grail, the bot's body and yours, for a likeness of you, your hands, your plants and what flies or rolls. Their names are as
+// Whether a sheet is one the match shows: the grail, the bot's body and yours, for a likeness of you, your hands, your plants and what flies or rolls. Their names are as
 // wizards::wizard::sheet says, but in lower case.
 bool shown_here(const char * name) {
 	const auto starts = [name](const char * with) {
@@ -66,7 +66,7 @@ void play() {
 	loop::load_sheets(shown_here, anims::count);
 	loop::begin(places[now].name);
 	loop::show_help();
-	duel_now.enter(places[now].level.map, game::yours, game::theirs);
+	arena_now.enter(places[now].level.map, game::yours, game::theirs);
 }
 
 } // namespace
@@ -84,7 +84,7 @@ bool init(const place * maps, int count) {
 	return true;
 }
 
-const duel::arena & arena() { return duel_now; }
+const ww::arena & arena() { return arena_now; }
 bool choosing() { return in_menu; }
 int chosen() { return now; }
 wizards::element yours = wizards::FIRE, theirs = wizards::elements;
@@ -98,9 +98,9 @@ void tick() {
 	if (loop::pressed() & platform::act_menu)
 		open_menu();
 	else
-		duel_now.tick(walk::tick_us / 1000);
+		arena_now.tick(walk::tick_us / 1000);
 }
-void attack() {} // the duel has the trigger, held as well as pressed
+void attack() {} // the match has the trigger, held as well as pressed
 void ticked() {
 	if (game::after_tick)
 		game::after_tick();
@@ -146,10 +146,10 @@ void screen_frame(uint32_t) {
 }
 
 const sprites::item * sprites(const int32_t eye[3], int32_t a, int & n) {
-	n = duel_now.visible(eye, a, shown);
+	n = arena_now.visible(eye, a, shown);
 	return shown;
 }
 
-int caption(caption::rows & out, int rows_max) { return duel_now.caption(out, rows_max); }
+int caption(caption::rows & out, int rows_max) { return arena_now.caption(out, rows_max); }
 
 } // namespace app

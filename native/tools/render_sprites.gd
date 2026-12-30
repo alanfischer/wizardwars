@@ -53,7 +53,7 @@ const CLASSES := {
 	"archmage": ["magicmissile", {2: ["magicmissile", "magicmissileshoot", 4], 3: ["shield", "shieldidle", 1]}],
 }
 # prop: a model that stands on its origin, alone; cell and span its own. One that flies or rolls has its middle so far over that, and
-# is drawn about it (duel.h's skulls_middle and its like know how much is under the origin). turned: from its front to +Z.
+# is drawn about it (projectiles.h's skulls_middle and its like know how much is under the origin). turned: from its front to +Z.
 const PROPS := [
 	{"name": "skull", "prop": "res://models/flyingskull.mdl", "cell": 28, "span": 0.6, "middle": 0.1, "anims": [["idle", "idle", 1, 1000, false]]},
 	{"name": "bird", "prop": "res://models/npc/bird.mdl", "cell": 72, "span": 2.3, "middle": 0.25, "turned": MODEL_FRONT,

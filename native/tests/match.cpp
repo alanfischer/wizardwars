@@ -1,7 +1,7 @@
-// A duel on the PC, with the autopilot (native/wizardwars/autopilot.h) at the keys and no screen: a
+// A match on the PC, with the autopilot (native/wizardwars/autopilot.h) at the keys and no screen: a
 // line a second of how it goes, which a GBA's must equal (gba/Makefile's check).
 //
-//   duel LEG RESOURCES.res MAP.bin HULLS.bin ...      (which of game.h's maps, and those in order)
+//   match LEG RESOURCES.res MAP.bin HULLS.bin ...      (which of game.h's maps, and those in order)
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,14 +17,14 @@ std::vector<uint8_t> pack;
 renderer::pixel fb[renderer::max_cells];
 uint32_t clock_us = 0, tick_no = 0;
 
-// The worlds made while a duel was on: none, whoever dies or is put somewhere.
+// The worlds made while a match was on: none, whoever dies or is put somewhere.
 int worlds = 0;
-bool dueling = false;
+bool playing = false;
 uint32_t made = 0;
 
 uint32_t drive() {
-	worlds += dueling && !game::choosing() && walk::generation() != made;
-	dueling = !game::choosing();
+	worlds += playing && !game::choosing() && walk::generation() != made;
+	playing = !game::choosing();
 	made = walk::generation();
 	if (tick_no % 20 == 0) {
 		char line[240];
@@ -82,7 +82,7 @@ int main(int argc, char ** argv) {
 	}
 	// The walks before the game, as on the GBA (check_gba.h).
 	if (!climbs::on(places[autopilot::home_of(autopilot::leg)], [](const char * line) { puts(line); }) || !game::init(places, game::num_maps)) {
-		fprintf(stderr, "duel: a map or hull blob was rejected, or has too many brush entities\n");
+		fprintf(stderr, "match: a map or hull blob was rejected, or has too many brush entities\n");
 		return 1;
 	}
 	game::theirs = wizards::FIRE;
@@ -90,7 +90,7 @@ int main(int argc, char ** argv) {
 	while (loop::frame()) {
 	}
 	if (worlds) {
-		fprintf(stderr, "duel: THE WORLD WAS MADE ANEW %d TIMES IN THE MIDDLE OF A DUEL\n", worlds);
+		fprintf(stderr, "match: THE WORLD WAS MADE ANEW %d TIMES IN THE MIDDLE OF A MATCH\n", worlds);
 		return 1;
 	}
 	if (autopilot::leg == autopilot::bouts_leg) {
@@ -108,7 +108,7 @@ int main(int argc, char ** argv) {
 		for (int e = 0; e < wizards::elements; e++) {
 			const wizards::wizard & w = wizards::all[e];
 			const autopilot::bout & b = autopilot::bouts[e];
-			fprintf(stderr, "duel: the %s did %d harm", w.name, b.harm / 1000);
+			fprintf(stderr, "match: the %s did %d harm", w.name, b.harm / 1000);
 			int should = 0; // nobody else's spells do any such thing
 			for (const auto & m : marks) {
 				fprintf(stderr, "%s", b.seen & m.bit ? m.said : "");
@@ -123,12 +123,12 @@ int main(int argc, char ** argv) {
 			fprintf(stderr, "\n");
 		}
 		if (failed)
-			fprintf(stderr, "duel: THE BOUTS DID NOT GO AS THEY SHOULD\n");
+			fprintf(stderr, "match: THE BOUTS DID NOT GO AS THEY SHOULD\n");
 		return failed;
 	}
 	int failed = tick_no < autopilot::ticks() || game::chosen() != (autopilot::leg + 1) % game::num_maps;
-	const autopilot::tried & t = autopilot::after_duel[autopilot::leg];
-	fprintf(stderr, "duel: %s:", game::map_names[autopilot::leg]);
+	const autopilot::tried & t = autopilot::after_match[autopilot::leg];
+	fprintf(stderr, "match: %s:", game::map_names[autopilot::leg]);
 	switch (autopilot::leg) {
 	case game::wasteland:
 		fprintf(stderr, " its button set off %u,", t.chained);
@@ -155,6 +155,6 @@ int main(int argc, char ** argv) {
 	failed |= !t.took && autopilot::leg != game::checkmate;
 	failed |= autopilot::leg == game::chasm ? !t.fell : t.flag != autopilot::scored;
 	if (failed)
-		fprintf(stderr, "duel: %s DID NOT GO AS IT SHOULD\n", game::map_names[autopilot::leg]);
+		fprintf(stderr, "match: %s DID NOT GO AS IT SHOULD\n", game::map_names[autopilot::leg]);
 	return failed;
 }

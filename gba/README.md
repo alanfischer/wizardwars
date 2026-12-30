@@ -77,17 +77,17 @@ it looks and sounds and what the physics does. Here the C++ that `gdsub.py` make
 
 | Scripts | In the game | On the GBA |
 |---|---|---|
-| `trigger`, `hold`, `charge`, `bear`: a held button, a spell that lasts, a Spot Bolt's charge, the geomancer as a bear | `FireControl`, `HoldBehavior`, `ChargeBehavior` and `BearBehavior` | `duel.h`'s `wizard` |
-| `living`, `ailments`: a wizard's health; burning, poison and frost | `Player` and `StatusLogic` | `duel.h`'s `wizard` |
-| `fireball`, `bolt`, `seeker`, `comet`, `rolling_stone`, `fissure`, `clone`, `thornplant`: what is cast and then is on its own | the nodes of those names; `MagicMissile`, `IceShard` and others are bolts, `Skull` and `Bird` seekers | `duel.h`'s `ball`, `dart`, `hunter`, `meteor`, `boulder`, `rift`, `likeness`, `thorns` |
-| `homing`: how what seeks someone finds them and keeps to them | `HomingBehavior` | `duel.h`'s `hunter` |
-| `vitals`: the health of what is no wizard | `HealthBehavior` | `duel.h`'s `stalk` and `thorns` |
-| `blow`, `pellets`, `ray`, `lightning_bolt`, `burst`, `force_blast`, `sacrifice`, `grimfeast`, and `clone_spell`, `comet_spell`, `beanstalk_spell`, `thornplant_spell`: what a cast does | each one's weapon | `duel.h`'s `arena`, by spell |
+| `trigger`, `hold`, `charge`, `bear`: a held button, a spell that lasts, a Spot Bolt's charge, the geomancer as a bear | `FireControl`, `HoldBehavior`, `ChargeBehavior` and `BearBehavior` | `player.h`'s `wizard` |
+| `living`, `ailments`: a wizard's health; burning, poison and frost | `Player` and `StatusLogic` | `player.h`'s `wizard` |
+| `fireball`, `bolt`, `seeker`, `comet`, `rolling_stone`, `fissure`, `clone`, `thornplant`: what is cast and then is on its own | the nodes of those names; `MagicMissile`, `IceShard` and others are bolts, `Skull` and `Bird` seekers | `projectiles.h`'s `ball`, `dart`, `hunter`, `meteor` and `boulder`, `fissure.h`'s `rift`, `clone.h`'s `likeness`, `thornplant.h`'s `thorns` |
+| `homing`: how what seeks someone finds them and keeps to them | `HomingBehavior` | `projectiles.h`'s `hunter` |
+| `vitals`: the health of what is no wizard | `HealthBehavior` | `beanstalk.h`'s `stalk` and `thornplant.h`'s `thorns` |
+| `blow`, `pellets`, `ray`, `lightning_bolt`, `burst`, `force_blast`, `sacrifice`, `grimfeast`, and `clone_spell`, `comet_spell`, `beanstalk_spell`, `thornplant_spell`: what a cast does | each one's weapon | `arena.h`'s `arena`, by spell |
 | `door`, `train`, `hurt`, `touch`, `relay`: the maps' things | `FuncDoorBase`, `FuncTrain`, `TriggerHurt`, `TriggerMultiple`, `MultiManager` and `TriggerRelay` | `doors.h`, `trains.h`, `hurts.h`, `chains.h` |
 | `goal`, `item`, `goal_rules`: pickups and flags, and what each asks for and does | `InfoTFGoal` and `ItemTFGoal`, on `TFGoalBase` | `goals.h`'s `goal`, `item`, `deed` |
 | `spawns`: where you start | `SpawnSystem` | `spawns.h` |
 | `potatoc`: the language of the maps' scripts | `PotatoC` | `scripts.h` |
-| `duel_bot`: this build's simple bot | not used | `duel.h`'s `rival` |
+| `duel_bot`: this build's simple bot | not used | `bot.h`'s `rival` |
 
 After changing one:
 
@@ -102,7 +102,7 @@ says how to write one.
 
 ## Maps
 
-`native/wizardwars/maps.h` lists them. In mGBA, in the half-rows view, over the check's duel and then its chains and flags:
+`native/wizardwars/maps.h` lists them. In mGBA, in the half-rows view, over the check's match and then its chains and flags:
 
 | Map | Faces | A frame, on average |
 |---|---|---|
