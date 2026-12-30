@@ -33,7 +33,10 @@ class Watcher extends Node3D:
 		set_notify_transform(true)
 
 	func _notification(what: int) -> void:
-		if entity_id != -1 and (what == NOTIFICATION_TRANSFORM_CHANGED or what == NOTIFICATION_ENTER_TREE):
+		if entity_id == -1 or (what != NOTIFICATION_TRANSFORM_CHANGED and what != NOTIFICATION_ENTER_TREE):
+			return
+		# A move is told at the frame's end, by when the system may be gone: calling it then is a crash.
+		if is_instance_valid(system):
 			system._wake(entity_id)
 
 ## Per-worldspawn-leaf-set tracking record (static geometry groups).
