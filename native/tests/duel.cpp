@@ -17,7 +17,15 @@ std::vector<uint8_t> pack;
 renderer::pixel fb[renderer::max_cells];
 uint32_t clock_us = 0, tick_no = 0;
 
+// The worlds made while a duel was on: none, whoever dies or is put somewhere.
+int worlds = 0;
+bool dueling = false;
+uint32_t made = 0;
+
 uint32_t drive() {
+	worlds += dueling && !game::choosing() && walk::generation() != made;
+	dueling = !game::choosing();
+	made = walk::generation();
 	if (tick_no % 20 == 0) {
 		char line[240];
 		autopilot::describe(tick_no, line);
@@ -80,6 +88,10 @@ int main(int argc, char ** argv) {
 	game::theirs = wizards::FIRE;
 	loop::drive(drive);
 	while (loop::frame()) {
+	}
+	if (worlds) {
+		fprintf(stderr, "duel: THE WORLD WAS MADE ANEW %d TIMES IN THE MIDDLE OF A DUEL\n", worlds);
+		return 1;
 	}
 	if (autopilot::leg == autopilot::bouts_leg) {
 		int failed = tick_no < autopilot::ticks();

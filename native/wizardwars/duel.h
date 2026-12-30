@@ -299,6 +299,7 @@ struct stalk : plant_root {
 	int tall = 0; // segments
 
 	void add(walk_player::sim_t & sim);
+	void clear(arena * in);
 	void think(real ms);
 	void fall(const char * said = nullptr);
 	// The planter's.
@@ -328,6 +329,7 @@ struct thorns : plant_root {
 	int32_t shows_ms = 0, pricks_in = 0;
 
 	void add(walk_player::sim_t & sim);
+	void clear(arena * in);
 	void think(real ms);
 	void fall(const char * said = nullptr);
 	anims::anim shows() const { return mind.growing ? anims::run : mind.shooting ? anims::cast : anims::idle; }
@@ -554,6 +556,8 @@ public:
 		luck_ = space::dice {};
 		player_ = wizard {};
 		rival_ = rival {};
+		stalk_ = stalk {}; // their bodies were in the last duel's world
+		thorns_ = thorns {};
 		clear();
 		respawn_all_ = false;
 		starts_ = 0;
@@ -590,6 +594,12 @@ public:
 		}
 		started_ = alone_ = false;
 		openest_ = openest();
+		// The bodies, into the world loop::begin made: for as long as the duel lasts, moved wherever they are wanted.
+		mover::add(rival_.body, *walk::world(), rival_.pos);
+		if (player_.born->sheet == wizards::all[wizards::NATURE].sheet) {
+			stalk_.add(*walk::world()->sim);
+			thorns_.add(*walk::world()->sim);
+		}
 		spawn(player_);
 		spawn(rival_);
 		face_you();
@@ -604,11 +614,6 @@ public:
 		clock_ms_ += ms;
 		said_ms_ = said_ms_ > ms ? said_ms_ - ms : 0;
 		told_ms_ = told_ms_ > ms ? told_ms_ - ms : 0;
-		if (generation_ != walk::generation()) { // the player was put somewhere: the bodies go in anew
-			generation_ = walk::generation();
-			add_rival();
-		}
-		add_plants();
 		// You: where the engine walked you, and the keys.
 		memcpy(player_.was, player_.pos, sizeof player_.pos);
 		memcpy(rival_.was, rival_.pos, sizeof rival_.pos);
@@ -785,7 +790,6 @@ public:
 	}
 	int32_t thorn_price() { return thorns_.hands.thorn_price(); }
 	void let_go() { stalk_.hands.let_go(); }
-	bool rooted_in_this() const { return planted_in_ == walk::generation(); } // the simulator is still the one the plants' bodies are in
 	void tell(const char * said) { say(said, you); }
 	// A spore of a thornplant's.
 	void spit(const int32_t from[3], const int32_t dir[3]) {
@@ -1365,7 +1369,7 @@ public:
 	}
 
 private:
-	uint32_t clock_ms_ = 0, said_ms_ = 0, quiet_ms_ = 0, generation_ = 0;
+	uint32_t clock_ms_ = 0, said_ms_ = 0, quiet_ms_ = 0;
 	uint32_t told_ms_ = 0;
 	char told_[80] {}; // the map's last words to you
 	int sheet_ = -1, grail_ = -1, skull_ = -1, bird_ = -1, stone_ = -1, bears_hand_ = -1, double_ = -1, stalks_ = -1, thorns_sheet_[thornplant::LEVELS] {}, hand_[sizeof wizards::wizard::carries / sizeof(wizards::weapon)] {};
@@ -1386,7 +1390,6 @@ private:
 	likeness double_of_you_;
 	stalk stalk_;
 	thorns thorns_;
-	uint32_t planted_in_ = 0; // the generation of the simulator the plants' bodies are in
 	bool respawn_all_ = false;
 	int starts_ = 0;
 
@@ -1481,24 +1484,10 @@ private:
 		clear(rifts_);
 		player_.still = false;
 		double_of_you_ = likeness {};
-		stalk_ = stalk {};
-		thorns_ = thorns {};
-		double_of_you_.world = stalk_.world = thorns_.world = this;
+		double_of_you_.world = this;
 		double_of_you_.mind.body = &double_of_you_;
-		stalk_.hands.body = &stalk_;
-		thorns_.hands.body = &thorns_;
-		thorns_.mind.body = &thorns_;
-		thorns_.health.body = &thorns_;
-		planted_in_ = walk::generation() - 1;
-		walk::pole() = ladders::pole {};
-	}
-	// The plants' bodies into the simulator, if you are one who plants, each time it is made anew.
-	void add_plants() {
-		if (planted_in_ == walk::generation() || player_.born->sheet != wizards::all[wizards::NATURE].sheet)
-			return;
-		planted_in_ = walk::generation();
-		stalk_.add(*walk::world()->sim);
-		thorns_.add(*walk::world()->sim);
+		stalk_.clear(this);
+		thorns_.clear(this);
 	}
 
 	// w's spot bolt as it charges, and where it would strike now.
@@ -1857,18 +1846,6 @@ private:
 		}
 	}
 
-	void add_rival() {
-		const pmove::player at = rival_.body.mover;
-		int32_t feet[3] = { rival_.pos[0], rival_.pos[1] - mover::body_feet, rival_.pos[2] };
-		mover::add(rival_.body, *walk::world(), feet);
-		rival_.body.mover = at;
-		mover::place(rival_.body, feet);
-		if (rival_.dead)
-			mover::park(rival_.body);
-		else
-			rival_.body.world.place(rival_.body.mover);
-	}
-
 	// You, on the mark you are on, toward the bot; as the map has it, in your base.
 	void face_you() {
 		if (bases())
@@ -1952,22 +1929,15 @@ private:
 			rival_.body.mover = pmove::player {};
 			rival_.mind.seen_for = rival_.mind.lost_for = 0;
 			memcpy(rival_.foe_at, player_.pos, sizeof rival_.foe_at);
-			generation_ = walk::generation();
-			if (rival_.body.in && in_ == generation_) { // still in the simulator, parked
-				const int32_t feet[3] = { w.pos[0], w.pos[1] - mover::body_feet, w.pos[2] };
-				mover::place(rival_.body, feet);
-				rival_.body.world.place(rival_.body.mover);
-			} else {
-				add_rival();
-			}
-			in_ = generation_;
+			const int32_t feet[3] = { w.pos[0], w.pos[1] - mover::body_feet, w.pos[2] };
+			mover::place(rival_.body, feet);
+			rival_.body.world.place(rival_.body.mover);
 		}
 	}
 	bool started_ = false; // someone is on a mark
 	bool alone_ = false; // there is no bot
 	int openest_ = 1;
 	space::dice luck_;
-	uint32_t in_ = 0; // the generation of the simulator the bot's body is in
 };
 
 // --- What the brains ask ---
@@ -2423,13 +2393,21 @@ inline void stalk::add(walk_player::sim_t & sim) {
 		body[k] = box_of(sim, rules::TRUNK, rules::SEGMENT << k);
 	stack();
 }
+// As new, but for its bodies: those stay in the simulator, out of the way.
+inline void stalk::clear(arena * in) {
+	static_cast<plant_root &>(*this) = plant_root {};
+	tall = 0; // its parts begin as they grow
+	hands = rules {};
+	world = in;
+	hands.body = this;
+	stack();
+}
 inline void stalk::stack() {
 	int32_t at[3] = { foot[0], foot[1], foot[2] };
 	for (int k = 0; k < bodies; k++) {
 		const int32_t high = rules::SEGMENT << k;
 		const bool in = there && tall >> k & 1;
-		if (world->rooted_in_this()) // or they are added anew before anything more is
-			put_box(body[k], in ? at : nullptr, high);
+		put_box(body[k], in ? at : nullptr, high);
 		if (in)
 			at[1] += units(high);
 	}
@@ -2485,9 +2463,16 @@ inline void thorns::add(walk_player::sim_t & sim) {
 	body = box_of(sim, plants::SIZE, plants::HEIGHT);
 	stand();
 }
+inline void thorns::clear(arena * in) {
+	const solid was = body;
+	*this = thorns {};
+	body = was;
+	world = in;
+	hands.body = mind.body = health.body = this;
+	stand();
+}
 inline void thorns::stand() {
-	if (world->rooted_in_this())
-		put_box(body, there ? foot : nullptr, plants::HEIGHT);
+	put_box(body, there ? foot : nullptr, plants::HEIGHT);
 }
 inline void thorns::from(int32_t at[3]) const {
 	memcpy(at, foot, sizeof foot);
