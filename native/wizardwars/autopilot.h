@@ -7,6 +7,7 @@
 //   - takes the other team's flag, dies with it, waits for it to go home, and brings it home to score; or on a map without
 //     flags sets off ww_chasm's chains;
 //   - goes back to the menu and begins on the next map, for what one leaves behind to show in the other.
+// Or, the last leg, has every wizard in turn cast each of its spells at another, on the first map, chosen from the menu.
 // It logs it all once a second. The same on every machine, tick by tick, so the GBA's log must be the PC's (gba/Makefile's
 // check). Integer only.
 #pragma once
@@ -22,9 +23,12 @@ constexpr uint32_t menu_ticks = 20;
 constexpr uint32_t duels[game::num_maps] = { 1200, 1200, 300, 300 }; // a duel is a minute, or on the maps that are for riding, less
 constexpr uint32_t after_ticks[game::num_maps] = { 1300, 800, 600, 1000 }; // the pickup and the fall, the chains, and the flags
 constexpr uint32_t next_ticks = 100; // on the next map
-inline int leg = 0; // the map it is here for
-inline uint32_t leg_ticks() { return menu_ticks + duels[leg] + after_ticks[leg]; } // till it leaves that
-inline uint32_t ticks() { return leg_ticks() + menu_ticks + next_ticks; }
+inline int leg = 0; // the map it is here for, or bouts_leg
+constexpr int bouts_leg = game::num_maps, legs = bouts_leg + 1;
+constexpr uint32_t bout_ticks = 170; // with its menu
+constexpr int home_of(int leg) { return leg == bouts_leg ? 0 : leg; } // the map it is played on
+inline uint32_t leg_ticks() { return leg == bouts_leg ? wizards::elements * bout_ticks : menu_ticks + duels[leg] + after_ticks[leg]; } // till it leaves that
+inline uint32_t ticks() { return leg_ticks() + (leg == bouts_leg ? 0 : menu_ticks + next_ticks); }
 
 // What came of the pickup and the fall, for the check on the PC to insist on.
 struct tried {
@@ -45,6 +49,12 @@ struct tried {
 };
 enum flag_steps { to_take, to_lose, to_wait, to_take_again, to_score, scored };
 inline tried after_duel[game::num_maps];
+// What came of the bouts: how often each wizard cast what each slot has, and what harm it did the other.
+struct bout {
+	uint16_t casts[5];
+	int32_t harm;
+};
+inline bout bouts[wizards::elements];
 
 // A line of how wizard w does: where (whole map units, from the map's corner so that none is below
 // zero), health, mana, what it holds, kills.
@@ -54,7 +64,7 @@ inline char * line_of(char * p, const duel::wizard & w) {
 		p = hud::cat(hud::cat(p, hud::utoa(static_cast<uint32_t>((w.pos[i] >> 16) + 8192), num)), " ");
 	p = hud::cat(hud::cat(p, "HP "), hud::utoa(static_cast<uint32_t>(w.health / 1000), num));
 	p = hud::cat(hud::cat(p, " MANA "), hud::utoa(static_cast<uint32_t>(w.mana / 1000), num));
-	p = hud::cat(p, w.held ? " FIREBALL " : " STAFF ");
+	p = hud::cat(hud::cat(hud::cat(p, " "), spells::name_of(w.weapon())), " ");
 	return hud::cat(hud::cat(p, "KILLS "), hud::itoa(w.kills, num));
 }
 
@@ -221,7 +231,7 @@ inline void at_chains(const duel::arena & a) {
 			t.starts = a.starts();
 			t.kills = you.kills;
 		}
-		t.sent_back = t.pit && a.starts() > t.starts && you.kills == t.kills - 1 && you.health == duel::full;
+		t.sent_back = t.pit && a.starts() > t.starts && you.kills == t.kills - 1 && you.health == you.is->health;
 		if (!t.sent_back && t.pit++ % 60 == 0)
 			stand_in(a, "fade");
 	}
@@ -317,10 +327,68 @@ inline uint32_t at_button(const duel::arena & a) {
 	return 0;
 }
 
+// One bout after another: you as each wizard, against the next. The menu's keys choose them; then you stand facing them and
+// cast one spell and another, and whoever dies is back in a while.
+inline uint32_t bout_keys(uint32_t ticks_so_far) {
+	using namespace platform;
+	const duel::arena & a = game::arena();
+	const uint32_t n = ticks_so_far / bout_ticks, into = ticks_so_far % bout_ticks;
+	const wizards::element yours = static_cast<wizards::element>(n % wizards::elements), theirs = static_cast<wizards::element>((n + 1) % wizards::elements);
+	if (game::choosing()) {
+		if (into % 2 == 0)
+			return 0;
+		return game::yours != yours ? act_back : game::theirs != theirs ? act_strafe_right : act_rise;
+	}
+	if (into == 0)
+		return act_menu;
+	const duel::wizard & you = a.who(duel::you), & bot = a.who(duel::bot);
+	bout & b = bouts[yours];
+	static int32_t mana, health;
+	static int held;
+	static uint32_t clock;
+	if (a.clock() > clock) { // the same bout: what the last tick did
+		if (you.mana < mana && you.held == held)
+			b.casts[held]++;
+		if (bot.health < health)
+			b.harm += health - bot.health;
+	}
+	mana = you.mana, health = bot.health, held = you.held, clock = a.clock();
+	if (you.dead || bot.dead)
+		return 0;
+	int32_t eye[3];
+	you.eye(eye);
+	bool casts = false;
+	for (int i = 1; i < you.is->slots; i++)
+		casts |= spells::here(you.is->carries[i]);
+	const int32_t off = casts ? 4 * duel::metre : 5 * duel::metre / 4; // with a staff alone, near enough for it
+	if (space::distance(you.pos, bot.pos, false) > off * 7 / 4 || !mover::clear_line(*walk::world(), eye, bot.pos)) {
+		// So far off the bot, facing it, on a side of it where there is room.
+		for (int turn = 0; turn < 1024; turn += 128) {
+			const int32_t x = -space::way_x(turn), z = -space::way_z(turn);
+			const int32_t past[3] = { bot.pos[0] + space::mul(5 * duel::metre, x), bot.pos[1], bot.pos[2] + space::mul(5 * duel::metre, z) };
+			const int32_t at[3] = { bot.pos[0] + space::mul(off, x), bot.pos[1] + duel::eye_height + duel::unit, bot.pos[2] + space::mul(off, z) };
+			if (mover::clear_line(*walk::world(), bot.pos, past)) {
+				loop::place(at, turn);
+				break;
+			}
+		}
+		return 0;
+	}
+	// Once in four ticks you are turned to it; then it is fired at.
+	const uint32_t tick = a.clock() / 50;
+	if (tick % 20 == 18)
+		return act_item_next;
+	if (tick % 4 == 0)
+		loop::place(eye, yaw_of(int64_t(bot.pos[0]) - you.pos[0], int64_t(bot.pos[2]) - you.pos[2]));
+	return tick % 4 ? uint32_t(act_attack) : 0u;
+}
+
 // The next tick's keys (loop::drive's). In the menu, on to the leg's map, and play. Then first a fireball at its own feet, for the push; then it goes
 // for the bot: fireballs from afar, and the staff once near or out of mana.
 inline uint32_t keys(uint32_t ticks_so_far) {
 	using namespace platform;
+	if (leg == bouts_leg)
+		return bout_keys(ticks_so_far);
 	auto when = [](bool pressed, uint32_t action) { return pressed ? action : 0u; };
 	const duel::arena & a = game::arena();
 	const bool next = ticks_so_far >= leg_ticks();
@@ -363,10 +431,11 @@ inline uint32_t keys(uint32_t ticks_so_far) {
 	if (a.starts() != starts && a.bases())
 		loop::place(renderer::get_camera(a.open_mark()).pos, 0);
 	starts = a.starts();
+	constexpr int staff = 0, fireball = 3; // the Fire Wizard's slots
 	auto want = [&](int held) { return when(you.held != held && tick % 2, act_item_next); };
 	if (tick < 60) {
 		const bool down = you.pitch8 <= -(190 << 8);
-		return want(duel_bot::FIREBALL) | act_look_down | when(down && tick > 30 && tick < 34, act_attack | act_rise);
+		return want(fireball) | act_look_down | when(down && tick > 30 && tick < 34, act_attack | act_rise);
 	}
 	const int64_t dx = int64_t(bot.pos[0]) - you.pos[0], dz = int64_t(bot.pos[2]) - you.pos[2];
 	const int gap = ((yaw_of(dx, dz) - (you.yaw8 >> 8) + 512) & 1023) - 512;
@@ -381,11 +450,11 @@ inline uint32_t keys(uint32_t ticks_so_far) {
 	int32_t eye[3];
 	you.eye(eye);
 	if (!mover::clear_line(*walk::world(), eye, bot.pos)) // it waits for the bot to come
-		return k | want(duel_bot::STAFF);
+		return k | want(staff);
 	const int32_t far = space::thousandths(space::length(dx, dz));
-	if (far > 5000 && you.mana >= duel::wizard::ball_brain::MANA_COST)
-		return k | want(duel_bot::FIREBALL) | when(aimed && you.held, act_attack) | when(far > 9000, act_forward);
-	return k | want(duel_bot::STAFF) | when(far > 1300, act_forward) | when(aimed && far < 1600 && !you.held, act_attack);
+	if (far > 5000 && you.mana >= fireball::brain<duel::ball>::MANA_COST)
+		return k | want(fireball) | when(aimed && you.held, act_attack) | when(far > 9000, act_forward);
+	return k | want(staff) | when(far > 1300, act_forward) | when(aimed && far < 1600 && !you.held, act_attack);
 }
 
 } // namespace autopilot

@@ -1,4 +1,4 @@
-# Wizard Wars on the GBA: a duel of two Fire Wizards on a map from the menu (../native/wizardwars), on lite-godot.
+# Wizard Wars on the GBA: wizards on a map, from the menu (../native/wizardwars), on lite-godot.
 #
 #   make           build/wizardwars.gba
 #   make check     a duel on each map played by the autopilot in mGBA, headless: the walk's hashes and
@@ -30,10 +30,10 @@ CONVERT_ww_chasm := --style 42=f
 # The sprite sheets (../native/tools/render_sprites.gd), and their animations in anims.h's order.
 ANIMS     := idle,run,staff,cast,die
 SPRITES   := $(GAME)/sprites
-SHEETS    := red grail heldstaff heldfire
+SHEETS    := $(filter-out blue,$(notdir $(basename $(wildcard $(SPRITES)/*.png))))
 # The sounds, by the names duel.h plays them by; those the maps' chains play, by their files'.
 HG        := 1 2 3 4 5
-SOUNDS    := fireball_cast=spells/fireball_cast explode=ambience/explode3 staff_hit=spells/staff_hitbod1 staff_miss=spells/staff_miss1 pickup=items/smallmedkit2 \
+SOUNDS    := $(foreach s,fireball_cast magicmissile mindmissile icepoke thornblast,$(s)=spells/$(s)) bolt_hit=weapons/xbow_hitbod1 explode=ambience/explode3 staff_hit=spells/staff_hitbod1 staff_miss=spells/staff_miss1 pickup=items/smallmedkit2 \
              door1=doors/doormove1 door2=doors/doormove2 \
              $(foreach s,vox/doop $(HG:%=hgrunt/c2a2_hg_chat%a),$(notdir $(s))=$(s))
 SOUND_N   := $(foreach s,$(SOUNDS),$(word 1,$(subst =, ,$(s))))
@@ -68,8 +68,9 @@ $(B)/duel: ../native/tests/duel.cpp $(GAME)/game.cpp $(NE)/loop.cpp $(NE)/walk.c
 	$(HOSTCXX) -O2 -g -std=c++20 -Wall -Wextra -Wno-unused-parameter $(AXES) -I$(GAME) -I$(NE) -I$(B) -I$(HOP)/include \
 		-I$(HOP_GODOT)/src -I$(PMOVE)/src $(filter %.cpp,$^) -o $@
 MAP_FILES := $(foreach m,$(MAPS_IN),$(B)/map_$(m).bin $(B)/hulls_$(m).bin)
-# A leg of the check for each map, by its place in MAPS_IN: they are apart, so make -j runs them at once.
-LEGS      := $(shell seq 0 $$(($(words $(MAPS_IN)) - 1)))
+# A leg of the check for each map, by its place in MAPS_IN, and one of every wizard's spells: they are apart, so make -j runs
+# them at once.
+LEGS      := $(shell seq 0 $(words $(MAPS_IN)))
 $(LEGS:%=$(B)/duel_%.txt): $(B)/duel_%.txt: $(B)/duel $(MAP_FILES) $(B)/resources.res
 	$(B)/duel $* $(B)/resources.res $(MAP_FILES) > $@.part
 	mv $@.part $@

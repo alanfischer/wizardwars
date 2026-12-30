@@ -60,7 +60,7 @@ void show_picture(const resources::image *, int) {}
 } // namespace platform
 
 int main(int argc, char ** argv) {
-	if (argc != 3 + 2 * game::num_maps || (autopilot::leg = atoi(argv[1])) < 0 || autopilot::leg >= game::num_maps) {
+	if (argc != 3 + 2 * game::num_maps || (autopilot::leg = atoi(argv[1])) < 0 || autopilot::leg >= autopilot::legs) {
 		fprintf(stderr, "usage: %s LEG RESOURCES.res (MAP.bin HULLS.bin) x %d\n", argv[0], game::num_maps);
 		return 2;
 	}
@@ -73,12 +73,31 @@ int main(int argc, char ** argv) {
 		places[i] = { game::map_names[i], { blobs[2 * i].data(), blobs[2 * i + 1].data() } };
 	}
 	// The walks before the game, as on the GBA (check_gba.h).
-	if (!climbs::on(places[autopilot::leg], [](const char * line) { puts(line); }) || !game::init(places, game::num_maps)) {
+	if (!climbs::on(places[autopilot::home_of(autopilot::leg)], [](const char * line) { puts(line); }) || !game::init(places, game::num_maps)) {
 		fprintf(stderr, "duel: a map or hull blob was rejected, or has too many brush entities\n");
 		return 1;
 	}
+	game::theirs = wizards::FIRE;
 	loop::drive(drive);
 	while (loop::frame()) {
+	}
+	if (autopilot::leg == autopilot::bouts_leg) {
+		int failed = tick_no < autopilot::ticks();
+		for (int e = 0; e < wizards::elements; e++) {
+			const wizards::wizard & w = wizards::all[e];
+			const autopilot::bout & b = autopilot::bouts[e];
+			fprintf(stderr, "duel: the %s did %d harm", w.name, b.harm / 1000);
+			failed |= !b.harm;
+			for (int i = 1; i < w.slots; i++)
+				if (spells::here(w.carries[i])) {
+					fprintf(stderr, ", cast %s %u", spells::name_of(w.carries[i]), b.casts[i]);
+					failed |= !b.casts[i];
+				}
+			fprintf(stderr, "\n");
+		}
+		if (failed)
+			fprintf(stderr, "duel: THE BOUTS DID NOT GO AS THEY SHOULD\n");
+		return failed;
 	}
 	int failed = tick_no < autopilot::ticks() || game::chosen() != (autopilot::leg + 1) % game::num_maps;
 	const autopilot::tried & t = autopilot::after_duel[autopilot::leg];

@@ -18,8 +18,6 @@ int now; // the map loaded: the menu's, or the duel's
 bool in_menu;
 uint32_t menu_ticks;
 
-bool every(const char *) { return true; }
-
 // Map i loaded, for the menu to show. False if its blob is rejected.
 bool show(int i) {
 	now = i;
@@ -35,11 +33,25 @@ void open_menu() {
 	loop::begin(nullptr); // on its feet, at the map's start
 }
 
+// Whether a sheet is one the duel shows: the grail, the bot's body and your hands. Their names are as wizards::wizard::sheet
+// says, but in lower case.
+bool shown_here(const char * name) {
+	const auto starts = [name](const char * with) {
+		const char * c = name;
+		for (; *with; with++, c++)
+			if (*c != *with && *c != *with + 32)
+				return false;
+		return *c == 0 || (*c >= '1' && *c <= '9');
+	};
+	return starts("Grail") || starts(wizards::all[game::yours].sheet) || (game::theirs < wizards::elements && starts(wizards::all[game::theirs].sheet));
+}
+
 void play() {
 	in_menu = false;
+	loop::load_sheets(shown_here, anims::count);
 	loop::begin(places[now].name);
 	loop::show_help();
-	duel_now.enter(places[now].level.map);
+	duel_now.enter(places[now].level.map, game::yours, game::theirs);
 }
 
 } // namespace
@@ -52,7 +64,6 @@ bool init(const place * maps, int count) {
 	loop::start();
 	if (!show(0))
 		return false;
-	loop::load_sheets(every, anims::count);
 	open_menu();
 	loop::started();
 	return true;
@@ -61,6 +72,7 @@ bool init(const place * maps, int count) {
 const duel::arena & arena() { return duel_now; }
 bool choosing() { return in_menu; }
 int chosen() { return now; }
+wizards::element yours = wizards::FIRE, theirs = wizards::elements;
 void (*after_tick)() = nullptr;
 
 } // namespace game
@@ -79,14 +91,19 @@ void ticked() {
 		game::after_tick();
 }
 
-// The menu: the map to play, seen from its start, turning.
+// The menu: the map to play, seen from its start, turning, and who.
 bool screen() { return in_menu; }
 void screen_tick(uint32_t pressed) {
 	using namespace platform;
 	menu_ticks++;
-	const int step = pressed & (act_turn_right | act_strafe_right) ? 1 : pressed & (act_turn_left | act_strafe_left) ? num_places - 1 : 0;
-	if (step)
-		show((now + step) % num_places); // no blob of the ROM's is rejected: `make check` loads each
+	const auto on = [pressed](uint32_t next, uint32_t before, int from, int of) {
+		return (from + (pressed & next ? 1 : pressed & before ? of - 1 : 0)) % of;
+	};
+	game::yours = static_cast<wizards::element>(on(act_back, act_forward, game::yours, wizards::elements));
+	game::theirs = static_cast<wizards::element>(on(act_strafe_right, act_strafe_left, game::theirs, wizards::elements + 1));
+	const int to = on(act_turn_right, act_turn_left, now, num_places);
+	if (to != now)
+		show(to); // no blob of the ROM's is rejected: `make check` loads each
 	else if (pressed & (act_rise | act_attack | act_fly))
 		play();
 }
@@ -100,10 +117,16 @@ void screen_frame(uint32_t) {
 	renderer::render(fb);
 	platform::frame_drawn();
 	const int rows = renderer::view_rows();
-	hud::centred(fb, 8, "WIZARD WARS");
-	hud::centred(fb, rows / 2 - 5, places[now].name);
-	hud::centred(fb, rows - 28, "LEFT RIGHT  ANOTHER MAP");
-	hud::centred(fb, rows - 14, "A PLAY  SELECT START BACK");
+	char line[32];
+	const int middle = rows / 2 - 5;
+	hud::centred(fb, middle - 32, "WIZARD WARS");
+	hud::centred(fb, middle - 16, places[now].name);
+	hud::cat(hud::cat(line, "YOU  "), wizards::all[game::yours].name);
+	hud::centred(fb, middle - 4, line);
+	hud::cat(hud::cat(line, "AGAINST  "), game::theirs < wizards::elements ? wizards::all[game::theirs].name : "NOBODY");
+	hud::centred(fb, middle + 8, line);
+	hud::centred(fb, middle + 22, "LEFT RIGHT MAP  UP DOWN YOU");
+	hud::centred(fb, middle + 33, "L R AGAINST  A PLAY");
 	platform::present();
 }
 

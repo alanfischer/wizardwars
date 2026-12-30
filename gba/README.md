@@ -1,7 +1,7 @@
 # Wizard Wars on the Game Boy Advance
 
-A first slice: you and a bot, both Fire Wizards, with the staff and the fireball, on `ww_wstland4`,
-`ww_chasm`, `ww_2fort` or `ww_checkmate`, chosen from a menu. It runs on [lite-godot](https://github.com/alanfischer/lite-godot), and has only been run in an emulator
+You, as any of the nine wizards, on `ww_wstland4`, `ww_chasm`, `ww_2fort` or `ww_checkmate`, alone or against a
+bot that is any of them too. The menu chooses all three. It runs on [lite-godot](https://github.com/alanfischer/lite-godot), and has only been run in an emulator
 (mGBA) so far.
 
 ```sh
@@ -18,12 +18,35 @@ make -C gba -j8 check    # plays each map in mGBA, all at once, and on the PC, w
 | L, R | strafe |
 | A | jump |
 | B | swing or cast (held, the staff swings again and again) |
-| Select + left or right | the other spell |
+| Select + left or right | the next spell, or the one before |
 | Select + up or down | look up or down |
 | Select + B | use what you look at: a button |
 | Select, then L or R | the view: half the rows (the fastest), more, the whole screen |
 | Start | fly, for looking round the map |
 | Select + Start | back to the menu |
+
+In the menu, left and right choose the map, up and down who you are, L and R who you are against (nobody, at first), and A plays.
+
+## The wizards
+
+| Wizard | Spells here, besides the staff |
+|---|---|
+| Archmage | Missile |
+| Sanomancer (life) | Dual Missile |
+| Necromancer (death) | Poison Missile |
+| Pyromancer (fire) | Missile, Fireball |
+| Cryomancer (ice) | Mind Missile, Ice Poke |
+| Fulgomancer (lightning) | none yet |
+| Phytomancer (nature) | Missile, Thornblast |
+| Geomancer (earth) | Pebbleblast |
+| Aeromancer (wind) | Mind Missile |
+
+Their speed, health and spells are the game's own: `native/tools/wizards.py` makes `wizards_gen.h` of its scripts, and
+`native/tests/run.sh` checks that it is up to date. `spells.h` says which spells are here.
+
+Looking up and down is slow on a pad, so your shots and your staff aim themselves: face the other wizard, within ten degrees or so,
+and they go as high or as low as they must, and a few degrees to the side. The game itself does not do this. A shot sixty degrees
+or more from them, as a fireball at your own feet is, goes where you look.
 
 ## One copy of the rules
 
@@ -33,6 +56,8 @@ The rules are GDScript in `src/brains/`, and the game itself runs on them:
 |---|---|---|
 | `trigger_brain.gd`: when a held button fires, cooldowns | `FireControl` extends it | both wizards' |
 | `fireball_brain.gd`: a fireball's numbers, flight and burst | `Fireball` is its body | `duel.h`'s `ball` |
+| `bolt_brain.gd`: the missiles' and ice shards' numbers, flight and hit | `Bolt` is its body | `duel.h`'s `dart` |
+| `pellets_brain.gd`: a Thornblast's or a Pebbleblast's pellets | `PelletWeapon` is its body | `duel.h`'s `wizard` |
 | `staff_brain.gd`: a staff's blow | every `Staff` | `duel.h`'s `wizard` |
 | `duel_bot_brain.gd`: this build's simple bot | not used | `duel.h`'s `rival` |
 | `door_brain.gd`: when a door opens, waits, shuts and turns back | `FuncDoorBase` is its body | `doors.h` |
@@ -64,10 +89,10 @@ node in Godot, `native/wizardwars/` here.
 
 | Map | Faces | A frame, on average |
 |---|---|---|
-| `ww_wstland4` | 2,381 | 66 ms, 15 fps |
-| `ww_chasm` | 9,679 | 89 ms, 11 fps |
-| `ww_2fort` | 7,044 | 106 ms, 9 fps |
-| `ww_checkmate` | 3,148 | 91 ms, 11 fps |
+| `ww_wstland4` | 2,381 | 46 ms, 22 fps |
+| `ww_chasm` | 9,679 | 55 ms, 18 fps |
+| `ww_2fort` | 7,044 | 66 ms, 15 fps |
+| `ww_checkmate` | 3,148 | 45 ms, 22 fps |
 
 `ww_chasm`'s sun is on a lightstyle that the map's script dims as the storm comes; the converter is told
 what it is at the start of a round (`--style 42=f`), and there it stays.
@@ -128,7 +153,9 @@ sides are a little out of place.
 
 ## What is not here yet
 
-- The other seven classes, the Fire Wizard's other spells, and satchels. Goals on a timer, and the announcer.
+- The other spells: the rays, Lightning Bolt, Flame Lick, Updraft and Force Blast, what seeks or rolls, what changes the wizard, and
+  what grows. Burning, poison and frost. So a Poison Missile only hurts as it hits. Satchels.
+- Goals on a timer, and the announcer.
 - Of what the maps' scripts do: plants. Of what chains set off: glows, beams and fades of the screen.
 - What turns (doors, buttons, `func_tracktrain` and `func_platrot`), and buttons that are shot: they stand still. `func_plat`, which no
   map of the game has.

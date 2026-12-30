@@ -1,6 +1,6 @@
-// Two Fire Wizards, the player and a bot, with the staff and the fireball. What they do is the
-// game's own GDScript, src/brains/, as the C++ lite-godot's gdsub.py makes of it (*_gen.h): when
-// the trigger fires, what a staff's blow and a fireball do, how the bot plays. This is their bodies:
+// Two wizards of any class, the player and a bot, with the staff and the spells there are (spells.h); or the player alone, to look
+// round. What they do is the game's own GDScript, src/brains/, as the C++ lite-godot's gdsub.py makes of it (*_gen.h): when
+// the trigger fires, what a staff's blow, a fireball and a bolt do, how the bot plays. This is their bodies:
 // what each brain sees, and what comes of what it says, on the engine's map and movement.
 //
 // Lengths are Q16 map units, 40 to the metre; health, mana and the brains' numbers thousandths.
@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "anims.h"
+#include "bolt_gen.h"
 #include "brushes.h"
 #include "caption.h"
 #include "chains.h"
@@ -23,13 +24,16 @@
 #include "hurts.h"
 #include "loop.h"
 #include "mover.h"
+#include "pellets_gen.h"
 #include "platform.h"
 #include "shots.h"
 #include "spawns.h"
+#include "spells.h"
 #include "staff_gen.h"
 #include "trains.h"
 #include "trigger_gen.h"
 #include "walk.h"
+#include "wizards_gen.h"
 #include "words.h"
 
 namespace duel {
@@ -39,7 +43,7 @@ using space::metre;
 class arena;
 struct wizard;
 
-constexpr int32_t full = 100000; // health and mana (wizard.gd)
+constexpr int32_t full = 100000; // mana (wizard.gd); health is each class's
 constexpr uint32_t respawn_ms = 5000; // player.gd's RESPAWN_DELAY
 constexpr int32_t eye_height = pmove::eye_above_origin << 16; // over the centre of a wizard's box
 constexpr int32_t unit = 1 << 16; // a map unit
@@ -49,12 +53,22 @@ enum team : uint8_t { none = 0, blue = 1, red = 2 }; // GameConsts.Team, the map
 // v thousandths of a metre (of a metre a second) along dir (Q14).
 inline int32_t along(int32_t dir, int32_t v) { return static_cast<int32_t>(int64_t(dir) * v * metre / 1000 >> 14); }
 
-// What a fireball and a comet are both: a shot whose burst hurts.
+// How a class of wizard moves: pmove's numbers, at its share of the whole speed.
+inline pmove::config gait_of(const wizards::wizard & w) {
+	pmove::config k = player_config();
+	k.max_speed = pmove::F::from_raw(static_cast<int32_t>(int64_t(320 << 16) * w.speed / 1000));
+	k.walk_speed = pmove::F::from_raw(k.max_speed.raw / 2);
+	return k;
+}
+
+// What a fireball, a bolt and a comet are: a shot that hurts.
 struct missile : shots::shot {
 	using real = int32_t;
 	arena * world = nullptr;
 	int owner = nobody; // whose the harm is
+	int met = nobody; // the wizard its last flight ended at, if it did at one
 
+	bool advance(real dt, int32_t contact); // Projectile._sweep_and_advance
 	void show_burst();
 	void hurt_near(real damage, real radius);
 	void gone() { flying = false; }
@@ -62,19 +76,38 @@ struct missile : shots::shot {
 
 // A fireball, as src/projectiles/fireball.gd is in Godot.
 struct ball : missile {
+	static constexpr uint32_t burst_for = 500; // ms it shows
 	fireball::brain<ball> mind;
 
 	bool fly(real dt);
 	void push_out(real speed, real radius);
 };
 constexpr int max_balls = 6; // a caster's 1.7 s apart, and none flies longer than 5 s
+
+// A bolt, as src/projectiles/bolt.gd is in Godot: a missile or a shard of ice. And a pellet, which has hit already as it is cast:
+// only the light of it is still on its way.
+struct dart : missile {
+	static constexpr uint32_t burst_for = 300;
+	enum look : uint8_t { plain, poison, violet, ice, thorn, pebble };
+	bolt::brain<dart> mind;
+	look as = plain;
+	int32_t hand[3] {}; // a pellet's: where it came from
+
+	bool pellet() const { return as >= thorn; }
+	bool fly(real dt) { return advance(dt, static_cast<int32_t>(int64_t(bolt::brain<dart>::CONTACT) * metre / 1000)); }
+	void strike(real damage);
+	void rock() {} // there is no roll of the view here
+	void press();
+	void show_hit();
+};
+constexpr int max_darts = 24; // two casters' shards, and more; past that the oldest goes
 constexpr int32_t contact_radius = metre * 3 / 5; // Projectile.contact_radius
-constexpr uint32_t burst_ms = 500;
 constexpr uint32_t told_for = 4000; // the map's words stay up, ms
 constexpr uint32_t quiet_for = 8000; // the bot out of the fight this long, ms, is put back in it
 
 // A spawn guard's comet, as src/projectiles/comet.gd is in Godot: after one wizard, through walls.
 struct meteor : missile {
+	static constexpr uint32_t burst_for = 500;
 	int hunted = you;
 	comet::brain<meteor> mind;
 
@@ -87,18 +120,19 @@ constexpr int32_t use_range = 64 << 16; // local_player.gd's USE_RANGE
 struct wizard {
 	using real = int32_t;
 	using staff_brain = staff::brain<wizard>;
-	using ball_brain = fireball::brain<ball>;
 
 	arena * world = nullptr;
+	const wizards::wizard * is = &wizards::all[wizards::FIRE];
 	int id = you;
 	team side = blue;
 	bool dead = false;
 	uint32_t dead_ms = 0;
-	int32_t health = full, mana = full;
+	int32_t health = 0, mana = full;
 	int kills = 0;
 	int32_t pos[3] {}, was[3] {}; // the centre of its box, now and at the tick before
 	int yaw8 = 0, pitch8 = 0; // where it looks, Q8, 1024 to a turn
-	int held = duel_bot::STAFF; // what it holds
+	int held = 0; // which of what it carries it holds: 0 is the staff
+	bool right_hand = false; // the next of a pair of missiles comes from it
 	bool trigger_down = false;
 	trigger::brain<wizard> trig;
 	staff_brain blow;
@@ -109,14 +143,29 @@ struct wizard {
 		memcpy(out, pos, sizeof pos);
 		out[1] += eye_height;
 	}
+	const wizards::weapon & weapon() const { return is->carries[held]; }
+	const spells::spell & spell() const { return spells::of(weapon()); }
 	// The way it looks, Q14.
 	void look(int32_t dir[3]) const { space::way(yaw8 >> 8, pitch8 >> 8, dir); }
+	// Its aim, Q14, as it was taken when it last fired: the way it looks; but yours, on a machine where looking up and down is
+	// slow, finds the other wizard if you more or less face them, however high or low they are.
+	void aim(int32_t dir[3]) const { space::way(aim_yaw, aim_pitch, dir); }
+	void take_aim(int32_t range); // at someone in that range
+	int aim_yaw = 0, aim_pitch = 0;
+	void across(int32_t right[3], int32_t up[3]) const;
 	void show(anims::anim a) {
 		anim = a;
 		anim_ms = 0;
 	}
 	// A one-off animation of a, till it is over.
-	bool acting() const { return anim == anims::staff ? anim_ms < 540 : anim == anims::cast && anim_ms < 720; }
+	bool acting() const { return anim == (held ? anims::cast : anims::staff) && anim_ms < spell().show_ms; }
+	void pick_next(int step) { // the next of those it has, or the one before (-1)
+		int to = held;
+		do
+			to = (to + step + is->slots) % is->slots;
+		while (!spells::here(is->carries[to]));
+		pick(to);
+	}
 	void pick(int what) { // another spell: the trigger starts afresh, as LocalPlayer.set_weapon's does
 		if (what == held)
 			return;
@@ -128,12 +177,18 @@ struct wizard {
 	// The trigger's (trigger_brain_host.gd).
 	bool armed() const { return !dead; }
 	bool charges() const { return false; }
-	bool repeats() const { return held == duel_bot::STAFF; }
-	int32_t rest_ms() const { return held == duel_bot::STAFF ? staff_brain::COOLDOWN : ball_brain::COOLDOWN; }
+	bool repeats() const { return spell().repeats; }
+	int32_t rest_ms() const { return spell().cooldown; }
 	int32_t pull(bool secondary, real);
 	bool charge_up() { return false; }
 	real charge_down() { return -1; }
-	void hold_over() {}
+	void hold_over() { right_hand = false; }
+	// A shotgun spell's (pellets_brain_host.gd).
+	real stray(real most);
+	bool pellet(real right, real up, real reach, real damage);
+	void splash(real radius, real damage);
+	int32_t hole[3] {}; // where the last pellet met the map, just off it
+	bool holed = false;
 	// The staff's (staff_brain_host.gd).
 	bool meets(real reach);
 	void strike(real damage);
@@ -145,18 +200,23 @@ struct rival : wizard {
 	mover::body body;
 	duel_bot::brain<rival> mind;
 	pmove::command step {};
+	pmove::config gait = player_config();
 	int32_t foe_at[3] {}; // where it last saw them
+	int casts = 0; // the spell it fights with now; 0: its class has none
 	space::dice luck;
 
 	const wizard & foe() const;
 	bool foe_seen();
 	real foe_distance();
-	bool can_cast() { return mana >= ball_brain::MANA_COST; }
+	void choose();
+	bool can_cast();
+	bool bursts() { return spells::of(is->carries[casts]).bursts; }
+	real spell_range() { return is->carries[casts].bot_range; }
 	void face(real dt);
 	bool faced();
 	void go(int32_t ahead, int32_t side);
 	void hold(int32_t weapon, bool down) {
-		pick(weapon);
+		pick(weapon == duel_bot::SPELL ? casts : 0);
 		trigger_down = down;
 	}
 	int32_t roll(int32_t n) { return luck.roll(0, n - 1); }
@@ -165,10 +225,11 @@ struct rival : wizard {
 class arena : public chains::game {
 public:
 	static constexpr int max_lights = 24; // of the pickups that are models
-	static constexpr int max_visible = 2 * max_lights + 1 + 3 * goals::all::max_items + 5 * (max_balls + wizards) + 1;
+	static constexpr int max_visible = 120; // the hand is the last of them: of bolts, those there is room for
 
-	// The duel from its start on map, begun, its sheets loaded: both alive, on their marks.
-	void enter(const uint8_t * map) {
+	// The duel from its start on map, begun, its sheets loaded: you as yours and the bot as theirs, both alive, on their marks;
+	// or without the bot, if theirs is wizards::elements.
+	void enter(const uint8_t * map, wizards::element yours, wizards::element theirs) {
 		spawns_.find(map);
 		goals_.spawns = &spawns_;
 		goals_.find(map);
@@ -184,6 +245,8 @@ public:
 		rival_ = rival {};
 		for (ball & b : balls_)
 			b = ball {};
+		for (dart & d : darts_)
+			d = dart {};
 		for (meteor & m : comets_)
 			m = meteor {};
 		respawn_all_ = false;
@@ -193,20 +256,32 @@ public:
 		rival_.id = bot;
 		player_.side = blue;
 		rival_.side = red;
+		player_.is = &wizards::all[yours];
+		rival_.is = &wizards::all[theirs < wizards::elements ? theirs : wizards::FIRE];
+		walk::how() = gait_of(*player_.is);
+		rival_.gait = gait_of(*rival_.is);
 		for (wizard * w : { &player_, static_cast<wizard *>(&rival_) }) {
 			w->world = this;
 			w->trig.body = w->blow.body = w;
 		}
 		rival_.mind.body = &rival_;
-		sheet_ = sprites::sheet_of("Red");
+		sheet_ = sprites::sheet_of(rival_.is->sheet);
 		grail_ = sprites::sheet_of("Grail");
-		hand_[duel_bot::STAFF] = sprites::sheet_of("Heldstaff");
-		hand_[duel_bot::FIREBALL] = sprites::sheet_of("Heldfire");
-		started_ = false;
+		for (int i = 0; i < player_.is->slots; i++) {
+			char name[16], num[12];
+			hud::cat(hud::cat(name, player_.is->sheet), hud::itoa(i + 1, num));
+			hand_[i] = sprites::sheet_of(name);
+		}
+		started_ = alone_ = false;
 		openest_ = openest();
 		spawn(player_);
 		spawn(rival_);
 		face_you();
+		alone_ = theirs == wizards::elements;
+		if (alone_) {
+			rival_.dead = true;
+			mover::park(rival_.body);
+		}
 	}
 
 	void tick(uint32_t ms) {
@@ -223,8 +298,8 @@ public:
 		loop::player(player_.pos);
 		player_.yaw8 = loop::aim().yaw8;
 		player_.pitch8 = loop::aim().pitch8;
-		if (loop::pressed() & (platform::act_item_next | platform::act_item_prev)) // two of them: either way is the other
-			player_.pick(player_.held == duel_bot::STAFF ? duel_bot::FIREBALL : duel_bot::STAFF);
+		if (loop::pressed() & (platform::act_item_next | platform::act_item_prev))
+			player_.pick_next(loop::pressed() & platform::act_item_next ? 1 : -1);
 		player_.trigger_down = !loop::flying() && (loop::held() & platform::act_attack);
 		touch_map([&](visitor(&at)[wizards]) {
 			chains_.tick(static_cast<int32_t>(ms), at);
@@ -257,6 +332,7 @@ public:
 				spawn(w);
 		}
 		fly(balls_, ms);
+		fly(darts_, ms);
 		fly(comets_, ms);
 	}
 
@@ -309,24 +385,79 @@ public:
 	// The world as wizard i's traces see it: with everyone but i.
 	walk_player::player_world & seen_by(int i) { return i == you ? *walk::world() : rival_.body.world; }
 
-	void cast(const wizard & w) {
-		int32_t from[3], dir[3];
+	// w casts what it holds, which it has paid for.
+	void cast(wizard & w) {
+		using bolts = bolt::brain<dart>;
+		int32_t from[3], dir[3], right[3], up[3];
 		w.eye(from);
-		w.look(dir);
+		w.aim(dir);
+		w.across(right, up);
 		from[1] -= 8 * unit; // Combat.get_spawn_pos
 		for (int i = 0; i < 3; i++)
 			from[i] += space::mul(48 * unit, dir[i]);
 		if (w.id == bot)
 			quiet_ms_ = 0;
-		ball & b = shots::free_of(balls_);
-		b.world = this;
-		b.owner = w.id;
-		b.mind.body = &b;
-		memcpy(b.pos, from, sizeof from);
-		memcpy(b.was, from, sizeof from);
-		for (int i = 0; i < 3; i++)
-			b.vel[i] = along(dir[i], wizard::ball_brain::SPEED);
+		const auto aside = [&](int32_t to_right, int32_t to_up) { // thousandths of a metre
+			for (int i = 0; i < 3; i++)
+				from[i] += along(right[i], to_right) + along(up[i], to_up);
+		};
+		switch (w.weapon().is) {
+		case wizards::FIREBALL:
+			loose(shots::free_of(balls_), w, from, dir, fireball::brain<ball>::SPEED);
+			break;
+		case wizards::MISSILE:
+		case wizards::DOUBLE_MISSILE:
+			aside(w.right_hand ? bolts::SIDE : -bolts::SIDE, 0);
+			w.right_hand = !w.right_hand && w.weapon().is == wizards::DOUBLE_MISSILE;
+			throw_dart(w, bolt::MAGIC, w.weapon().does == wizards::harm::DEATH ? dart::poison : dart::plain, from, dir);
+			break;
+		case wizards::MIND_MISSILE:
+			aside(-bolts::SIDE, 0);
+			throw_dart(w, bolt::MIND, dart::violet, from, dir);
+			break;
+		case wizards::ICE_POKE: {
+			const int32_t middle[3] = { from[0], from[1], from[2] };
+			for (int k = 0; k < bolt::SHARDS; k++) {
+				const int turn = k * 1024 / bolt::SHARDS;
+				memcpy(from, middle, sizeof from);
+				aside(space::mul(bolts::SHARD_RING, space::cos1024(turn)), space::mul(bolts::SHARD_RING, space::sin1024(turn)));
+				throw_dart(w, bolt::SHARD, dart::ice, from, dir);
+			}
+			break;
+		}
+		case wizards::THORNBLAST:
+		case wizards::PEBBLEBLAST: {
+			pellets::brain<wizard> shot;
+			shot.body = &w;
+			shot.cast(w.weapon().is == wizards::THORNBLAST ? pellets::THORNS : pellets::PEBBLES);
+			break;
+		}
+		default: // not here yet (spells.h), so not held
+			break;
+		}
 	}
+
+	// The light of a pellet of w's, which has met something at at already.
+	void show_pellet(const wizard & w, const int32_t at[3]) {
+		int32_t dir[3], right[3], up[3];
+		dart & d = shots::free_of(darts_);
+		d.flying = false;
+		d.burst = true;
+		d.as = w.weapon().is == wizards::THORNBLAST ? dart::thorn : dart::pebble;
+		w.eye(d.hand);
+		w.aim(dir);
+		w.across(right, up);
+		for (int i = 0; i < 3; i++)
+			d.hand[i] += along(dir[i], 1000) - along(right[i], 300);
+		d.hand[1] -= metre * 3 / 10;
+		memcpy(d.pos, at, sizeof d.pos);
+		memcpy(d.was, at, sizeof d.was);
+	}
+
+	// What is at at, on the map, used by w from afar.
+	void press(const int32_t at[3], const wizard & w) { doors_.use(at, w.side); }
+
+	int32_t luck(int32_t from, int32_t to) { return luck_.roll(from, to); }
 
 	// Whether nothing of the map is between a blast at at and w's middle (Combat.los_blocked).
 	bool open(const int32_t at[3], const wizard & w) { return mover::clear_line(*walk::world(), at, w.pos); }
@@ -389,7 +520,7 @@ public:
 		for (int i = 0; i < goals_.num_items(); i++)
 			if (goals_.item_at(i).shown && is_grail(goals_.item_at(i)))
 				list.add(grail_, 0, 0, foot[i]);
-		if (sheet_ >= 0) {
+		if (sheet_ >= 0 && !alone_) {
 			int32_t feet[3];
 			space::between(rival_.was, rival_.pos, a, feet);
 			feet[1] -= mover::body_feet;
@@ -400,6 +531,9 @@ public:
 			n = fire_of(b, 1, a, out, n);
 		for (const meteor & m : comets_)
 			n = fire_of(m, 2, a, out, n);
+		for (const dart & d : darts_)
+			if (n + 4 <= max_visible) // a dart's three, and the hand
+				n = light_of(d, a, out, n);
 		const int hand = hand_[player_.held];
 		if (hand >= 0 && !player_.dead) {
 			sprites::item & o = out[n++];
@@ -420,8 +554,10 @@ public:
 			n = caption::page(told_, rows_max - 1, 0, 1, out);
 		} else if (said_ms_ && rows_max > 1) {
 			char * p = hud::cat(out[n++], player_.dead ? "YOU DIED  " : "THE BOT DIED  ");
-			p = hud::cat(p, hud::itoa(player_.kills, num)); // below 0, for a fall
-			hud::cat(hud::cat(p, " - "), hud::itoa(rival_.kills, num));
+			if (!alone_) {
+				p = hud::cat(p, hud::itoa(player_.kills, num)); // below 0, for a fall
+				hud::cat(hud::cat(p, " - "), hud::itoa(rival_.kills, num));
+			}
 		} else if ((goals_.flags() || chains_.scores()) && rows_max > 1) {
 			char * p = hud::cat(hud::cat(out[n++], "BLUE "), hud::utoa(static_cast<uint32_t>(goals_.score[blue]), num));
 			p = hud::cat(hud::cat(p, "  RED "), hud::utoa(static_cast<uint32_t>(goals_.score[red]), num));
@@ -431,7 +567,7 @@ public:
 		char * p = hud::cat(out[n++], "HP ");
 		p = hud::cat(p, hud::utoa(static_cast<uint32_t>((player_.health + 999) / 1000), num));
 		p = hud::cat(hud::cat(p, "  MANA "), hud::utoa(static_cast<uint32_t>(player_.mana / 1000), num));
-		hud::cat(p, player_.held == duel_bot::STAFF ? "  STAFF" : "  FIREBALL");
+		hud::cat(hud::cat(p, "  "), spells::name_of(player_.weapon()));
 		return n;
 	}
 
@@ -475,6 +611,9 @@ public:
 		for (const ball & b : balls_)
 			if (b.flying || b.burst)
 				mix(b.pos[0]), mix(b.pos[1]), mix(b.pos[2]), mix(b.age_ms);
+		for (const dart & d : darts_)
+			if (d.flying || d.burst)
+				mix(d.pos[0]), mix(d.pos[1]), mix(d.pos[2]), mix(d.age_ms);
 		return h;
 	}
 
@@ -482,10 +621,11 @@ private:
 	uint32_t clock_ms_ = 0, said_ms_ = 0, quiet_ms_ = 0, generation_ = 0;
 	uint32_t told_ms_ = 0;
 	char told_[80] {}; // the map's last words to you
-	int sheet_ = -1, grail_ = -1, hand_[2] = { -1, -1 };
+	int sheet_ = -1, grail_ = -1, hand_[sizeof wizards::wizard::carries / sizeof(wizards::weapon)] {};
 	wizard player_;
 	rival rival_;
 	ball balls_[max_balls];
+	dart darts_[max_darts];
 	goals::all goals_;
 	hurts::all hurts_;
 	doors::all doors_;
@@ -540,6 +680,50 @@ private:
 			doors_.use(to, player_.side);
 	}
 
+	// A shot of w's, on its way from from along dir at speed.
+	template <class Shot> Shot & loose(Shot & s, const wizard & w, const int32_t from[3], const int32_t dir[3], int32_t speed) {
+		s.world = this;
+		s.owner = w.id;
+		s.mind.body = &s;
+		memcpy(s.pos, from, sizeof s.pos);
+		memcpy(s.was, from, sizeof s.was);
+		for (int i = 0; i < 3; i++)
+			s.vel[i] = along(dir[i], speed);
+		return s;
+	}
+	void throw_dart(const wizard & w, bolt::Kind kind, dart::look as, const int32_t from[3], const int32_t dir[3]) {
+		dart & d = shots::free_of(darts_);
+		d.mind.kind = kind;
+		d.as = as;
+		loose(d, w, from, dir, d.mind.speed());
+	}
+
+	// A dart's light and the trail behind it, or where it hit.
+	static int light_of(const dart & d, int32_t a, sprites::item * out, int n) {
+		// Its glow's colour, and its middle's: the sprites' and the beams' in the game.
+		static constexpr uint16_t colours[][2] = { { 0x5C9F, 0xFFFF }, { 0x26C6, 0xCFF9 }, { 0x91FF, 0xFFFF }, { 0x033F, 0xAEFF }, { 0x4622, 0xCFEB }, { 0x9BE5, 0xDE12 } };
+		const uint16_t glow = colours[d.as][0], core = colours[d.as][1];
+		const int size = d.as == dart::ice || d.pellet() ? 1 : 2;
+		int32_t at[3];
+		if (d.flying) {
+			space::between(d.was, d.pos, a, at);
+			const int32_t behind[3] = { at[0] - d.vel[0] / 64, at[1] - d.vel[1] / 64, at[2] - d.vel[2] / 64 };
+			if (d.age_ms >= 50)
+				out[n++] = sprites::spot_item(behind, size * metre / 9, glow, true, 150);
+			out[n++] = sprites::spot_item(at, size * metre / 6, glow, true);
+			out[n++] = sprites::spot_item(at, size * metre / 14, core);
+		} else if (d.burst) {
+			const int32_t gone = static_cast<int32_t>(d.age_ms * 256 / dart::burst_for);
+			out[n++] = sprites::spot_item(d.pos, size * (metre / 8 + metre / 1024 * gone), glow, true, 256 - gone);
+			const int32_t on = static_cast<int32_t>((d.age_ms << 16) / 150) + a / 3; // a pellet's light takes three ticks
+			if (d.pellet() && on < 1 << 16) {
+				space::between(d.hand, d.pos, on, at);
+				out[n++] = sprites::spot_item(at, metre / 16, core);
+			}
+		}
+		return n;
+	}
+
 	// A light at at, a glow round a bright middle: in the colours of team, or for none of them glow and core.
 	static int light_of(const int32_t at[3], int32_t team, uint16_t glow, uint16_t core, sprites::item * out, int n) {
 		if (team == blue)
@@ -564,7 +748,7 @@ private:
 			out[n++] = sprites::spot_item(at, times * metre * 2 / 5, 0xFC80, true);
 			out[n++] = sprites::spot_item(at, times * metre / 6, 0xFFF4);
 		} else if (b.burst) { // zerogxplode's: it opens, then fades
-			const int32_t grown = static_cast<int32_t>(b.age_ms * 256 / burst_ms);
+			const int32_t grown = static_cast<int32_t>(b.age_ms * 256 / ball::burst_for);
 			out[n++] = sprites::spot_item(b.pos, times * (metre * 4 / 5 + metre * 6 / 5 / 256 * grown), 0xFC00, true, 256 - grown);
 			if (grown < 128)
 				out[n++] = sprites::spot_item(b.pos, times * metre * 3 / 5, 0xFF2C, true, 256 - 2 * grown);
@@ -578,7 +762,7 @@ private:
 			s.age_ms += ms;
 			if (s.flying)
 				s.mind.think(static_cast<int32_t>(ms));
-			else if (s.burst && s.age_ms >= burst_ms)
+			else if (s.burst && s.age_ms >= Shot::burst_for)
 				s.burst = false;
 		}
 	}
@@ -596,7 +780,7 @@ private:
 		tick(at);
 		for (int i = 0; i < wizards; i++) {
 			wizard & w = who(i);
-			w.health = w.health + at[i].heal > full ? full : w.health + at[i].heal;
+			w.health = w.health + at[i].heal > w.is->health ? w.is->health : w.health + at[i].heal;
 			w.mana = w.mana + at[i].mana > full ? full : w.mana + at[i].mana;
 			w.kills += at[i].points;
 			if (i == you && at[i].told)
@@ -612,6 +796,8 @@ private:
 			respawn_all_ = false;
 			for (ball & b : balls_)
 				b.flying = b.burst = false;
+			for (dart & d : darts_)
+				d.flying = d.burst = false;
 			for (meteor & m : comets_)
 				m.flying = m.burst = false;
 			spawn(player_);
@@ -643,7 +829,7 @@ private:
 
 	void walk_rival() {
 		pmove::player & p = rival_.body.mover;
-		walk_player::tick(p, rival_.step, rival_.body.world);
+		walk_player::tick(p, rival_.step, rival_.body.world, rival_.gait);
 		for (int i = 0; i < 3; i++)
 			rival_.pos[i] = p.origin[i].raw;
 		if (rival_.acting())
@@ -657,14 +843,18 @@ private:
 	// those that do, or if none does at one of its own: it has no way across a map yet (the game's bots have
 	// waypoints), and on ww_wstland4 the bases are a hundred metres apart. On a map without bases, you are too.
 	void spawn(wizard & w) {
+		if (alone_ && w.id == bot)
+			return;
 		const bool home = bases();
 		starts_ += w.id == you;
 		int at = started_ && !(home && w.id == you) ? mark_facing(who(1 - w.id), w.side) : -1;
 		started_ = true;
 		w.dead = false;
 		w.dead_ms = 0;
-		w.health = w.mana = full;
-		w.held = duel_bot::STAFF;
+		w.health = w.is->health;
+		w.mana = full;
+		w.held = 0;
+		w.right_hand = false;
 		w.trig.clear();
 		w.show(anims::idle);
 		if (at < 0 && home)
@@ -719,6 +909,7 @@ private:
 		}
 	}
 	bool started_ = false; // someone is on a mark
+	bool alone_ = false; // there is no bot
 	int openest_ = 1;
 	space::dice luck_;
 	uint32_t in_ = 0; // the generation of the simulator the bot's body is in
@@ -729,16 +920,18 @@ private:
 inline int32_t wizard::pull(bool secondary, real) {
 	if (secondary)
 		return trigger::REFUSED;
-	if (held == duel_bot::STAFF) {
+	if (weapon().is == wizards::STAFF) {
+		take_aim(along(1 << 14, staff_brain::REACH) + metre / 2);
 		platform::play_voice(blow.swing(staff_brain::REACH, staff_brain::DAMAGE) ? "staff_hit" : "staff_miss");
 		show(anims::staff);
 		return trigger::FIRED;
 	}
-	if (mana < ball_brain::MANA_COST)
+	if (mana < spell().mana)
 		return trigger::DENIED;
-	mana -= ball_brain::MANA_COST;
+	mana -= spell().mana;
+	take_aim(INT32_MAX);
 	world->cast(*this);
-	platform::play_voice("fireball_cast");
+	platform::play_voice(spell().sound);
 	show(anims::cast);
 	return trigger::FIRED;
 }
@@ -746,7 +939,7 @@ inline int32_t wizard::pull(bool secondary, real) {
 inline bool wizard::meets(real reach) {
 	int32_t from[3], dir[3], to[3];
 	eye(from);
-	look(dir);
+	aim(dir);
 	for (int i = 0; i < 3; i++)
 		to[i] = from[i] + along(dir[i], reach);
 	int32_t map_at[3] = { to[0], to[1], to[2] };
@@ -762,15 +955,96 @@ inline void wizard::strike(real damage) {
 		world->hurt(world->who(struck), damage, *this);
 }
 
-inline bool ball::fly(real dt) {
+// Its right and its up as it aims, Q14 (GeomUtil.perpendicular_axes).
+inline void wizard::across(int32_t right[3], int32_t up[3]) const {
+	right[0] = -space::way_z(aim_yaw);
+	right[1] = 0;
+	right[2] = space::way_x(aim_yaw);
+	space::way(aim_yaw, aim_pitch + 256, up);
+}
+
+inline void wizard::take_aim(int32_t range) {
+	aim_yaw = yaw8 >> 8;
+	aim_pitch = pitch8 >> 8;
+	const wizard & other = world->who(1 - id);
+	if (id != you || other.dead)
+		return;
+	int32_t from[3];
+	eye(from);
+	const int64_t dx = int64_t(other.pos[0]) - from[0], dy = int64_t(other.pos[1]) - from[1], dz = int64_t(other.pos[2]) - from[2];
+	const int32_t flat = static_cast<int32_t>(space::length(dx, dz));
+	const auto off = [](int a, int b) { return ((a - b + 512) & 1023) - 512; };
+	const auto within = [](int64_t v, int64_t most) { return v <= most && v >= -most; };
+	const int to = yaw_of(dx, dz), side = off(to, aim_yaw), up = off(angle_of(flat, dy), 0);
+	// Ten degrees to either side, or as wide as they are close by, and five of those it makes up for. Up and down sixty from the
+	// way you look, so that a fireball at your own feet still goes there.
+	const bool close = within(side, 128) && within(space::mul(flat, space::sin1024(side & 1023)), metre / 2);
+	if (flat > range || !(close || within(side, 28)) || !within(up - aim_pitch, 171) || !mover::clear_line(*walk::world(), from, other.pos))
+		return;
+	aim_pitch = up;
+	if (close || within(side, 14))
+		aim_yaw = to;
+}
+
+inline int32_t wizard::stray(real most) { return world->luck(-most, most); }
+
+inline bool wizard::pellet(real right, real up, real reach, real damage) {
+	int32_t from[3], dir[3], to_right[3], to_up[3], to[3];
+	eye(from);
+	aim(dir);
+	across(to_right, to_up);
+	for (int i = 0; i < 3; i++) {
+		dir[i] += (to_right[i] * right + to_up[i] * up) / 1000;
+		to[i] = from[i] + along(dir[i], reach);
+	}
+	holed = mover::probe(world->seen_by(id), from, to);
+	if (!holed)
+		return false;
+	world->show_pellet(*this, to);
+	// The other wizard is the only body there is: did it end on their box?
+	wizard & other = world->who(1 - id);
+	bool on = !other.dead;
+	for (int i = 0; i < 3; i++) {
+		const int64_t half = (i == 1 ? 37 : 17) * int64_t(unit), off = int64_t(to[i]) - other.pos[i];
+		on = on && off <= half && off >= -half;
+	}
+	if (on)
+		world->hurt(other, damage, *this);
+	for (int i = 0; i < 3; i++)
+		hole[i] = to[i] - along(dir[i], 50);
+	return on;
+}
+
+inline void wizard::splash(real radius, real damage) {
+	wizard & other = world->who(1 - id);
+	if (holed && !other.dead && space::distance(hole, other.pos, false) <= int64_t(radius) * metre / 1000 && world->open(hole, other))
+		world->hurt(other, damage, *this);
+}
+
+inline bool ball::fly(real dt) { return advance(dt, contact_radius); }
+
+inline void dart::strike(real damage) {
+	if (met != nobody)
+		world->hurt(world->who(met), damage, world->who(owner));
+}
+inline void dart::press() {
+	if (met == nobody)
+		world->press(pos, world->who(owner));
+}
+inline void dart::show_hit() {
+	burst = true;
+	age_ms = 0;
+	platform::play_voice("bolt_hit");
+}
+
+inline bool missile::advance(real dt, int32_t contact) {
 	int32_t to[3];
+	met = nobody;
 	for (int i = 0; i < 3; i++)
 		to[i] = pos[i] + static_cast<int32_t>(int64_t(vel[i]) * dt / 1000);
-	if (mover::probe_level(*walk::world(), pos, to)) {
-		memcpy(pos, to, sizeof to);
-		return true;
-	}
-	// Projectile._player_contact: the first of the others whose middle its path passes close by.
+	const bool stopped = mover::probe_level(*walk::world(), pos, to); // and to is where, then
+	// Projectile._player_contact: the first of the others whose middle its path passes close by. Before the wall, which the
+	// game asks first: a tick here is metres long, and whoever stands before a wall would never be hit.
 	for (int i = 0; i < wizards; i++) {
 		const wizard & w = world->who(i);
 		if (i == owner || w.dead)
@@ -785,13 +1059,14 @@ inline bool ball::fly(real dt) {
 		int32_t near[3];
 		for (int k = 0; k < 3; k++)
 			near[k] = pos[k] + static_cast<int32_t>((int64_t(to[k]) - pos[k]) * t >> 16);
-		if (space::distance(near, w.pos, false) <= contact_radius) {
+		if (space::distance(near, w.pos, false) <= contact && (!stopped || mover::clear_line(*walk::world(), pos, w.pos))) {
 			memcpy(pos, w.pos, sizeof pos);
+			met = i;
 			return true;
 		}
 	}
 	memcpy(pos, to, sizeof to);
-	return false;
+	return stopped;
 }
 
 inline void missile::show_burst() {
@@ -858,6 +1133,23 @@ inline bool rival::foe_seen() {
 		return false;
 	memcpy(foe_at, foe().pos, sizeof foe_at);
 	return true;
+}
+
+// The spell for how far the foe is: the one for the least range that will do, or for the longest; not while the last still rests.
+inline void rival::choose() {
+	if (casts && trig.cooldown_ms)
+		return;
+	const int32_t gap = foe_distance();
+	casts = 0;
+	for (int i = 1; i < is->slots; i++) {
+		const int32_t now = is->carries[casts].bot_range, reach = is->carries[i].bot_range;
+		if (reach && spells::here(is->carries[i]) && (!casts || (now < gap ? reach > now : reach >= gap && reach < now)))
+			casts = i;
+	}
+}
+inline bool rival::can_cast() {
+	choose();
+	return casts && mana >= spells::of(is->carries[casts]).mana;
 }
 
 inline int32_t rival::foe_distance() { return space::thousandths(space::distance(pos, foe().pos, false)); }
