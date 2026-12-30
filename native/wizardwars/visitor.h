@@ -15,6 +15,7 @@ struct visitor {
 	int yaw = 0; // the way it faces, 1024 to a turn
 	bool took = false; // a pickup, or a flag
 	int32_t heal = 0, mana = 0, hurt = 0; // thousandths
+	bool burnt = false; // by some of that
 	int32_t points = 0;
 	const char * told = nullptr; // the map's words for it, as the map has them (words.h)
 	int told_of = nobody; // the visitor they are about

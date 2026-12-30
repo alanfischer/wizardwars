@@ -188,6 +188,18 @@ def comet(rng):
     return lines
 
 
+def status(rng):
+    lines = [f"sense life {rng.choice(['100.000', '12.000', '3.200', '1.000'])}"]
+    rules = rng.choice("1110")
+    for _ in range(rng.randint(20, 200)):
+        if rng.random() < 0.15:
+            lines.append(rng.choice(["poison", "burn", "frost 1.000", "frost 0.503"]))
+        if rng.random() < 0.02:
+            lines.append(rng.choice(["clear_all", "clear 1", "clear 2", "clear 3", "sense life 40.300"]))
+        lines.append(f"think {rng.choice(['0.101', '0.202', '0.303'])} {rules}")  # of 101 ms: 7 is up at every seventh half-second
+    return lines
+
+
 def potatoc(rng):
     def atom():
         return rng.choice(["a", "b", "x", "y", "1", "0", "12", "F()", "G(a)", "H('s t=u',b)", "(a+1)", "F(b,'v')"])

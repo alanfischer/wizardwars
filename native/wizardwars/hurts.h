@@ -26,6 +26,7 @@ struct one {
 	bool harm(int32_t i, bool) {
 		visitor & v = visitors[who[i]];
 		(damage < 0 ? v.heal : v.hurt) += damage < 0 ? -damage : damage;
+		v.burnt |= damage > 0 && is->number("damagetype") & 8; // DMG_BURN; the maps have no DMG_FREEZE (16)
 		return true;
 	}
 	void fire() { chains::fire(is->get("target"), nobody); }

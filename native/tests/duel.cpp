@@ -19,7 +19,7 @@ uint32_t clock_us = 0, tick_no = 0;
 
 uint32_t drive() {
 	if (tick_no % 20 == 0) {
-		char line[200];
+		char line[240];
 		autopilot::describe(tick_no, line);
 		puts(line);
 	}
@@ -86,8 +86,11 @@ int main(int argc, char ** argv) {
 		for (int e = 0; e < wizards::elements; e++) {
 			const wizards::wizard & w = wizards::all[e];
 			const autopilot::bout & b = autopilot::bouts[e];
-			fprintf(stderr, "duel: the %s did %d harm", w.name, b.harm / 1000);
-			failed |= !b.harm;
+			fprintf(stderr, "duel: the %s did %d harm%s%s%s", w.name, b.harm / 1000, b.ailed & 1 << status::POISON ? ", poisoned" : "",
+			    b.ailed & 1 << status::BURNING ? ", burnt" : "", b.ailed & 1 << status::FROSTED ? ", froze" : "");
+			// Poison Missile's and Fireball's; and an Ice Poke that near leaves nobody to freeze.
+			const int should = e == wizards::DEATH ? 1 << status::POISON : e == wizards::FIRE ? 1 << status::BURNING : 0;
+			failed |= !b.harm || b.ailed != should;
 			for (int i = 1; i < w.slots; i++)
 				if (spells::here(w.carries[i])) {
 					fprintf(stderr, ", cast %s %u", spells::name_of(w.carries[i]), b.casts[i]);

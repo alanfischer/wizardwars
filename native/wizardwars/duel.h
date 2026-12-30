@@ -30,6 +30,7 @@
 #include "spawns.h"
 #include "spells.h"
 #include "staff_gen.h"
+#include "status_gen.h"
 #include "trains.h"
 #include "trigger_gen.h"
 #include "walk.h"
@@ -53,9 +54,14 @@ enum team : uint8_t { none = 0, blue = 1, red = 2 }; // GameConsts.Team, the map
 // v thousandths of a metre (of a metre a second) along dir (Q14).
 inline int32_t along(int32_t dir, int32_t v) { return static_cast<int32_t>(int64_t(dir) * v * metre / 1000 >> 14); }
 
-// How a class of wizard moves: pmove's numbers, at its share of the whole speed.
-inline pmove::config gait_of(const wizards::wizard & w) {
+using wizards::harm;
+
+// How a class of wizard moves: pmove's numbers, at its share of the whole speed; and with less of a grip on the ground than
+// 1000, less of its friction, and by that again less of a push from the feet (movement.gd's friction_scale and accel_scale).
+inline pmove::config gait_of(const wizards::wizard & w, int32_t grip = 1000) {
 	pmove::config k = player_config();
+	k.friction = pmove::F::from_raw(static_cast<int32_t>(int64_t(k.friction.raw) * grip / 1000));
+	k.accelerate = pmove::F::from_raw(static_cast<int32_t>(int64_t(k.accelerate.raw) * grip * grip / 1000000));
 	k.max_speed = pmove::F::from_raw(static_cast<int32_t>(int64_t(320 << 16) * w.speed / 1000));
 	k.walk_speed = pmove::F::from_raw(k.max_speed.raw / 2);
 	return k;
@@ -91,6 +97,7 @@ struct dart : missile {
 	enum look : uint8_t { plain, poison, violet, ice, thorn, pebble };
 	bolt::brain<dart> mind;
 	look as = plain;
+	harm does = harm::PHYSICAL;
 	int32_t hand[3] {}; // a pellet's: where it came from
 
 	bool pellet() const { return as >= thorn; }
@@ -120,6 +127,7 @@ constexpr int32_t use_range = 64 << 16; // local_player.gd's USE_RANGE
 struct wizard {
 	using real = int32_t;
 	using staff_brain = staff::brain<wizard>;
+	using ailments = status::brain<wizard>;
 
 	arena * world = nullptr;
 	const wizards::wizard * is = &wizards::all[wizards::FIRE];
@@ -136,6 +144,7 @@ struct wizard {
 	bool trigger_down = false;
 	trigger::brain<wizard> trig;
 	staff_brain blow;
+	ailments ails;
 	anims::anim anim = anims::idle; // its body's, and for you the hand's
 	uint32_t anim_ms = 0;
 
@@ -174,6 +183,23 @@ struct wizard {
 		show(anims::idle);
 	}
 
+	// More health, and with it an end to all that ails it (player.gd's heal).
+	void heal(int32_t by) {
+		if (by <= 0 || dead)
+			return;
+		health = health + by > is->health ? is->health : health + by;
+		ails.clear_all();
+	}
+
+	// What ails it, or whether anything does. (gdsub.py's methods are none of them const.)
+	bool ailing(int status) const { return const_cast<ailments &>(ails).has(status); }
+	bool ailing() const { return !const_cast<ailments &>(ails).well(); }
+
+	// Its ailments' (status_brain_host.gd).
+	void hurt(real damage);
+	real life() const { return health; }
+	bool living() const { return !dead; }
+	void ended(int32_t) {}
 	// The trigger's (trigger_brain_host.gd).
 	bool armed() const { return !dead; }
 	bool charges() const { return false; }
@@ -258,11 +284,9 @@ public:
 		rival_.side = red;
 		player_.is = &wizards::all[yours];
 		rival_.is = &wizards::all[theirs < wizards::elements ? theirs : wizards::FIRE];
-		walk::how() = gait_of(*player_.is);
-		rival_.gait = gait_of(*rival_.is);
 		for (wizard * w : { &player_, static_cast<wizard *>(&rival_) }) {
 			w->world = this;
-			w->trig.body = w->blow.body = w;
+			w->trig.body = w->blow.body = w->ails.body = w;
 		}
 		rival_.mind.body = &rival_;
 		sheet_ = sprites::sheet_of(rival_.is->sheet);
@@ -326,6 +350,11 @@ public:
 		});
 		for (int i = 0; i < wizards; i++) {
 			wizard & w = who(i);
+			if (!w.dead) {
+				if (i == you ? walk::body().in_water : rival_.body.mover.in_water) // water, on all the maps there are
+					w.ails.clear(status::BURNING);
+				w.ails.think(static_cast<int32_t>(ms), true);
+			}
 			w.anim_ms += ms;
 			w.trig.think(w.trigger_down, false, static_cast<int32_t>(ms));
 			if (w.dead && (w.dead_ms += ms) >= respawn_ms)
@@ -334,6 +363,8 @@ public:
 		fly(balls_, ms);
 		fly(darts_, ms);
 		fly(comets_, ms);
+		walk::how() = gait_of(*player_.is, player_.ails.grip());
+		rival_.gait = gait_of(*rival_.is, rival_.ails.grip());
 	}
 
 	// Where a wizard may start: the map's sample cameras after its first, which are the eye heights of
@@ -417,11 +448,11 @@ public:
 		case wizards::DOUBLE_MISSILE:
 			aside(w.right_hand ? bolts::SIDE : -bolts::SIDE, 0);
 			w.right_hand = !w.right_hand && w.weapon().is == wizards::DOUBLE_MISSILE;
-			throw_dart(w, bolt::MAGIC, w.weapon().does == wizards::harm::DEATH ? dart::poison : dart::plain, from, dir);
+			throw_dart(w, bolt::MAGIC, w.weapon().does == harm::DEATH ? dart::poison : dart::plain, w.weapon().does, from, dir);
 			break;
 		case wizards::MIND_MISSILE:
 			aside(-bolts::SIDE, 0);
-			throw_dart(w, bolt::MIND, dart::violet, from, dir);
+			throw_dart(w, bolt::MIND, dart::violet, harm::PHYSICAL, from, dir);
 			break;
 		case wizards::ICE_POKE: {
 			const int32_t middle[3] = { from[0], from[1], from[2] };
@@ -429,7 +460,7 @@ public:
 				const int turn = k * 1024 / bolt::SHARDS;
 				memcpy(from, middle, sizeof from);
 				aside(space::mul(bolts::SHARD_RING, space::cos1024(turn)), space::mul(bolts::SHARD_RING, space::sin1024(turn)));
-				throw_dart(w, bolt::SHARD, dart::ice, from, dir);
+				throw_dart(w, bolt::SHARD, dart::ice, harm::ICE, from, dir);
 			}
 			break;
 		}
@@ -478,16 +509,23 @@ public:
 				rival_.body.mover.velocity[i] += pmove::F::from_raw(vel[i]);
 	}
 
-	void hurt(wizard & w, int32_t damage, wizard & by) {
+	void hurt(wizard & w, int32_t damage, wizard & by, harm does = harm::PHYSICAL) {
 		if (w.dead || (by.side == w.side && &by != &w))
 			return;
 		quiet_ms_ = 0;
+		if (does == harm::DEATH) // StatusSystem.on_damage_dealt
+			w.ails.poison();
+		else if (does == harm::FIRE)
+			w.ails.burn();
+		else if (does == harm::ICE)
+			w.ails.frost(wizard::ailments::FROST_TIME);
 		w.health -= damage;
 		if (w.health > 0)
 			return;
 		w.health = 0;
 		w.dead = true;
 		w.dead_ms = 0;
+		w.ails.clear_all();
 		w.trig.clear();
 		w.trigger_down = false;
 		w.show(anims::die);
@@ -535,6 +573,15 @@ public:
 			list.add(sheet_, sprites::column_of(sheet_, rival_.anim, rival_.anim_ms, rival_.anim >= anims::staff), rival_.yaw8 >> 8, feet);
 		}
 		n += list.onto(out + n);
+		// What ails the bot, a light on it: fire's, poison's, frost's.
+		static constexpr uint16_t ailing[] = { 0, 0x4FE6, 0xFC40, 0x7E7F };
+		for (int s = status::POISON; s <= status::FROSTED; s++)
+			if (rival_.ailing(s)) {
+				int32_t at[3];
+				space::between(rival_.was, rival_.pos, a, at);
+				at[1] += (s - status::BURNING) * metre / 2;
+				out[n++] = sprites::spot_item(at, metre * 2 / 5, ailing[s], true, 170);
+			}
 		for (const ball & b : balls_)
 			n = fire_of(b, 1, a, out, n);
 		for (const meteor & m : comets_)
@@ -566,11 +613,23 @@ public:
 				p = hud::cat(p, hud::itoa(player_.kills, num)); // below 0, for a fall
 				hud::cat(hud::cat(p, " - "), hud::itoa(rival_.kills, num));
 			}
-		} else if ((goals_.flags() || chains_.scores()) && rows_max > 1) {
-			char * p = hud::cat(hud::cat(out[n++], "BLUE "), hud::utoa(static_cast<uint32_t>(goals_.score[blue]), num));
-			p = hud::cat(hud::cat(p, "  RED "), hud::utoa(static_cast<uint32_t>(goals_.score[red]), num));
-			if (goals_.carried_by(you))
-				hud::cat(p, "  CARRYING");
+		} else if (const bool scored = goals_.flags() || chains_.scores(); (scored || player_.ailing()) && rows_max > 1) {
+			// The score; and what ails you, and whether you carry, so far as there is room.
+			char * p = out[n++];
+			*p = 0;
+			if (scored) {
+				p = hud::cat(hud::cat(p, "BLUE "), hud::utoa(static_cast<uint32_t>(goals_.score[blue]), num));
+				p = hud::cat(hud::cat(p, "  RED "), hud::utoa(static_cast<uint32_t>(goals_.score[red]), num));
+			}
+			const auto add = [&](bool so, const char * what) {
+				const bool first = p == out[n - 1];
+				if (so && p - out[n - 1] + strlen(what) + (first ? 0 : 2) <= caption::cols)
+					p = hud::cat(first ? p : hud::cat(p, "  "), what);
+			};
+			add(player_.ailing(status::BURNING), "BURNING");
+			add(player_.ailing(status::FROSTED), "FROZEN");
+			add(player_.ailing(status::POISON), "POISONED");
+			add(goals_.carried_by(you), "CARRYING");
 		}
 		char * p = hud::cat(out[n++], "HP ");
 		p = hud::cat(p, hud::utoa(static_cast<uint32_t>((player_.health + 999) / 1000), num));
@@ -591,6 +650,8 @@ public:
 			for (int k = 0; k < 3; k++)
 				mix(w.pos[k]);
 			mix(w.yaw8), mix(w.pitch8), mix(w.health), mix(w.mana), mix(w.dead_ms), mix(w.kills), mix(w.held), mix(w.trig.cooldown_ms);
+			if (w.ailing())
+				mix(w.ails.poisoned), mix(w.ails.burn_left), mix(w.ails.frost_left), mix(w.ails.dot_wait);
 		}
 		for (int i = 0; i < goals_.count(); i++)
 			if (!goals_.at(i).shown)
@@ -704,10 +765,11 @@ private:
 			s.vel[i] = along(dir[i], speed);
 		return s;
 	}
-	void throw_dart(const wizard & w, bolt::Kind kind, dart::look as, const int32_t from[3], const int32_t dir[3]) {
+	void throw_dart(const wizard & w, bolt::Kind kind, dart::look as, harm does, const int32_t from[3], const int32_t dir[3]) {
 		dart & d = shots::free_of(darts_);
 		d.mind.kind = kind;
 		d.as = as;
+		d.does = does;
 		loose(d, w, from, dir, d.mind.speed());
 	}
 
@@ -793,7 +855,7 @@ private:
 		tick(at);
 		for (int i = 0; i < wizards; i++) {
 			wizard & w = who(i);
-			w.health = w.health + at[i].heal > w.is->health ? w.is->health : w.health + at[i].heal;
+			w.heal(at[i].heal);
 			w.mana = w.mana + at[i].mana > full ? full : w.mana + at[i].mana;
 			w.kills += at[i].points;
 			if (i == you && at[i].told)
@@ -801,7 +863,7 @@ private:
 			if (at[i].took)
 				platform::play_voice("pickup");
 			if (at[i].hurt)
-				hurt(w, at[i].hurt, w);
+				hurt(w, at[i].hurt, w, at[i].burnt ? harm::FIRE : harm::PHYSICAL);
 			if (at[i].sent_back)
 				spawn(w);
 		}
@@ -864,6 +926,7 @@ private:
 		started_ = true;
 		w.dead = false;
 		w.dead_ms = 0;
+		w.ails.clear_all();
 		w.health = w.is->health;
 		w.mana = full;
 		w.held = 0;
@@ -929,6 +992,8 @@ private:
 };
 
 // --- What the brains ask ---
+
+inline void wizard::hurt(real damage) { world->hurt(*this, damage, *this); }
 
 inline int32_t wizard::pull(bool secondary, real) {
 	if (secondary)
@@ -1027,7 +1092,7 @@ inline bool ball::fly(real dt) { return advance(dt); }
 
 inline void dart::strike(real damage) {
 	if (met != nobody)
-		world->hurt(world->who(met), damage, world->who(owner));
+		world->hurt(world->who(met), damage, world->who(owner), does);
 }
 inline void dart::press() {
 	if (met == nobody)
@@ -1073,13 +1138,13 @@ inline void ball::push_out(real speed, real radius) {
 	}
 }
 
-// Combat.apply_aoe_damage: the same for all it reaches.
+// Combat.apply_aoe_damage: the same for all it reaches. A fireball's or a comet's, so they burn.
 inline void missile::hurt_near(real damage, real radius) {
 	const int64_t r = int64_t(radius) * metre / 1000;
 	for (int i = 0; i < wizards; i++) {
 		wizard & w = world->who(i);
 		if (!w.dead && space::distance(pos, w.pos, false) <= r && world->open(pos, w))
-			world->hurt(w, damage, owner == nobody ? w : world->who(owner));
+			world->hurt(w, damage, owner == nobody ? w : world->who(owner), harm::FIRE);
 	}
 }
 

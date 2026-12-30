@@ -149,6 +149,13 @@ class FakeBody:
 	# The comet's.
 	func hunted_dead() -> bool: return _on("dead")
 	func distance() -> float: return _num("distance")
+	# The ailments'.
+	func hurt(damage: float) -> void:
+		_note("hurt %.3f" % damage)
+		sense["life"] = _num("life") - damage
+	func life() -> float: return _num("life")
+	func living() -> bool: return _num("life") > 0.0
+	func ended(status: int) -> void: _note("ended %d" % status)
 	# PotatoC's: its variables by name.
 	var code := PackedByteArray()
 	var names := {}  # number -> name: from 1000 the globals
@@ -286,6 +293,12 @@ func _play(path: String) -> Variant:
 			"hurt enter": brain.enter(int(w[1]))
 			"hurt empty": brain.empty()
 			"hurt toggle": brain.toggle()
+			"status poison": said = " -> %d" % int(brain.poison())
+			"status burn": said = " -> %d" % int(brain.burn())
+			"status frost": said = " -> %d" % int(brain.frost(float(w[1])))
+			"status clear": said = " -> %d" % int(brain.clear(int(w[1])))
+			"status clear_all": brain.clear_all()
+			"status think": brain.think(float(w[1]), w[2] == "1")
 			"hurt hurts": said = " -> %d" % int(brain.hurts(int(w[1])))
 			"item pause": brain.pause = float(w[1])
 			"item fixed", "item home_when_dropped", "item remove_after_pause", "item home_after_pause", "item home_when_removed":
@@ -328,6 +341,8 @@ func _play(path: String) -> Variant:
 					int(brain.rolling), int(brain.cut_short), int(brain.waiting), brain.wait_left, brain.speed, brain.hurt_left]
 			"relay": state = "running %d" % int(brain.running)
 			"comet": state = "flying %d age %.3f" % [int(brain.flying), brain.age]
+			"status": state = "poison %d burn %.3f frost %.3f dot %.3f well %d grip %.3f" % [int(brain.has(1)), brain.burn_left, brain.frost_left,
+					brain.dot_wait, int(brain.well()), brain.grip()]
 			"potatoc": state = "a %d b %d" % [body.values.get(1000, 0), body.values.get(1001, 0)]
 			"duel_bot": state = "side %d step %.3f seen %.3f lost %.3f near %.3f" % [brain.side, brain.step_left, brain.seen_for, brain.lost_for, brain.near_for]
 		trace += "%s%s:%s | %s\n" % [w[0], said, body.did if body.did else " -", state]

@@ -28,6 +28,7 @@
 #include "relay_gen.h"
 #include "spawns_gen.h"
 #include "staff_gen.h"
+#include "status_gen.h"
 #include "touch_gen.h"
 #include "train_gen.h"
 #include "trigger_gen.h"
@@ -154,6 +155,14 @@ struct body {
 	// The comet's.
 	bool hunted_dead() { return on("dead"); }
 	real distance() { return sense["distance"]; }
+	// The ailments'.
+	void hurt(real damage) {
+		note(text("hurt %.3f", damage / 1000.0));
+		sense["life"] -= damage;
+	}
+	real life() { return sense["life"]; }
+	bool living() { return sense["life"] > 0; }
+	void ended(int32_t status) { note(text("ended %d", status)); }
 	// PotatoC's: its variables by name.
 	std::string code, kept;
 	std::vector<std::pair<std::string, int32_t>> own_, globals_;
@@ -272,9 +281,10 @@ bool play(const std::string & path, std::string & trace) {
 	relay::brain<body> rel;
 	spawns::brain<body> spn;
 	comet::brain<body> com;
+	status::brain<body> ail;
 	potatoc::brain<body> pot;
 	train::brain<body> tr;
-	tch.body = rel.body = spn.body = com.body = pot.body = &b;
+	tch.body = rel.body = spn.body = com.body = pot.body = ail.body = &b;
 	tr.body = &b;
 	b.relay = &rel;
 	trig.body = ball.body = blow.body = blt.body = pel.body = bot.body = dr.body = gl.body = vol.body = it.body = rules.body = &b;
@@ -382,6 +392,18 @@ bool play(const std::string & path, std::string & trace) {
 			said = text(" -> %d", spn.is_home(atoi(w[1].c_str())));
 		else if (what == "spawns pick")
 			said = text(" -> %d", spn.pick(atoi(w[1].c_str()), atoi(w[2].c_str())));
+		else if (what == "status poison")
+			said = text(" -> %d", ail.poison());
+		else if (what == "status burn")
+			said = text(" -> %d", ail.burn());
+		else if (what == "status frost")
+			said = text(" -> %d", ail.frost(thousandths(w[1])));
+		else if (what == "status clear")
+			said = text(" -> %d", ail.clear(atoi(w[1].c_str())));
+		else if (what == "status clear_all")
+			ail.clear_all();
+		else if (what == "status think")
+			ail.think(thousandths(w[1]), w[2] == "1");
 		else if (what == "comet think")
 			com.think(thousandths(w[1]));
 		else if (what == "comet burst")
@@ -538,6 +560,9 @@ bool play(const std::string & path, std::string & trace) {
 			state = text("running %d", rel.running);
 		else if (kind == "comet")
 			state = text("flying %d age %.3f", com.flying, com.age / 1000.0);
+		else if (kind == "status")
+			state = text("poison %d burn %.3f frost %.3f dot %.3f well %d grip %.3f", ail.has(status::POISON), ail.burn_left / 1000.0, ail.frost_left / 1000.0,
+			    ail.dot_wait / 1000.0, ail.well(), ail.grip() / 1000.0);
 		else if (kind == "potatoc")
 			state = text("a %d b %d", b.globals_[0].second, b.globals_.size() > 1 ? b.globals_[1].second : 0);
 		else

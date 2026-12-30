@@ -1,52 +1,71 @@
 class_name StatusLogic
 
 const Movement = preload("res://addons/pmove/movement.gd")
+const StatusBrain = preload("res://src/brains/status_brain.gd")
 
 ## Pure status-effect logic. No static state, no autoload dependencies.
 ## StatusSystem owns one instance; tests create their own per test.
+## What an ailment does and when it is over is StatusBrain's, one for each target: the native builds run the same.
 
-const POISON_DPS := 2.0
-const BURN_DPS := 2.0
-const BURN_DURATION := 5.0
-const DOT_INTERVAL := 0.5
-const FROST_FRICTION_MULT := 0.15
-const FROST_DURATION := 1.0
-const MAX_FROST_DURATION := 4.0
+const POISON_DPS := StatusBrain.DOT_DAMAGE / StatusBrain.DOT_INTERVAL
+const BURN_DPS := StatusBrain.DOT_DAMAGE / StatusBrain.DOT_INTERVAL
+const BURN_DURATION := StatusBrain.BURN_TIME
+const DOT_INTERVAL := StatusBrain.DOT_INTERVAL
+const FROST_FRICTION_MULT := StatusBrain.FROST_GRIP
+const FROST_DURATION := StatusBrain.FROST_TIME
+const MAX_FROST_DURATION := StatusBrain.FROST_MOST
 
-# Per-target state keyed by instance ID.
-# Each entry: { poison: bool, burn_time: float, dot_timer: float, frost_time: float }
-var _states: Dictionary = {}
+
+## A target as its brain knows it (status_brain_host.gd).
+class Patient:
+	extends RefCounted
+	var target: Node
+	var events: Array  # the logic's
+
+	func hurt(damage: float) -> void:
+		if target.has_method("take_damage"):
+			target.take_damage(damage, GameConsts.DamageType.PHYSICAL, null)
+
+	func life() -> float:
+		return target.get("health")
+
+	func living() -> bool:
+		return not target.get("is_dead")
+
+	func ended(status: int) -> void:
+		if target.has_method("hide_status"):
+			target.hide_status(status)
+		if status == GameConsts.StatusType.FROSTED:
+			events.append({ "target": target, "frost_clear": true })
+		else:
+			events.append({ "target": target, "status": status, "active": false })
+
+
+# Per-target brains keyed by instance ID.
+var _states: Dictionary[int, StatusBrain] = {}
+var _events: Array = []  # this tick's
 
 
 ## Returns true if this is a new application (caller should propagate it to the network layer).
 func apply_status(target: Node, status_type: int) -> bool:
-	var id := target.get_instance_id()
-	if not _states.has(id):
-		_states[id] = { "poison": false, "burn_time": 0.0, "dot_timer": 0.0, "frost_time": 0.0 }
-	var state: Dictionary = _states[id]
-	var was_active := _has_status(state, status_type)
+	var fresh := false
 	match status_type:
 		GameConsts.StatusType.POISON:
-			state["poison"] = true
+			fresh = _brain_for(target).poison()
 		GameConsts.StatusType.BURNING:
-			state["burn_time"] = BURN_DURATION
-	if not was_active and target.has_method("show_status"):
+			fresh = _brain_for(target).burn()
+	if fresh and target.has_method("show_status"):
 		target.show_status(status_type)
-	return not was_active
+	return fresh
 
 
 ## Duration stacks additively, capped at MAX_FROST_DURATION. Returns true if this is the
 ## first frost application.
 func apply_frost(target: Node, duration: float) -> bool:
-	var id := target.get_instance_id()
-	if not _states.has(id):
-		_states[id] = { "poison": false, "burn_time": 0.0, "dot_timer": 0.0, "frost_time": 0.0 }
-	var state: Dictionary = _states[id]
-	var was_frosted: bool = state["frost_time"] > 0.0
-	state["frost_time"] = min(state["frost_time"] + duration, MAX_FROST_DURATION)
-	if not was_frosted and target.has_method("show_status"):
+	var fresh := _brain_for(target).frost(duration)
+	if fresh and target.has_method("show_status"):
 		target.show_status(GameConsts.StatusType.FROSTED)
-	return not was_frosted
+	return fresh
 
 
 func contribute_movement_modifiers(target: Node, mods: Movement.MovementModifiers) -> void:
@@ -57,29 +76,15 @@ func contribute_movement_modifiers(target: Node, mods: Movement.MovementModifier
 
 ## Returns FROST_FRICTION_MULT if frosted, 1.0 otherwise.
 func get_friction_multiplier(target: Node) -> float:
-	var id := target.get_instance_id()
-	if not _states.has(id):
-		return 1.0
-	if _states[id]["frost_time"] > 0.0:
-		return FROST_FRICTION_MULT
-	return 1.0
+	var brain: StatusBrain = _states.get(target.get_instance_id())
+	return brain.grip() if brain else 1.0
 
 
 ## Returns true if it was active (caller should sync).
 func clear_status(target: Node, status_type: int) -> bool:
-	var id := target.get_instance_id()
-	if not _states.has(id):
+	var brain: StatusBrain = _states.get(target.get_instance_id())
+	if not brain or not brain.clear(status_type):
 		return false
-	var state: Dictionary = _states[id]
-	if not _has_status(state, status_type):
-		return false
-	match status_type:
-		GameConsts.StatusType.POISON:
-			state["poison"] = false
-		GameConsts.StatusType.BURNING:
-			state["burn_time"] = 0.0
-		GameConsts.StatusType.FROSTED:
-			state["frost_time"] = 0.0
 	if target.has_method("hide_status"):
 		target.hide_status(status_type)
 	return true
@@ -87,36 +92,18 @@ func clear_status(target: Node, status_type: int) -> bool:
 
 ## Clear all statuses. Returns { statuses: Array[int], frost: bool } of what was cleared.
 func clear_all(target: Node) -> Dictionary:
-	var id := target.get_instance_id()
 	var cleared_statuses: Array[int] = []
-	var frost_cleared := false
-	if not _states.has(id):
-		return { "statuses": cleared_statuses, "frost": false }
-	var state: Dictionary = _states[id]
-	if state["poison"]:
-		state["poison"] = false
-		cleared_statuses.append(GameConsts.StatusType.POISON)
-		if target.has_method("hide_status"):
-			target.hide_status(GameConsts.StatusType.POISON)
-	if state["burn_time"] > 0.0:
-		state["burn_time"] = 0.0
-		cleared_statuses.append(GameConsts.StatusType.BURNING)
-		if target.has_method("hide_status"):
-			target.hide_status(GameConsts.StatusType.BURNING)
-	if state["frost_time"] > 0.0:
-		state["frost_time"] = 0.0
-		frost_cleared = true
-		if target.has_method("hide_status"):
-			target.hide_status(GameConsts.StatusType.FROSTED)
-	_states.erase(id)
+	for status_type: int in [GameConsts.StatusType.POISON, GameConsts.StatusType.BURNING]:
+		if clear_status(target, status_type):
+			cleared_statuses.append(status_type)
+	var frost_cleared := clear_status(target, GameConsts.StatusType.FROSTED)
+	_states.erase(target.get_instance_id())
 	return { "statuses": cleared_statuses, "frost": frost_cleared }
 
 
 func has_status(target: Node, status_type: int) -> bool:
-	var id := target.get_instance_id()
-	if not _states.has(id):
-		return false
-	return _has_status(_states[id], status_type)
+	var brain: StatusBrain = _states.get(target.get_instance_id())
+	return brain != null and brain.has(status_type)
 
 
 ## Tick all status effects. is_authority should be true on the host/offline client.
@@ -124,85 +111,29 @@ func has_status(target: Node, status_type: int) -> bool:
 ##   { "target": Node, "status": int, "active": bool }   — status changed
 ##   { "target": Node, "frost_clear": true }              — frost expired
 func tick(delta: float, is_authority: bool) -> Array:
-	var sync_events: Array = []
-	var to_remove: Array[int] = []
-
-	for id in _states:
-		var state: Dictionary = _states[id]
-		var target = instance_from_id(id)
-		if not target or not is_instance_valid(target):
-			to_remove.append(id)
+	_events.clear()
+	for id: int in _states.keys():  # a copy: a death by burning clears its own
+		var brain: StatusBrain = _states.get(id)
+		if not brain:
 			continue
-		if target.get("is_dead"):
-			to_remove.append(id)
+		var target := instance_from_id(id)
+		if not is_instance_valid(target) or target.get("is_dead"):
+			_states.erase(id)
 			continue
-
-		var has_dot := false
-
-		if is_authority:
-			if state["burn_time"] > 0.0:
-				state["burn_time"] -= delta
-				if state["burn_time"] <= 0.0:
-					state["burn_time"] = 0.0
-					if target.has_method("hide_status"):
-						target.hide_status(GameConsts.StatusType.BURNING)
-					sync_events.append({ "target": target,
-						"status": GameConsts.StatusType.BURNING, "active": false })
-				else:
-					has_dot = true
-
-			if state["poison"]:
-				has_dot = true
-
-		if state["frost_time"] > 0.0:
-			state["frost_time"] -= delta
-			if state["frost_time"] <= 0.0:
-				state["frost_time"] = 0.0
-				if is_authority:
-					if target.has_method("hide_status"):
-						target.hide_status(GameConsts.StatusType.FROSTED)
-					sync_events.append({ "target": target, "frost_clear": true })
-
-		if has_dot:
-			state["dot_timer"] += delta
-			if state["dot_timer"] >= DOT_INTERVAL:
-				state["dot_timer"] -= DOT_INTERVAL
-				if state["burn_time"] > 0.0 and target.has_method("take_damage"):
-					target.take_damage(BURN_DPS * DOT_INTERVAL, GameConsts.DamageType.PHYSICAL, null)
-				if state["poison"] and not target.get("is_dead"):
-					var current_hp: float = target.get("health")
-					if current_hp <= 1.0:
-						state["poison"] = false
-						if target.has_method("hide_status"):
-							target.hide_status(GameConsts.StatusType.POISON)
-						sync_events.append({ "target": target,
-							"status": GameConsts.StatusType.POISON, "active": false })
-					else:
-						var poison_damage := POISON_DPS * DOT_INTERVAL
-						if current_hp - poison_damage <= 1.0:
-							target.take_damage(current_hp - 1.0, GameConsts.DamageType.PHYSICAL, null)
-							state["poison"] = false
-							if target.has_method("hide_status"):
-								target.hide_status(GameConsts.StatusType.POISON)
-							sync_events.append({ "target": target,
-								"status": GameConsts.StatusType.POISON, "active": false })
-						else:
-							target.take_damage(poison_damage, GameConsts.DamageType.PHYSICAL, null)
-		elif state["frost_time"] <= 0.0:
-			to_remove.append(id)
-
-	for id in to_remove:
-		_states.erase(id)
-
-	return sync_events
+		brain.think(delta, is_authority)
+		# A client keeps one only for its frost: the host tells it of the rest.
+		if brain.well() or (not is_authority and brain.frost_left <= 0.0):
+			_states.erase(id)
+	return _events.duplicate()
 
 
-func _has_status(state: Dictionary, status_type: int) -> bool:
-	match status_type:
-		GameConsts.StatusType.POISON:
-			return state["poison"]
-		GameConsts.StatusType.BURNING:
-			return state["burn_time"] > 0.0
-		GameConsts.StatusType.FROSTED:
-			return state["frost_time"] > 0.0
-	return false
+func _brain_for(target: Node) -> StatusBrain:
+	var id := target.get_instance_id()
+	if not _states.has(id):
+		var patient := Patient.new()
+		patient.target = target
+		patient.events = _events
+		var brain := StatusBrain.new()
+		brain.body = patient
+		_states[id] = brain
+	return _states[id]

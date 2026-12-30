@@ -53,6 +53,7 @@ inline tried after_duel[game::num_maps];
 struct bout {
 	uint16_t casts[5];
 	int32_t harm;
+	uint8_t ailed; // what it left the other with: a bit for each status::Status
 };
 inline bout bouts[wizards::elements];
 
@@ -65,10 +66,13 @@ inline char * line_of(char * p, const duel::wizard & w) {
 	p = hud::cat(hud::cat(p, "HP "), hud::utoa(static_cast<uint32_t>(w.health / 1000), num));
 	p = hud::cat(hud::cat(p, " MANA "), hud::utoa(static_cast<uint32_t>(w.mana / 1000), num));
 	p = hud::cat(hud::cat(hud::cat(p, " "), spells::name_of(w.weapon())), " ");
+	static constexpr const char * ailments[] = { "", "POISON ", "FIRE ", "FROST " };
+	for (int s = status::POISON; s <= status::FROSTED; s++)
+		p = hud::cat(p, w.ailing(s) ? ailments[s] : "");
 	return hud::cat(hud::cat(p, "KILLS "), hud::itoa(w.kills, num));
 }
 
-// The duel now, into out (200 characters is plenty).
+// The duel now, into out (240 characters is plenty).
 inline void describe(uint32_t tick, char * out) {
 	char num[12];
 	const duel::arena & a = game::arena();
@@ -355,6 +359,8 @@ inline uint32_t bout_keys(uint32_t ticks_so_far) {
 	mana = you.mana, health = bot.health, held = you.held, clock = a.clock();
 	if (you.dead || bot.dead)
 		return 0;
+	for (int s = status::POISON; s <= status::FROSTED; s++)
+		b.ailed |= bot.ailing(s) << s;
 	int32_t eye[3];
 	you.eye(eye);
 	bool casts = false;

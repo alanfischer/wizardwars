@@ -44,7 +44,7 @@ void log_number(const char * what, uint32_t n) {
 
 uint32_t drive() {
 	if (tick_no % 20 == 0) {
-		char line[200];
+		char line[240];
 		autopilot::describe(tick_no, line);
 		gba::log(line);
 	}
