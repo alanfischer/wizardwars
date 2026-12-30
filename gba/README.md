@@ -10,7 +10,8 @@ make -C gba          # gba/build/wizardwars.gba
 make -C gba -j8 check    # plays each map in mGBA, all at once, and on the PC, which must agree tick for tick
 ```
 
-`extern/lite-godot/gba/gba.mk` lists what it needs installed.
+`extern/lite-godot/gba/gba.mk` lists what it needs installed. `./release_gba.sh`, at the top, builds the ROM and puts it on a
+SuperFW flashcart's SD card: it adds the logo hardware checks, deletes the patch SuperFW kept for the old ROM, and ejects the card.
 
 | Key | |
 |---|---|

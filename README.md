@@ -168,6 +168,7 @@ The Python tools need a venv with `numpy`, `scipy` and `pillow`; the sound gener
 | `web/build.sh` | Export the browser build into `build/web` (see [In the browser](#in-the-browser)) |
 | `package.sh` | Bundle converted assets into the Linux server package |
 | `release.sh` | Full pipeline: convert → build → package → upload to the release server |
+| `release_gba.sh` | Build the GBA ROM and put it on a flashcart's SD card |
 | `launcher.sh` | Player-facing (macOS/Linux): auto-updates and launches the game |
 | `launcher.bat` | Player-facing (Windows): auto-updates and launches the game |
 
