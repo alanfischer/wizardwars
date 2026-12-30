@@ -20,6 +20,7 @@
 #include "spawns.h"
 #include "touch_gen.h"
 #include "trains.h"
+#include "triggers.h"
 #include "visitor.h"
 
 namespace chains {
@@ -87,12 +88,18 @@ public:
 			relay_[p.relay].by_whom(p.by, [&](relay & r) { r.mind.due(p.output); });
 			i = 0;
 		}
+		triggers::set in[N];
+		const auto look = [&] {
+			for (int c = 0; c < N; c++)
+				in[c] = triggers_in(c, visitors[c]);
+		};
+		look();
 		for (int i = 0; i < volumes_; i++) {
 			volume & v = volume_[i];
 			v.mind.think(ms);
 			for (int c = 0; c < N && v.mind.ready_again(); c++)
-				if (visitors[c].team && reach(visitors[c].pos).touches(*v.is->shape()))
-					v.work(c, visitors[c].team);
+				if (visitors[c].team && in[c].has(v.number) && v.work(c, visitors[c].team))
+					look(); // it may have moved someone
 		}
 	}
 
@@ -119,7 +126,7 @@ public:
 	uint32_t fired() const { return fired_; }
 	// What of the map there was no room for: its and the others', but for the goals'.
 	int left_out() const {
-		return left_out_ + script_.short_of_room() + (doors ? doors->left_out() + hurts->left_out() + trains->left_out() + spawns->left_out() : 0);
+		return left_out_ + script_.short_of_room() + triggers::left_out() + (doors ? doors->left_out() + hurts->left_out() + trains->left_out() + spawns->left_out() : 0);
 	}
 	int volumes() const { return volumes_; }
 	const map::entity & volume_at(int i) const { return *volume_[i].is; }
@@ -195,12 +202,13 @@ private:
 	struct volume {
 		all * world;
 		const map::entity * is;
+		uint8_t number; // triggers.h's
 		int8_t by;
 		::touch::rules<volume> mind;
 
-		void work(int who, int side) {
+		bool work(int who, int side) {
 			by = static_cast<int8_t>(who);
-			mind.work(side);
+			return mind.work(side);
 		}
 		// What touch.gd asks for.
 		void fire() {
@@ -311,7 +319,8 @@ private:
 		int at = 0;
 		kind what;
 		if (e.is("trigger_multiple") || e.is("trigger_once")) {
-			if (!e.shape())
+			const int number = triggers::number_of(&e);
+			if (number < 0) // it is no piece of the map; or there was no room, which triggers.h says
 				return;
 			if (volumes_ == max_volumes) {
 				left_out_++;
@@ -321,6 +330,7 @@ private:
 			v = volume {};
 			v.world = this;
 			v.is = &e;
+			v.number = static_cast<uint8_t>(number);
 			v.mind.body = &v;
 			v.mind.team_no = e.number("team_no");
 			v.mind.set_wait(e.thousandths("wait"));

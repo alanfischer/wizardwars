@@ -5,6 +5,7 @@
 #include "map.h"
 #include "mover.h"
 #include "pushers.h"
+#include "triggers.h"
 
 constexpr int nobody = -1; // no visitor
 
@@ -95,8 +96,26 @@ struct reach {
 				return false;
 		return true;
 	}
-	bool touches(const map::brush & b) const { return touches(b.mins, b.maxs); }
 };
+
+// The triggers visitor c is in. A tick asks several times, mostly of one who hasn't moved: the last answer is kept.
+struct last_place {
+	int32_t pos[3];
+	uint32_t changes; // triggers.h's, then
+	triggers::set in;
+};
+inline last_place last_places[max_visitors] EWRAM_INLINE(last_places);
+inline const triggers::set & triggers_in(int c, const visitor & v) {
+	last_place & last = last_places[c];
+	if (last.changes != triggers::now.changes || memcmp(last.pos, v.pos, sizeof last.pos)) {
+		memcpy(last.pos, v.pos, sizeof last.pos);
+		last.changes = triggers::now.changes;
+		last.in = {};
+		const reach r(v.pos);
+		triggers::touching(r.lo, r.hi, last.in);
+	}
+	return last.in;
+}
 
 // Where a thing of the map's is, if that isn't always a piece of it.
 struct touch_box {

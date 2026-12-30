@@ -23,10 +23,16 @@ HULLS      = $(MAPS_IN:%=$(B)/hulls_%.bin)
 # No map's textures, 160 KB and more, would fit in EWRAM.
 TEX_RAM   := 0
 include $(LITE)/gba/gba.mk
+# Health, mana and the score are in a strip below the view, not over it.
+CXXFLAGS  += -DHUD_STRIP
+# Far off, a little less than lite-godot draws unless told: 2fort across its moat is all this can do at 10 fps.
+CXXFLAGS  += -DAFFINE_ERR=4 -DFLAT_SIZE=12 -DSPECK_HALVES=12
 
 WADS      := ../ww_wad.wad ../ww_base.wad
 # ww_chasm's sun is on a lightstyle its scripts dim as the storm comes: this is a round's start.
 CONVERT_ww_chasm := --style 42=f
+# The moat, seen across the map, took a sixth of the frame.
+CONVERT_ww_2fort := --solid-water 74 44 46
 # The sprite sheets (../native/tools/render_sprites.gd), and their animations in anims.h's order.
 ANIMS     := idle,run,staff,cast,die
 SPRITES   := $(GAME)/sprites
@@ -69,8 +75,7 @@ $(eval $(call gba_rom,check,WIZWARSCHK,-DGBA_CHECK))
 # The match on the PC: the same game and engine, with the autopilot at the keys.
 $(B)/match: ../native/tests/match.cpp $(GAME)/game.cpp $(NE)/loop.cpp $(NE)/walk.cpp $(NE)/render.cpp $(NE)/ground.cpp \
            $(NE)/hud.cpp $(NE)/sprites.cpp $(GAME)/*.h $(NE)/*.h $(B)/tables.h
-	$(HOSTCXX) -O2 -g -std=c++20 -Wall -Wextra -Wno-unused-parameter $(AXES) -I$(GAME) -I$(NE) -I$(B) -I$(HOP)/include \
-		-I$(HOP_GODOT)/src -I$(PMOVE)/src $(filter %.cpp,$^) -o $@
+	$(HOSTCXX) -O2 -g -std=c++20 -Wall -Wextra -Wno-unused-parameter $(INC) $(filter %.cpp,$^) -o $@
 MAP_FILES := $(foreach m,$(MAPS_IN),$(B)/map_$(m).bin $(B)/hulls_$(m).bin)
 # A leg of the check for each map, by its place in MAPS_IN, and one of every wizard's spells: they are apart, so make -j runs
 # them at once.
@@ -94,7 +99,15 @@ $(B)/%.rays: $(B)/brush_rays $(B)/map_%.bin
 	$^ > $@ || { cat $@; rm $@; exit 1; }
 	@cat $@
 
-check: $(LEGS:%=$(B)/check_%.txt) play rays
+# Each map's trigger_hurts, moved (moved_hurts.cpp).
+$(B)/moved_hurts: ../native/tests/moved_hurts.cpp $(NE)/walk.cpp $(GAME)/*.h $(NE)/*.h $(B)/tables.h
+	$(HOSTCXX) -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter $(INC) $(filter %.cpp,$^) -o $@
+hurts: $(MAPS_IN:%=$(B)/%.hurts)
+$(B)/%.hurts: $(B)/moved_hurts $(B)/map_%.bin
+	$^ > $@ || { cat $@; rm $@; exit 1; }
+	@cat $@
+
+check: $(LEGS:%=$(B)/check_%.txt) play rays hurts
 	cat $(LEGS:%=$(B)/check_%.txt) > $(B)/check.txt
 	@diff <(grep '^WALK_HASH' $(B)/check.txt) <(grep '^WALK_HASH' $(B)/match.txt) > /dev/null && \
 		echo "the walk's hashes: the GBA and the PC agree" || { echo "WALK_HASH DIFFERS"; exit 1; }
@@ -113,9 +126,8 @@ check: $(LEGS:%=$(B)/check_%.txt) play rays
 
 # What the native ladders say round each of ww_wstland4's, for the game's test_ladder_points.gd.
 $(B)/ladder_points: ../native/tests/ladder_points.cpp $(NE)/walk.cpp $(NE)/*.h $(GAME)/player_config.h $(B)/tables.h
-	$(HOSTCXX) -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter $(AXES) -DWALK_BODIES=64 -I$(GAME) -I$(NE) -I$(B) -I$(HOP)/include \
-		-I$(HOP_GODOT)/src -I$(PMOVE)/src $(filter %.cpp,$^) -o $@
+	$(HOSTCXX) -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter $(INC) -DWALK_BODIES=64 $(filter %.cpp,$^) -o $@
 ladder_points: $(B)/ladder_points $(B)/map_ww_wstland4.bin $(B)/hulls_ww_wstland4.bin
 	$(B)/ladder_points $(B)/map_ww_wstland4.bin $(B)/hulls_ww_wstland4.bin > ../src/tests/fixtures/ladder_points.csv
 
-.PHONY: check play rays ladder_points
+.PHONY: check play rays hurts ladder_points

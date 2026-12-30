@@ -13,7 +13,8 @@ inline void arena::enter(const uint8_t * map, wizards::element yours, wizards::e
 	spawns_.find(map);
 	goals_.spawns = &spawns_;
 	goals_.find(map);
-	hurts_.find(map);
+	triggers::find(map);
+	hurts_.find();
 	brushes::find(map);
 	doors_.find();
 	trains_.find(map);

@@ -21,9 +21,12 @@ make -C gba -j8 check    # plays each map in mGBA, all at once, and on the PC, w
 | Select + left or right | the next spell, or the one before |
 | Select + up or down | look up or down |
 | Select + B | use what you look at: a button |
-| Select, then L or R | the view: half the rows (the fastest), more, the whole screen |
+| Select, then L or R | the view: half the rows (the fastest; fewer still while frames are slow), more, the whole screen |
 | Start | fly, for looking round the map |
 | Select + Start | back to the menu |
+
+Health, mana, the spell, the score and the frame rate are in a strip below the first two views (lite-godot's `HUD_STRIP`), and over the
+whole-screen one. A message too long for one line of the strip goes over the view.
 
 In the menu, left and right choose the map, up and down who you are, L and R who you are against (nobody, at first), and A plays.
 
@@ -106,10 +109,15 @@ says how to write one.
 
 | Map | Faces | A frame, on average |
 |---|---|---|
-| `ww_wstland4` | 2,381 | 46 ms, 22 fps |
-| `ww_chasm` | 9,679 | 55 ms, 18 fps |
-| `ww_2fort` | 7,044 | 66 ms, 15 fps |
-| `ww_checkmate` | 3,148 | 45 ms, 22 fps |
+| `ww_wstland4` | 2,381 | 39 ms, 26 fps |
+| `ww_chasm` | 9,679 | 50 ms, 20 fps |
+| `ww_2fort` | 7,044 | 60 ms, 17 fps |
+| `ww_checkmate` | 3,148 | 40 ms, 25 fps |
+
+The slowest there is to see is `ww_2fort` across its moat. On a flashcart with slow memory (`WAITCNT` 0x4000), standing at the 16
+worst places for it, a frame is 100 ms on average, 10.0 fps, and 129 ms at most. For that its moat is drawn solid (`--solid-water`, in
+the Makefile), faces far off are plainer on every map (`AFFINE_ERR`, `FLAT_SIZE`, `SPECK_HALVES`), and the half-rows view goes from 64
+rows to 51 and then 43 while frames take over 90 ms. The check's clock never runs slow, so `make check` draws all 64.
 
 `ww_chasm`'s sun is on a lightstyle that the map's script dims as the storm comes; the converter is told
 what it is at the start of a round (`--style 42=f`), and there it stays.
