@@ -10,11 +10,15 @@ detail (creases, veins, pores, shade) is baked here. The staves, the bones and a
 original models', read from git as they stood just before this script first replaced them (STOCK), and
 copied as they are.
 
+All of it is made fine and then simplified, over the poses of its own motions, till the whole model is within
+BUDGET triangles.
+
 A GoldSrc vertex rides one bone, which tears a hand this fine at its knuckles. So each joint gets a bone
 more, between its two and turned half as far, and each forearm two that share out the wrist's twist: their
 motion is worked out here from the original's, for every frame. Needs numpy, scipy and Pillow.
 """
 
+import heapq
 import io
 import json
 import math
@@ -436,6 +440,195 @@ def smooth_normals(verts, quads):
     for k in range(4):
         np.add.at(out, quads[:, k], flat)
     return unit(out)
+
+
+# ---- fewer triangles ----
+
+HIDDEN = 0.6  # of a sleeved forearm, from its elbow: left out
+BUDGET = 1490  # a model's triangles, its staff's among them
+TIPS = ["%d2" % f for f in FINGERS]
+POSES = 8  # of all the motions', the most unlike each other: what is simplified is to look right in each
+
+
+def halves(quads, uvs):
+    """Quads as triangles: (vertices, uvs, which quad's)."""
+    return [(tuple(int(q[k]) for k in t), tuple(int(c[k]) for k in t), i)
+            for i, (q, c) in enumerate(zip(quads, uvs)) for t in ((0, 1, 2), (0, 2, 3))]
+
+
+def cross(a, b):
+    return np.stack([a[..., 1] * b[..., 2] - a[..., 2] * b[..., 1], a[..., 2] * b[..., 0] - a[..., 0] * b[..., 2],
+                     a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]], -1)
+
+
+def turn(a, b, c):
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
+def simplify(verts, faces, uv, budget, weigh=None):
+    """Triangles collapsed, each time one vertex onto a neighbour, till budget are left. verts: each pose's.
+    faces: (vertices, uvs, anything). A picture's seams go only along themselves. weigh: how much each face's
+    shape matters in each pose."""
+    tris = {i: f for i, f in enumerate(faces)}
+    around = {}
+    for i, (t, _, _) in tris.items():
+        for v in t:
+            around.setdefault(v, set()).add(i)
+    poses = len(verts)
+    ends = np.concatenate([verts, np.ones(verts.shape[:2] + (1,))], 2)
+    Q = np.zeros((verts.shape[1], poses, 4, 4))
+
+    def plane(n, p, w):
+        q = np.concatenate([n, -(n * p).sum(-1, keepdims=True)], -1)
+        return q[..., None] * q[..., None, :] * w[..., None, None]
+    edges = {}
+    for i, (t, _, _) in tris.items():
+        a, b, c = (verts[:, v] for v in t)
+        n = cross(b - a, c - a)
+        size = np.sqrt((n * n).sum(-1)) + 1e-12
+        n = n / size[:, None]
+        much = size if weigh is None else size * weigh[:, i]
+        q = plane(n, a, much)
+        for v in t:
+            Q[v] += q
+        for k in range(3):
+            edges.setdefault(tuple(sorted((t[k], t[(k + 1) % 3]))), []).append((n, much / size))
+    for (a, b), sides in edges.items():
+        if len(sides) == 1:  # a cut end keeps its outline
+            n, w = sides[0]
+            d = verts[:, b] - verts[:, a]
+            q = plane(unit(cross(d, n)), verts[:, a], 3 * w * (d * d).sum(-1))
+            Q[a] += q
+            Q[b] += q
+
+    def cost(u, v):
+        p = ends[:, v]
+        d = verts[0, u] - verts[0, v]
+        return float(np.einsum("ki,kij,kj->", p, Q[u] + Q[v], p)) / poses + 1e-5 * float(d @ d)
+
+    def allowed(u, v):
+        shared = [i for i in around[u] if v in tris[i][0]]
+        to = {}
+        for i in shared:
+            t, c, _ = tris[i]
+            a, b = c[t.index(u)], c[t.index(v)]
+            if to.setdefault(a, b) != b:
+                return None
+        by_u, by_v = ({x for i in around[w] for x in tris[i][0]} - {u, v} for w in (u, v))
+        if len(by_u & by_v) != len(shared):
+            return None
+        if len(shared) == 2 and any(sum(x in tris[i][0] for i in around[u]) == 1 for x in by_u):
+            return None  # an edge's vertex goes only along the edge
+        rest = [i for i in around[u] if i not in shared]
+        for i in rest:
+            t, c, _ = tris[i]
+            if c[t.index(u)] not in to:
+                return None
+            a, b = uv[list(c)], uv[[to[x] if t[k] == u else x for k, x in enumerate(c)]]
+            if turn(*a) * turn(*b) <= 0:
+                return None
+        if rest:
+            old = np.array([tris[i][0] for i in rest])
+            p, q = verts[:, old], verts[:, np.where(old == u, v, old)]
+            n, m = (cross(x[:, :, 1] - x[:, :, 0], x[:, :, 2] - x[:, :, 0]) for x in (p, q))
+            n2, m2 = (n * n).sum(-1), (m * m).sum(-1)
+            if m2.min() < 1e-12 or ((n * m).sum(-1) < 0.35 * np.sqrt(n2 * m2)).any():
+                return None
+        return to
+    heap = [(cost(u, v), u, v, 0) for a, b in edges for u, v in ((a, b), (b, a))]
+    heapq.heapify(heap)
+    age = {v: 0 for v in around}
+    while len(tris) > budget and heap:
+        _, u, v, made = heapq.heappop(heap)
+        if u not in around or v not in around or made != age[u] + age[v] or not any(v in tris[i][0] for i in around[u]):
+            continue
+        to = allowed(u, v)
+        if to is None:
+            continue
+        for i in list(around[u]):
+            t, c, tag = tris[i]
+            if v in t:
+                for x in t:
+                    around[x].discard(i)
+                del tris[i]
+            else:
+                tris[i] = (tuple(v if x == u else x for x in t), tuple(to[y] if x == u else y for x, y in zip(t, c)), tag)
+                around[v].add(i)
+        del around[u]
+        Q[v] += Q[u]
+        near = {x for i in around[v] for x in tris[i][0]}
+        for x in near:
+            age[x] += 1
+        done = set()
+        for x in near:
+            for y in {y for i in around[x] for y in tris[i][0]} - {x}:
+                for a, b in ((x, y), (y, x)):
+                    if (a, b) not in done:
+                        done.add((a, b))
+                        heapq.heappush(heap, (cost(a, b), a, b, age[a] + age[b]))
+    return list(tris.values())
+
+
+def lighter(rig, bones, textures, meshes, loose=()):
+    """What Mdl.remake takes, with meshes simplified all together, so that the whole model is within BUDGET. loose: the
+    meshes that may be coarser. What the player sees most of, over the motions, keeps the most."""
+    full = mdl.Mdl("", rig.remake(bones, textures, meshes))
+    (sm,) = rig.bodyparts[0]["models"]
+    staff = sum(len(rig.tris(m)) for i, m in enumerate(rig.meshes(sm)) if i not in meshes)
+    lists, at, faces, uvs, ids = {}, 0, [], [], {}
+    for i, (v, _, _, _, _, tris) in meshes.items():
+        if id(v) not in lists:
+            lists[id(v)] = (at, i)
+            at += len(v)
+        base = lists[id(v)][0]
+        for t in tris:
+            c = []
+            for k in t:
+                key = (i, k[2], k[3])
+                if key not in ids:
+                    ids[key] = len(uvs)
+                    uvs.append(k[2:])
+                c.append(ids[key])
+            faces.append((tuple(base + k[0] for k in t), tuple(c), i))
+    spots = np.concatenate([np.array(meshes[i][0], float) for _, i in lists.values()])
+    ride = np.concatenate([np.array(meshes[i][1]) for _, i in lists.values()])
+    used = np.unique([f[0] for f in faces])
+    every = []
+    for s in full.sequences():
+        pos, rot = full.frames(s)
+        for f in range(0, len(pos), 7):
+            world = full.bone_world(pos[f], rot[f])
+            r, p = np.array([w[0] for w in world]), np.array([w[1] for w in world])
+            every.append(np.einsum("vij,vj->vi", r[ride], spots) + p[ride])
+    every = np.array(every)
+    some = every[:, used[::23]]
+    chosen = [0]
+    far = np.full(len(every), np.inf)
+    while len(chosen) < min(POSES, len(every)):
+        far = np.minimum(far, ((some - some[chosen[-1]]) ** 2).sum((1, 2)))
+        chosen.append(int(far.argmax()))
+    poses = every[chosen]
+    # The player's eye is at the model's origin, looking along x.
+    corners = poses[:, np.array([f[0] for f in faces])]
+    middle = corners.mean(2)
+    away = np.linalg.norm(middle, axis=2)
+    face = unit(cross(corners[:, :, 2] - corners[:, :, 0], corners[:, :, 1] - corners[:, :, 0]))
+    seen = (face * middle).sum(2) / away < 0.25
+    ahead = middle[..., 0] / away > 0.6
+    weigh = (10 / np.maximum(away, 4)) ** 2 * np.where(seen, 1, 0.3) * np.where(ahead, 1, 0.12)
+    weigh *= np.array([0.6 if f[2] in loose else 1.0 for f in faces])
+    tips = np.array([b["name"][-2:] in TIPS and "Finger" in b["name"] for b in full.bones])[ride]
+    weigh *= np.array([12.0 if tips[list(f[0])].all() else 1.0 for f in faces])  # small, and all in how round they are
+    left = simplify(poses, faces, np.array(uvs, float), BUDGET - staff, weigh)
+    out = {}
+    for i, (v, b, n, nb, ref, _) in meshes.items():
+        base = lists[id(v)][0]
+        mine = [([k - base for k in t], c) for t, c, tag in left if tag == i]
+        keep = sorted({k for t, _ in mine for k in t})
+        to = {k: j for j, k in enumerate(keep)}
+        out[i] = ([v[k] for k in keep], [b[k] for k in keep], [n[k] for k in keep], [nb[k] for k in keep], ref,
+                  [tuple((to[k], to[k]) + tuple(uvs[c]) for k, c in zip(t, cs)) for t, cs in mine])
+    return bones, textures, out
 
 
 # ---- the skin's picture ----
@@ -946,6 +1139,8 @@ def make(name):
     verts, ride, norms, tris = [], [], [], []
     arms = []
     cuffs = ([], [], [], [])
+    r2, p2 = fit.bind["Arm2"]
+    inward = ((fit.placed - p2) @ r2)[:, 0] / np.linalg.norm(fit.offset["Hand"])
     for side in "RL":
         skin = Skin(rig, fit, side)
         bones += skin.bones
@@ -954,6 +1149,8 @@ def make(name):
         ride += [int(b) for b in skin.bone]
         norms += [tuple(n) for n in skin.norms]
         for quad, corners, arm in zip(human.faces, canvas.uv, canvas.arm):
+            if "sleeve" in look and inward[quad].max() < HIDDEN:
+                continue  # nobody sees up his sleeve
             c = [(base + int(v), base + int(v), int(round(s)), int(round(t))) for v, (s, t) in zip(quad, corners)]
             for t in ((0, 1, 2), (0, 2, 3)):  # GoldSrc winds a face against its normal
                 a, b, d = (c[k] for k in (t if side == "L" else t[::-1]))
@@ -981,7 +1178,7 @@ def make(name):
         for i, old in enumerate(skins):
             if "sleeve" in old[0].lower():
                 textures[i] = indexed(cloth(old, look["cloth"]))
-    return rig.remake(bones, textures, meshes)
+    return rig.remake(*lighter(rig, bones, textures, meshes, [look.get("sleeve")]))
 
 
 # ---- the bear's paws ----
@@ -1033,10 +1230,8 @@ def lump(middle, size, rings=9, sides=14, bend=None):
 
 def paw():
     """The right one, with its arm: (furred shape, horn and leather shape)."""
-    rnd = np.random.default_rng(12)
     noise = Noise(31)
     fur, horn = Shape(), Shape()
-    tufts_h = FUR[1] - 128  # the picture's last rows are the tufts' own
     zs = np.concatenate([np.linspace(-14.2, -1, 22), np.linspace(-0.4, 5.2, 14)])
     body = []
     for z in zs:
@@ -1049,10 +1244,10 @@ def paw():
         body.append(row)
     body = np.array(body)
     body += 0.16 * noise.at(body, 2.4, 2)[..., None] * unit(body - body.mean(1, keepdims=True))
-    sheets = [fur.grid(body, lambda i, j: (j * 8, (zs[i] + 14.2) / 19.4 * (tufts_h - 2))) + (1.0,)]
+    fur.grid(body, lambda i, j: (j * 8, (zs[i] + 14.2) / 19.4 * (FUR[1] - 2)))
     for y, z, size in TOES:
-        sheets.append(fur.grid(lump((0.1, y, z), (0.88 * size, 0.6 * size, 1.25 * size)),
-                               lambda i, j, y=y: (j * 6 + 40 * (y + 3) % 160, tufts_h - 90 + i * 9)) + (0.42,))
+        fur.grid(lump((0.1, y, z), (0.88 * size, 0.6 * size, 1.25 * size)),
+                               lambda i, j, y=y: (j * 6 + 40 * (y + 3) % 160, FUR[1] - 90 + i * 9))
     # Claws: long, hooked to the palm, darker to the root.
     for y, z, size in TOES:
         claw = []
@@ -1067,34 +1262,6 @@ def paw():
     pads += [((0.72, y * 0.97, z + 0.25), (0.42, 0.42 * size, 0.62 * size)) for y, z, size in TOES]
     for middle, size in pads:
         horn.grid(lump(middle, size, 9, 14), lambda i, j: (66 + j * 4, i * 15))
-    # Tufts: each a thin tapering clump that lies along the arm and lifts a little, lit as the skin under it is.
-    middles = np.array([p[0] for p in pads])
-    sizes = np.array([p[1] for p in pads])
-    for P, N, long in sheets:
-        a, b, c = P[:-1, :-1], P[:-1, 1:], P[1:, :-1]
-        area = np.linalg.norm(np.cross(b - a, c - a), axis=2)
-        count = int(area.sum() / (0.105 if long == 1.0 else 0.06))
-        for k in rnd.choice(area.size, count, p=(area / area.sum()).ravel()):
-            i, j = divmod(int(k), area.shape[1])
-            u, v = rnd.random(2)
-            at = (P[i, j] * (1 - u) + P[i + 1, j] * u) * (1 - v) + (P[i, j + 1] * (1 - u) + P[i + 1, j + 1] * u) * v
-            out = unit(N[i, j] * (1 - v) + N[i, j + 1] * v + 1e-9)
-            if at[2] < -11.5 or (((at - middles) / sizes) ** 2).sum(1).min() < 1.15 or (long < 1 and at[2] > 5.9):
-                continue
-            size = (np.interp(at[2], [-6, 1, 5], [1.25, 0.85, 0.55]) if long == 1.0 else long) * rnd.uniform(0.75, 1.3)
-            way = np.array([0, 0, 1.0]) + rnd.normal(0, 0.16, 3)
-            way = unit(way - out * (way @ out))
-            side = np.cross(out, way)
-            wide = size * rnd.uniform(0.11, 0.17)
-            tip = at + way * size + out * size * rnd.uniform(0.1, 0.34) + side * rnd.normal(0, 0.08) * size
-            root = at - out * 0.06
-            base = len(fur.verts)
-            fur.verts += [tuple(p) for p in (root - side * wide, root + side * wide, root + out * wide * 0.9 + way * size * 0.25, tip)]
-            fur.norms += [tuple(p) for p in (unit(out - side * 0.45), unit(out + side * 0.45), tuple(out), unit(out + way * 0.3))]
-            col = int(rnd.integers(0, 16)) * 16
-            left, right, mid, end = ((base, col + 1, tufts_h + 4), (base + 1, col + 14, tufts_h + 4),
-                                     (base + 2, col + 7, tufts_h + 34), (base + 3, col + 7, FUR[1] - 3))
-            fur.tris += [(left, mid, end), (mid, right, end), (left, right, mid)]
     return fur, horn
 
 
@@ -1104,19 +1271,12 @@ def fur_picture():
     rnd = np.random.default_rng(8)
     img = Image.new("RGB", (w, h), (52, 33, 21))
     d = ImageDraw.Draw(img)
-    for _ in range(9000):
-        x, y, long = rnd.uniform(0, w), rnd.uniform(-20, h - 128), rnd.uniform(14, 34)
+    for _ in range(12000):
+        x, y, long = rnd.uniform(0, w), rnd.uniform(-20, h), rnd.uniform(14, 34)
         c = np.array([128, 84, 51]) * rnd.uniform(0.4, 1.35)
         for shift in (-w, 0, w):
             d.line([(x + shift, y), (x + shift + rnd.normal(0, 2.2), y + long)], fill=tuple(c.astype(int)))
-    out = np.asarray(img, float) / 255.0
-    out = out.copy()
-    t = np.linspace(0, 1, 128)[:, None, None]
-    for k in range(16):  # a tuft's: dark at the root, bright to its tip, in hairs
-        root, tip = np.array([64, 39, 24]), np.array([214, 154, 96]) * rnd.uniform(0.62, 1.12)
-        hair = rnd.uniform(0.72, 1.22, (1, 16, 1))
-        out[-128:, k * 16:k * 16 + 16] = (root + (tip - root) * t ** 1.15) / 255.0 * hair
-    return out
+    return np.asarray(img, float) / 255.0
 
 
 def horn_picture():
@@ -1164,7 +1324,7 @@ def make_bear():
                 c = tuple((base + i, base + i, a, b) for i, a, b in t)
                 tris.append(c if side == "L" else c[::-1])
     meshes = {i: (v, b, n, b, refs[i], t) for i, (v, b, n, t) in enumerate(done)}
-    return rig.remake(bones, {refs[0]: indexed(fur_picture()), refs[1]: indexed(horn_picture())}, meshes)
+    return rig.remake(*lighter(rig, bones, {refs[0]: indexed(fur_picture()), refs[1]: indexed(horn_picture())}, meshes))
 
 
 LOOKS["bear"] = {"skin": [0, 1]}
@@ -1188,6 +1348,7 @@ def check(name):
     same &= was.hitboxes() == now.hitboxes() and [t[:2] for t in was.textures()] == [t[:2] for t in now.textures()]
     same &= all(now.tris(m) for m in now.meshes(now.bodyparts[0]["models"][0]))
     same &= was.bones == now.bones[:was.numbones] and now.numbones <= 128
+    same &= sum(len(now.tris(m)) for m in now.meshes(now.bodyparts[0]["models"][0])) <= BUDGET
     for a, b in zip(was.sequences(), now.sequences()):
         for x, y in zip(was.frames(a), now.frames(b)):
             same &= all(f == g[:was.numbones] for f, g in zip(x, y))
@@ -1202,7 +1363,7 @@ def main(argv):
         return 1 if bad else 0
     for name in names:
         data = make(name)
-        path = os.path.join(ROOT, "models", "hands", name + ".mdl")
+        path = os.path.join(os.environ.get("OUT", os.path.join(ROOT, "models", "hands")), name + ".mdl")
         with open(path, "wb") as f:
             f.write(data)
         print("%s: %d KB" % (os.path.relpath(path, ROOT), len(data) // 1024))

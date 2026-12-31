@@ -93,15 +93,16 @@ func _collect_hitboxes(node: Node, out: Array[Node]) -> void:
 		_collect_hitboxes(child, out)
 
 
-## Model path -> list of albedo texture sizes (Vector2i) that should glow.
+## Model path -> the sizes of the albedo textures that should glow, each with its glow's colour.
 const _EMISSIVE_TEXTURES := {
-	"models/hands/fire.mdl": [Vector2i(44, 47)],  # FireStaffburn.bmp
+	"models/hands/fire.mdl": {Vector2i(44, 47): Color(1.0, 0.6, 0.1)},  # FireStaffburn.bmp
+	"models/combo/spiritwiz.mdl": {Vector2i(16, 16): Color(0.25, 0.6, 1.0)},  # eyes.bmp
 }
 
 
-## Make surfaces whose albedo texture matches the given sizes glow via emission.
+## Make surfaces whose albedo texture is one of the given sizes glow in that size's colour.
 ## Works with both StandardMaterial3D and ambient-cube ShaderMaterial.
-func _apply_emissive_textures(node: Node, sizes: Array) -> void:
+func _apply_emissive_textures(node: Node, colors: Dictionary) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	for child in node.get_children():
@@ -121,9 +122,9 @@ func _apply_emissive_textures(node: Node, sizes: Array) -> void:
 				if _is_emissive_material(mat):
 					continue
 				var sz := Vector2i(tex.get_width(), tex.get_height())
-				if sz in sizes:
-					mesh.surface_set_material(surf_idx, _emissive_material(tex))
-		_apply_emissive_textures(child, sizes)
+				if sz in colors:
+					mesh.surface_set_material(surf_idx, _emissive_material(tex, colors[sz]))
+		_apply_emissive_textures(child, colors)
 
 
 ## One glow material per texture, held for the session. The mesh is shared and cached, so a fresh
@@ -131,7 +132,7 @@ func _apply_emissive_textures(node: Node, sizes: Array) -> void:
 ## generated shader, which Godot then frees and recompiles: ~110ms on every weapon switch.
 var _emissive_materials := {}
 
-func _emissive_material(tex: Texture2D) -> StandardMaterial3D:
+func _emissive_material(tex: Texture2D, color: Color) -> StandardMaterial3D:
 	if _emissive_materials.has(tex):
 		return _emissive_materials[tex]
 	var glow_mat := StandardMaterial3D.new()
@@ -139,7 +140,7 @@ func _emissive_material(tex: Texture2D) -> StandardMaterial3D:
 	glow_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow_mat.emission_enabled = true
-	glow_mat.emission = Color(1.0, 0.6, 0.1)
+	glow_mat.emission = color
 	glow_mat.emission_energy_multiplier = 2.0
 	_emissive_materials[tex] = glow_mat
 	return glow_mat
