@@ -193,6 +193,18 @@ struct stage {
 		sense["left"] = sense["left"] > amount ? sense["left"] - amount : 0;
 	}
 	void ran_dry() { note("ran_dry"); }
+	real asks() { return sense["asks"]; }
+	real drain() { return sense["drain"]; }
+	bool ready() { return on("ready"); }
+	bool perform() {
+		note("perform");
+		return on("performed");
+	}
+	real spent() { return sense["spent"]; }
+	void spend(real amount) { drink_at_once(amount); }
+	// What a bot carries, turned about by what is sensed.
+	real range_of(int32_t i) { return (i * 7 + whole("ranges")) % 5 * 6000; }
+	bool affordable(int32_t i) { return (i * 5 + whole("purse")) % 3 != 0; }
 	void change(bool bear) { note(text("change %d", bear)); }
 	// What has health; a fissure, a charge and a clone.
 	void felled() { note("felled"); }

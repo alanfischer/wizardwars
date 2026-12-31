@@ -182,6 +182,17 @@ class Stage:
 		_note("less %.3f" % amount)
 		sense["left"] = maxf(_num("left") - amount, 0.0)
 	func ran_dry() -> void: _note("ran_dry")
+	func asks() -> float: return _num("asks")
+	func drain() -> float: return _num("drain")
+	func ready() -> bool: return _on("ready")
+	func perform() -> bool:
+		_note("perform")
+		return _on("performed")
+	func spent() -> float: return _num("spent")
+	func spend(amount: float) -> void: drink_at_once(amount)
+	# What a bot carries, turned about by what is sensed.
+	func range_of(i: int) -> float: return (i * 7 + int(_num("ranges"))) % 5 * 6.0
+	func affordable(i: int) -> bool: return (i * 5 + int(_num("purse"))) % 3 != 0
 	func change(bear: bool) -> void: _note("change %d" % int(bear))
 	# What has health; a fissure, a charge and a clone.
 	func felled() -> void: _note("felled")

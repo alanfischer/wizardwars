@@ -9,6 +9,7 @@
 #include "bolt_gen.h"
 #include "burst_gen.h"
 #include "caption.h"
+#include "casting_gen.h"
 #include "charge_gen.h"
 #include "clone_spell_gen.h"
 #include "comet_spell_gen.h"
@@ -16,7 +17,6 @@
 #include "fissure_gen.h"
 #include "force_blast_gen.h"
 #include "grimfeast_gen.h"
-#include "hold_gen.h"
 #include "lightning_bolt_gen.h"
 #include "pellets_gen.h"
 #include "ray_gen.h"
@@ -49,7 +49,7 @@ using bursts = burst::rules<nothing>;
 using seeks = seeker::rules<nothing>;
 using stones = rolling_stone::rules<nothing>;
 using comets = comet_spell::rules<nothing>;
-using holds = hold::rules<nothing>;
+using holds = casting::rules<nothing>;
 using sacrifices = sacrifice::rules<nothing>;
 using feasts = grimfeast::rules<nothing>;
 using zaps = lightning_bolt::rules<nothing>;

@@ -41,7 +41,7 @@ inline void arena::spit(const int32_t from[3], const int32_t dir[3]) {
 	}
 }
 
-// w casts what it holds, which it has paid for.
+// w casts what it holds, which it has the mana for.
 inline void arena::cast(wizard & w) {
 	using bolts = bolt::rules<dart>;
 	int32_t from[3], dir[3], right[3], up[3];
@@ -130,8 +130,8 @@ inline void arena::cast(wizard & w) {
 		break;
 	}
 	case wizards::LEVITATE:
-		if (w.begins)
-			push(w, straight_up, hold::rules<wizard>::LEVITATE_LIFT);
+		if (!w.lasting.paid) // it begins
+			push(w, straight_up, casting::rules<wizard>::LEVITATE_LIFT);
 		break;
 	case wizards::SACRIFICE:
 		sacrifice(w);

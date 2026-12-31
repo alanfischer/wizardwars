@@ -36,7 +36,7 @@ var mana := 100.0
 var max_mana := 100.0
 ## A held spell's mana: paid for once, then it drinks. The server's says whether this
 ## player is sustaining one (a ray, levitate); it is ticked from RemotePlayer._physics_process like the satchel fuse.
-var hold := HoldBehavior.new()
+var casting := CastingBehavior.new()
 var _mana_drain_sync_timer := 0.0
 ## Server-side cooldown gate for call_for_help (Time.get_ticks_msec()/1000.0).
 var _next_help_call := 0.0
@@ -144,7 +144,7 @@ func mover_obstruction(mover: Object) -> float:
 
 func _init() -> void:
 	add_to_group("damageable")
-	for behavior in [satchel_pack, plants, charge, hold, bear]:
+	for behavior in [satchel_pack, plants, charge, casting, bear]:
 		behavior.initialize(self)
 
 
@@ -603,7 +603,7 @@ func _tick_bear(delta: float) -> void:
 func _stop_all_attacks() -> void:
 	for w in weapons:
 		w.stop_firing(self)
-	hold.let_go()
+	casting.let_go()
 	fire.reset()
 
 func _drop_all_items() -> void:
@@ -884,17 +884,17 @@ func call_for_help() -> Array:
 ## draining value on the throttled unreliable channel (newer values supersede, so
 ## a dropped update self-heals). Called each physics tick from the puppet.
 func tick_mana_drain(delta: float) -> void:
-	if not hold.paid:
+	if not casting.paid:
 		return
 	if is_dead:
-		hold.let_go()
+		casting.let_go()
 		return
 	var fired_weapon := last_fired_weapon()
 	if fired_weapon == null or fired_weapon.mana_drain <= 0.0:
-		hold.let_go()
+		casting.let_go()
 		return
-	hold.think(delta, fired_weapon.mana_drain)
-	if not hold.paid:
+	casting.think(delta, fired_weapon.mana_drain)
+	if not casting.paid:
 		return
 	_mana_drain_sync_timer += delta
 	if _mana_drain_sync_timer >= NetworkManager.NET_TICK_INTERVAL:

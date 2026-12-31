@@ -858,6 +858,8 @@ func _on_mana_dry() -> void:
 
 
 func _spend_mana(amount: float) -> void:
+	if NetworkManager.is_online():
+		return  # the body puppet's to spend, which syncs it back
 	super(amount)
 	if _hud:
 		_hud.update_mana(mana, max_mana)
@@ -1170,7 +1172,7 @@ func _end_trigger() -> void:
 		weapon.cancel_charge(self)
 	if fire.auto_firing and weapon:
 		weapon.stop_firing(self)
-		hold.let_go()
+		casting.let_go()
 	fire.reset()
 
 
@@ -1237,23 +1239,16 @@ func _fire_hand() -> XRController3D:
 func shoot(_cmd, secondary: bool, charge_percent: float) -> int:
 	if is_dead or not weapon:
 		return FireControl.Shot.REFUSED
-	# Mana gate: sustained weapons already firing only need mana > 0 (drain handles cost).
-	# Discrete weapons and first-fire of sustained weapons need full mana_cost.
-	# `hold` knows whether we've already paid the initial cost this hold.
-	if weapon.mana_cost > 0.0 and mana < hold.price(weapon.min_mana_to_fire(self), weapon.mana_drain):
-		_play_deny_sound()
-		return FireControl.Shot.DENIED
-	if not weapon.can_fire(self):
-		return FireControl.Shot.WARNED  # e.g. confirm-before-destroy: a re-press confirms at once
 	var hand := _fire_hand()
 	_vr_charge_hand = null
-	if not _dispatch_fire(hand, charge_percent, secondary):
-		return FireControl.Shot.REFUSED
-	return FireControl.Shot.FIRED
+	var shot := _dispatch_fire(hand, charge_percent, secondary)
+	if shot == FireControl.Shot.DENIED:
+		_play_deny_sound()
+	return shot
 
 
 func begin_charge() -> bool:
-	if weapon.mana_cost > 0.0 and mana < weapon.mana_cost:
+	if not casting.can_pay(weapon):
 		_play_deny_sound()
 		return false
 	weapon.begin_charge(self)
@@ -1267,7 +1262,7 @@ func release_charge() -> float:
 
 
 func stop_fire() -> void:
-	hold.let_go()
+	casting.let_go()
 	if weapon:
 		weapon.stop_firing(self)
 	_play_hand_idle()
@@ -1276,23 +1271,14 @@ func stop_fire() -> void:
 ## Fire the current weapon: every LocalPlayer fires locally first for prediction cosmetics
 ## (hand anim, sound, beams, local weapon state). Real effects gate on
 ## NetworkManager.is_authoritative_fire(), false for an online view — the body puppet's fire is
-## the only real one. Offline, the local fire IS the real one. Returns false when the fire refused.
-func _dispatch_fire(cast_hand: XRController3D, charge_percent: float, secondary: bool) -> bool:
+## the only real one. Offline, the local fire IS the real one. Returns a FireControl.Shot.
+func _dispatch_fire(cast_hand: XRController3D, charge_percent: float, secondary: bool) -> int:
 	var hand_valid: bool = XRManager.is_vr and XRManager.hand_tracking and is_instance_valid(cast_hand)
 	var local_aim_from: Vector3 = cast_hand.global_position if hand_valid else Vector3.INF
-	if not weapon.fire(self, local_aim_from, Vector3.ZERO, charge_percent, secondary):
-		return false
-	if is_instance_valid(_local_avatar):
+	var shot := casting.fire(weapon, local_aim_from, Vector3.ZERO, charge_percent, secondary)
+	if shot == FireControl.Shot.FIRED and is_instance_valid(_local_avatar):
 		_local_avatar.play_attack()  # what every other peer plays for us on sync_attack
-	# Offline we are the mana authority; online the server handler deducts and
-	# syncs it back via sync_mana (locally dispatched for the host).
-	if not NetworkManager.is_online() and weapon.mana_cost > 0.0:
-		mana = maxf(mana - hold.price(weapon.actual_mana_cost(self), weapon.mana_drain), 0.0)
-		if _hud:
-			_hud.update_mana(mana, max_mana)
-	# Track sustained state for the local mana gate; mana itself is server-owned online.
-	hold.cast(weapon.mana_drain)
-	return true
+	return shot
 
 
 ## The server found a fire a warning-only press (e.g. confirm-before-destroy) that this view didn't
@@ -1446,7 +1432,7 @@ func reset_movement() -> void:
 
 
 func end_sustained_fire(w: Weapon) -> void:
-	hold.let_go()
+	casting.let_go()
 	super(w)
 
 ## Teleport to a position and yaw. Zeroes velocity and resets prediction.
@@ -2044,9 +2030,9 @@ func _physics_process(delta: float) -> void:
 	# Sustained mana drain (rays, levitate, etc.) — offline only. Online the server
 	# puppet's tick_mana_drain owns the drain for every player including the listen-
 	# server host (the puppet's trigger fires through ServerRequests.attack, which sets
-	# hold.paid), and mana arrives back via sync_mana / sync_mana_drain.
+	# casting.paid), and mana arrives back via sync_mana / sync_mana_drain.
 	if fire.auto_firing and weapon and weapon.mana_drain > 0.0 and not NetworkManager.is_online():
-		hold.think(delta, weapon.mana_drain)
+		casting.think(delta, weapon.mana_drain)
 		if _hud:
 			_hud.update_mana(mana, max_mana)
 

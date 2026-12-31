@@ -232,6 +232,7 @@ var _main: Node = null
 var _graph: WaypointGraph = null
 var _seq := 0
 var _fire_cooldown := 0.0
+var _spells := SpellChoice.new()
 ## Weapon whose trigger we're currently holding, or null. A bot's commands carry no attack button
 ## for FireControl to see released, so without this nothing ever calls stop_firing.
 var _firing_weapon: Weapon = null
@@ -2330,31 +2331,25 @@ func _nearest_enemy() -> Node3D:
 	return best
 
 
-## Pick the weapon slot to engage a target at `dist`: the affordable, combat-enabled weapon
-## (bot_range > 0) whose range best fits — the shortest range that still reaches, else the
-## longest available. Falls back to slot 0 (the melee staff) when nothing ranged is usable.
+## The weapon slot to engage a target at `dist` with, src/shared/spell_choice.gd's: 0 is the melee staff.
 func _choose_weapon(dist: float) -> int:
-	var fit_idx := -1
-	var fit_range := INF       # shortest bot_range that still reaches dist
-	var reach_idx := -1
-	var reach_range := 0.0     # longest bot_range, if nothing reaches dist
-	for i in _bot.weapons.size():
-		var w: Weapon = _bot.weapons[i]
-		if w == null or w.bot_range <= 0.0:
-			continue
-		if w.mana_cost > 0.0 and _bot.mana < w.mana_cost:
-			continue
-		if w.bot_range > reach_range:
-			reach_range = w.bot_range
-			reach_idx = i
-		if w.bot_range >= dist and w.bot_range < fit_range:
-			fit_range = w.bot_range
-			fit_idx = i
-	if fit_idx >= 0:
-		return fit_idx
-	if reach_idx >= 0:
-		return reach_idx
-	return 0  # no ranged weapon available/affordable → the melee staff
+	_spells.bot = _bot
+	return _spells.choose(dist)
+
+
+class SpellChoice:
+	extends "res://src/shared/spell_choice.gd"
+	var bot: CharacterBody3D
+
+	func count() -> int:
+		return bot.weapons.size()
+
+	func range_of(i: int) -> float:
+		var w: Weapon = bot.weapons[i]
+		return w.bot_range if w != null else 0.0
+
+	func affordable(i: int) -> bool:
+		return bot.mana >= bot.weapons[i].mana_cost
 
 
 ## Stop the weapon we're holding, on our own puppet and on every observer. broadcast_stop_attack
@@ -2385,14 +2380,8 @@ func _fire_at(_target: Node3D) -> void:
 	if w == null:
 		return
 	var aim_dir := _look_dir()
-	if w.mana_cost > 0.0 and _bot.mana < w.mana_cost:
+	if _bot.casting.fire(w, Vector3.INF, aim_dir, 0.0, false) != FireControl.Shot.FIRED:
 		return
-	if not w.can_fire(_bot, aim_dir):
-		return
-	if not w.fire(_bot, Vector3.INF, aim_dir, 0.0, false):
-		return
-	if w.mana_cost > 0.0:
-		_bot.mana = maxf(_bot.mana - w.mana_cost, 0.0)
 	# Jitter the cadence so fire isn't metronomic; sloppier bots are streakier.
 	_fire_cooldown = maxf(w.cooldown, 0.25) * randf_range(0.9, lerpf(1.6, 1.1, _skill))
 	# The trigger is now held by this weapon. The hold outlives the jittered cadence above (whose

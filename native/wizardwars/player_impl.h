@@ -6,10 +6,10 @@ namespace ww {
 
 inline void wizard::hurt(real damage) { world->hurt(*this, damage, *this); }
 
-inline int32_t wizard::price() {
-	const int32_t whole = beast.is_bear ? 0 : weapon().is == wizards::THORNPLANT ? world->thorn_price() : spell().mana; // a bear's way back is free
-	return id == you ? lasting.price(whole, spell().drain) : whole;
+inline int32_t wizard::asks() {
+	return beast.is_bear ? 0 : weapon().is == wizards::THORNPLANT ? world->thorn_price() : spell().mana; // a bear's way back is free
 }
+inline bool wizard::ready() { return world->ready(*this); }
 inline void wizard::over() {
 	lasting.let_go();
 	power.clear();
@@ -28,30 +28,24 @@ inline void wizard::backfire() {
 inline int32_t wizard::pull(bool secondary, real charge) {
 	if (secondary)
 		return trigger::REFUSED;
-	const spells::spell & what = spell(); // it may hold another once it is cast
-	rests = what.cooldown;
+	rests = spell().cooldown;
 	if (swing())
 		return trigger::FIRED;
-	const int32_t costs = price();
-	if (mana < costs)
-		return trigger::DENIED;
-	if (!world->ready(*this))
-		return trigger::WARNED;
-	spends = costs;
 	charged = charge;
-	begins = !lasting.paid;
-	if (id == you)
-		lasting.cast(what.drain);
+	return lasting.cast();
+}
+inline bool wizard::perform() {
+	const spells::spell & what = spell(); // it may hold another once it is cast
+	spends = asks();
 	take_aim(INT32_MAX);
 	world->cast(*this);
-	mana -= spends;
 	if (!sung_ms && what.sound) {
 		platform::play_voice(what.sound);
 		sung_ms = what.sung_ms;
 	}
 	if (!dead && &what == &spell())
 		show(anims::cast);
-	return trigger::FIRED;
+	return true;
 }
 
 // The staff's blow, or a bear's bite, if that is what it holds.

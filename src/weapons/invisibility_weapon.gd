@@ -9,9 +9,9 @@ var _invisible := false
 
 func _init() -> void:
 	auto_repeat = true
-	cooldown = HoldBehavior.COOLDOWN
-	mana_cost = HoldBehavior.INVISIBILITY_MANA
-	mana_drain = HoldBehavior.INVISIBILITY_DRAIN
+	cooldown = CastingBehavior.COOLDOWN
+	mana_cost = CastingBehavior.INVISIBILITY_MANA
+	mana_drain = CastingBehavior.INVISIBILITY_DRAIN
 	weapon_name = "Invisibility"
 
 
