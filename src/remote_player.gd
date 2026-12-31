@@ -556,7 +556,8 @@ func _change_shape(to_bear: bool) -> void:
 
 func _spend_mana(amount: float) -> void:
 	super(amount)
-	NetworkManager.sync_mana_to_owner(self)
+	if peer_id >= 0:  # a bot has no owner to tell
+		NetworkManager.sync_mana_to_owner(self)
 
 
 func _on_dragon_mount_authority(dragon: Node) -> void:

@@ -41,7 +41,7 @@ inline void arena::enter(const uint8_t * map, wizards::element yours, wizards::e
 		w->trig.body = w->blow.body = w->ails.body = w->lasting.body = w->beast.body = w->power.body = w;
 		w->born = w->is;
 	}
-	rival_.mind.body = &rival_;
+	rival_.mind.body = rival_.spells_of.body = &rival_;
 	sheet_ = sprites::sheet_of(rival_.is->sheet);
 	grail_ = sprites::sheet_of("Grail");
 	skull_ = sprites::sheet_of("Skull");
@@ -144,7 +144,7 @@ inline void arena::tick(uint32_t ms) {
 		double_of_you_.mind.think(static_cast<int32_t>(ms));
 	stalk_.think(static_cast<int32_t>(ms));
 	thorns_.think(static_cast<int32_t>(ms));
-	walk::how() = gait_of(*player_.is, player_.ails.grip(), player_.levitates() ? hold::rules<wizard>::LEVITATE_GRAVITY : 1000);
+	walk::how() = gait_of(*player_.is, player_.ails.grip(), player_.levitates() ? casting::rules<wizard>::LEVITATE_GRAVITY : 1000);
 	if (player_.rooted())
 		walk::how().max_speed = walk::how().walk_speed = pmove::F {};
 	rival_.gait = gait_of(*rival_.is, rival_.ails.grip());

@@ -22,21 +22,11 @@ inline bool rival::foe_seen() {
 	return true;
 }
 
-// The spell for how far the foe is: the one for the least range that will do, or for the longest; not while the last still rests.
-inline void rival::choose() {
-	if (casts && trig.cooldown_ms)
-		return;
-	const int32_t gap = foe_distance();
-	casts = 0;
-	for (int i = 1; i < is->slots; i++) {
-		const int32_t now = is->carries[casts].bot_range, reach = is->carries[i].bot_range;
-		if (reach && spells::here(is->carries[i]) && (!casts || (now < gap ? reach > now : reach >= gap && reach < now)))
-			casts = i;
-	}
-}
+// Another only once the last has rested: the trigger starts afresh with it.
 inline bool rival::can_cast() {
-	choose();
-	return casts && mana >= spells::of(is->carries[casts]).mana;
+	if (!casts || !trig.cooldown_ms)
+		casts = spells_of.choose(foe_distance());
+	return casts;
 }
 
 inline int32_t rival::foe_distance() { return space::thousandths(space::distance(pos, foe_pos(), false)); }

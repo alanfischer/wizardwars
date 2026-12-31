@@ -1,13 +1,6 @@
 @abstract
-extends RefCounted
+extends "shot.gd"
 ## The trigger: when a weapon fires, from the buttons held and the time that passed.
-
-enum Shot {
-	FIRED,
-	REFUSED,  ## nothing happened
-	DENIED,   ## short of mana: a repeating hold ends until a fresh press
-	WARNED,   ## a warning press (confirm-before-destroy): the next press goes straight through
-}
 
 var fire_down := false  # the buttons, as think() last had them
 var alt_down := false
@@ -99,7 +92,7 @@ func try_shot(secondary: bool, charge: float, released: bool) -> void:
 ## How long after a shot the next can come.
 @abstract func rest_ms() -> int
 
-## One shot: a trigger.gd Shot.
+## One shot: a Shot.
 @abstract func pull(secondary: bool, charge: float) -> int
 
 ## Starts charging; false if it can't.

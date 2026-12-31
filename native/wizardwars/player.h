@@ -10,7 +10,6 @@
 #include "charge_gen.h"
 #include "game_consts.h"
 #include "geom_util.h"
-#include "hold_gen.h"
 #include "player_config.h"
 #include "spells.h"
 #include "trigger_gen.h"
@@ -72,16 +71,13 @@ struct wizard {
 	uint32_t rooted_ms = 0; // and by a fissure of its own
 	bool rooted() const { return still || rooted_ms; }
 	bool holds_ray() const { return !dead && trigger_down && ray.left_ms && ray.of == weapon().is && spell().drain; }
-	hold::rules<wizard> lasting; // the spell it holds, if that is one that lasts
+	casting::rules<wizard> lasting; // what it casts, for as long as that lasts
 	uint32_t sung_ms = 0; // that that is still to be heard
 	bear::rules<wizard> beast;
-	bool begins = false; // it is that spell's first cast since the trigger went down
 	bool remains = false; // dead, there is a body of it: it didn't burst, and nobody ate it
 	int32_t rests = 0; // after its last shot
 	bool levitates() const { return !dead && lasting.paid && weapon().is == wizards::LEVITATE; }
 	bool hidden() const { return !dead && lasting.paid && weapon().is == wizards::INVISIBILITY; }
-	// What casting what it holds costs now. The bots pay for each pulse, and drink nothing besides (bot_brain.gd).
-	int32_t price();
 	int32_t spends = 0; // on this cast: what it costs, unless that turns out less
 	anims::anim anim = anims::idle; // its body's, and for you the hand's
 	uint32_t anim_ms = 0;
@@ -155,7 +151,7 @@ struct wizard {
 	int32_t rest_ms() const { return rests; }
 	int32_t pull(bool secondary, real charge);
 	bool charge_up() {
-		if (mana < price())
+		if (!lasting.affords())
 			return false;
 		power.begin();
 		return true;
@@ -172,7 +168,13 @@ struct wizard {
 		over();
 	}
 	bool swing();
-	// What hold.gd and bear.gd ask for.
+	// What casting.gd asks for, and bear.gd of it.
+	real asks();
+	real drain() const { return id == you ? spell().drain : 0; }
+	bool ready();
+	bool perform();
+	real spent() const { return spends; }
+	void spend(real amount) { drink_at_once(amount); }
 	real mana_left() const { return mana; }
 	void drink(real rate, real dt) { drink_at_once(rate * dt / 1000); }
 	void drink_at_once(real amount) { mana = mana > amount ? mana - amount : 0; }

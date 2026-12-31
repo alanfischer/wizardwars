@@ -34,19 +34,14 @@ static func attack(remote: RemotePlayer, aim_from: Vector3, aim_dir: Vector3, ch
 	if remote.is_dead or weapon == null:
 		return FireControl.Shot.REFUSED
 	var fire_aim_dir := aim_dir.normalized() if aim_dir.length_squared() > 0.001 else Vector3.ZERO
-	# A held spell already paid for costs nothing more (HoldBehavior): it drains.
-	if weapon.mana_cost > 0.0 \
-			and remote.mana < remote.hold.price(weapon.min_mana_to_fire(remote, fire_aim_dir), weapon.mana_drain):
-		return FireControl.Shot.DENIED
-	if not weapon.can_fire(remote, fire_aim_dir):
-		NetworkManager.send_to_owner(remote.peer_id, &"sync_fire_warning")
-		return FireControl.Shot.WARNED
 	# Tag the remote player with the shot timestamp so hitscan can rewind targets.
 	remote.lag_comp_shot_time_ms = shot_time_ms
-	var did_fire := weapon.fire(remote, aim_from, fire_aim_dir, charge_percent, secondary)
+	var shot := remote.casting.fire(weapon, aim_from, fire_aim_dir, charge_percent, secondary)
 	remote.lag_comp_shot_time_ms = 0
-	if not did_fire:
-		return FireControl.Shot.REFUSED
+	if shot == FireControl.Shot.WARNED:
+		NetworkManager.send_to_owner(remote.peer_id, &"sync_fire_warning")
+	if shot != FireControl.Shot.FIRED:
+		return shot
 	var weapon_idx: int = remote.current_weapon_idx
 	remote.last_fired_weapon_idx = weapon_idx
 	# Sustained weapons ride PLAYER_FLAG_FIRING in the snapshot so observers self-heal a dropped
@@ -54,17 +49,12 @@ static func attack(remote: RemotePlayer, aim_from: Vector3, aim_dir: Vector3, ch
 	if weapon.sustained and not secondary:
 		remote.sync_firing = true
 	NetworkManager.broadcast_attack(remote.peer_id, weapon_idx, fire_aim_dir, secondary)
-	var cost := remote.hold.price(weapon.actual_mana_cost(remote), weapon.mana_drain)
-	if weapon.mana_cost > 0.0 and cost > 0.0:
-		remote.mana = maxf(remote.mana - cost, 0.0)
-		NetworkManager.sync_mana_to_owner(remote)
-	remote.hold.cast(weapon.mana_drain)
-	return FireControl.Shot.FIRED
+	return shot
 
 
 static func stop_attack(remote: RemotePlayer) -> void:
-	if remote.hold.paid:
-		remote.hold.let_go()
+	if remote.casting.paid:
+		remote.casting.let_go()
 		NetworkManager.sync_mana_to_owner(remote)
 	var stopped := remote.last_fired_weapon()
 	remote.end_sustained_fire(stopped)

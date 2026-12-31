@@ -5,6 +5,7 @@
 #include "duel_bot_gen.h"
 #include "mover.h"
 #include "player.h"
+#include "spell_choice_gen.h"
 
 namespace ww {
 
@@ -15,7 +16,8 @@ struct rival : wizard {
 	pmove::command step {};
 	pmove::config gait = player_config();
 	int32_t foe_at[3] {}; // where it last saw them
-	int casts = 0; // the spell it fights with now; 0: its class has none
+	spell_choice::rules<rival> spells_of;
+	int casts = 0; // the spell it fights with now; 0: it has none it can pay for
 	space::dice luck;
 
 	const wizard & foe() const;
@@ -24,7 +26,10 @@ struct rival : wizard {
 	bool foe_seen();
 	bool foe_hidden() { return foe().hidden(); }
 	real foe_distance();
-	void choose();
+	// What spell_choice.gd asks for.
+	int32_t count() const { return is->slots; }
+	real range_of(int32_t i) const { return spells::here(is->carries[i]) ? is->carries[i].bot_range : 0; }
+	bool affordable(int32_t i) const { return mana >= spells::of(is->carries[i]).mana; }
 	bool can_cast();
 	bool bursts() { return spells::of(is->carries[casts]).bursts; }
 	real spell_range() { return is->carries[casts].bot_range; }
@@ -32,8 +37,9 @@ struct rival : wizard {
 	bool faced();
 	void go(int32_t ahead, int32_t side);
 	void hold(int32_t weapon, bool down) {
-		pick(weapon == duel_bot::SPELL ? casts : 0);
-		trigger_down = down;
+		const int to = weapon == duel_bot::SPELL ? casts : 0;
+		trigger_down = down && held == to; // pressed anew for another
+		pick(to);
 	}
 	int32_t roll(int32_t n) { return luck.roll(0, n - 1); }
 };

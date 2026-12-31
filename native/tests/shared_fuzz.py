@@ -223,11 +223,23 @@ def rolling_stone(rng):
     return lines
 
 
-def hold(rng):
+def casting(rng):
     drain = rng.choice(["1.000", "2.000", "0.000"])
-    lines = [f"sense left {rng.choice(['100.000', '9.000', '1.000'])}"]
+    lines = [f"sense left {rng.choice(['100.000', '19.000', '5.000', '1.000'])}", f"sense drain {drain}", "sense ready 1", "sense performed 1"]
     for _ in range(rng.randint(20, 100)):
-        lines.append(rng.choices([f"price 5.000 {drain}", f"cast {drain}", "let_go", f"think {rng.choice(['0.049', '0.301'])} {drain}"], [2, 2, 0.5, 8])[0])
+        if rng.random() < 0.1:
+            asks = rng.choice(["0.000", "5.000", "8.000"])
+            lines += [f"sense asks {asks}", f"sense spent {rng.choice([asks, asks, '1.500'])}"]
+        lines += senses(rng, ["ready", "performed"], 1)
+        lines.append(rng.choices(["cast", "affords", f"price 5.000 {drain}", "let_go", f"think {rng.choice(['0.049', '0.301'])} {drain}"], [4, 1, 1, 0.5, 8])[0])
+    return lines
+
+
+def spell_choice(rng):
+    lines = []
+    for _ in range(rng.randint(10, 60)):
+        lines += [f"sense {k} {rng.randint(0, 9)}" for k in rng.sample(["points", "ranges", "purse"], 2)]
+        lines.append(f"choose {rng.choice(['0.000', '6.000', '30.000', f'{rng.uniform(0, 40):.3f}'])}")
     return lines
 
 

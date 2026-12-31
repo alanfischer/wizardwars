@@ -81,7 +81,7 @@ it looks and sounds and what the physics does. Here the C++ that `gdsub.py` make
 
 | Scripts | In the game | On the GBA |
 |---|---|---|
-| `trigger`, `hold`, `charge`, `bear`: a held button, a spell that lasts, a Spot Bolt's charge, the geomancer as a bear | `FireControl`, `HoldBehavior`, `ChargeBehavior` and `BearBehavior` | `player.h`'s `wizard` |
+| `trigger`, `casting`, `charge`, `bear`: a held button, what a spell takes of your mana, a Spot Bolt's charge, the geomancer as a bear | `FireControl`, `CastingBehavior`, `ChargeBehavior` and `BearBehavior` | `player.h`'s `wizard` |
 | `living`, `ailments`: a wizard's health; burning, poison and frost | `Player` and `StatusLogic` | `player.h`'s `wizard` |
 | `fireball`, `bolt`, `seeker`, `comet`, `rolling_stone`, `fissure`, `clone`, `thornplant`: what is cast and then is on its own | the nodes of those names; `MagicMissile`, `IceShard` and others are bolts, `Skull` and `Bird` seekers | `projectiles.h`'s `ball`, `dart`, `hunter`, `meteor` and `boulder`, `fissure.h`'s `rift`, `clone.h`'s `likeness`, `thornplant.h`'s `thorns` |
 | `homing`: how what seeks someone finds them and keeps to them | `HomingBehavior` | `projectiles.h`'s `hunter` |
@@ -91,6 +91,7 @@ it looks and sounds and what the physics does. Here the C++ that `gdsub.py` make
 | `goal`, `item`, `goal_rules`: pickups and flags, and what each asks for and does | `InfoTFGoal` and `ItemTFGoal`, on `TFGoalBase` | `goals.h`'s `goal`, `item`, `deed` |
 | `spawns`: where you start | `SpawnSystem` | `spawns.h` |
 | `potatoc`: the language of the maps' scripts | `PotatoC` | `scripts.h` |
+| `spell_choice`: which spell a bot fights with | `BotBrain` | `bot.h`'s `rival` |
 | `duel_bot`: this build's simple bot | not used | `bot.h`'s `rival` |
 
 After changing one:

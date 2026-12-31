@@ -23,7 +23,7 @@ func start(idx: int) -> bool:
 	var charging_weapon: Weapon = _host.weapon_at(idx)
 	if charging_weapon == null or not charging_weapon.supports_charging:
 		return false
-	if charging_weapon.mana_cost > 0.0 and _host.mana < charging_weapon.mana_cost:
+	if not _host.casting.can_pay(charging_weapon):
 		return false
 	begin()
 	weapon_idx = idx
