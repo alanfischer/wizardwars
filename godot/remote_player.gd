@@ -110,6 +110,7 @@ var _staff_model: Node3D
 ## [glowing, wizard model id, staff model id] last pushed at the materials.
 var _glow_signature: Array[int] = []
 var _bone_merge: BoneMerge
+var _feet: FootIK  # null for a model without legs it knows
 
 const SPINE_BONE_NAMES = ["Bip01 Spine1", "Bip01 Spine2"]
 var _spine_bone_indices: Array[int] = []
@@ -444,6 +445,7 @@ func _load_player_model(model_name: String) -> void:
 	_anim_player = null
 	_attack_player = null
 	_skeleton = null
+	_feet = null  # it goes with the model
 	_spine_bone_indices = []
 	_gait_bone_indices = []
 	_pose_bone_indices = []
@@ -486,6 +488,7 @@ func _load_player_model(model_name: String) -> void:
 		_attack_player.add_animation_library(&"", attack_lib)
 		_anim_player.get_parent().add_child(_attack_player)
 		_attack_player.root_node = _anim_player.root_node
+	_feet = FootIK.attach(self, _skeleton)
 	_setup_arm_ik()
 	_setup_left_arm_ik()
 
@@ -816,7 +819,8 @@ func _collect_hitbox_areas_into(node: Node, out: Array[Area3D]) -> void:
 
 # --- Lag-compensation rig pose ---
 # The hitboxes ride BoneAttachment3Ds, so where they sit is a function of the animation frame,
-# the crouch model offset, the spine pitch and the gait yaw the legs are turned to — none of
+# the crouch model offset, the spine pitch, the gait yaw the legs are turned to and how far the
+# body has come down to let its feet reach a slope (FootIK) — none of
 # which a position/yaw rewind restores. LagCompensation records these each sim tick and feeds
 # them back before a hitscan query.
 # The upper-body attack player is deliberately left alone: it only moves arm boxes, which
@@ -829,7 +833,7 @@ func lag_comp_capture_pose() -> Array:
 	if _anim_player and _anim_player.is_playing():
 		clip = _anim_player.current_animation
 		clip_pos = _anim_player.current_animation_position
-	return [sync_crouched, clip, clip_pos, sync_pitch, _gait_offset]
+	return [sync_crouched, clip, clip_pos, sync_pitch, _gait_offset, _feet.drop if _feet else 0.0]
 
 
 ## Put the rig back into a captured pose. Also used to undo a rewind, so it must fully
@@ -839,6 +843,8 @@ func lag_comp_apply_pose(pose: Array) -> void:
 	sync_pitch = pose[3]
 	_gait_offset = pose[4]
 	_reset_model_local_transform(sync_crouched)
+	if _feet:
+		_feet.drop = pose[5]
 	var clip: StringName = pose[1]
 	if _anim_player and clip != &"":
 		if _anim_player.current_animation != clip:
@@ -1066,6 +1072,7 @@ func _update_visuals(delta: float) -> void:
 	_apply_spine_pose()
 	_apply_arm_swing(delta)
 	_apply_arm_ik()
+	_stand_feet(delta)
 	_update_invis_alpha(delta)
 	_update_combo_glow()
 
@@ -1265,6 +1272,16 @@ func _update_animation(is_moving: bool) -> void:
 	var rate := -1.0 if (cycle and _gait_reversed) else 1.0
 	if _anim_player.speed_scale != rate:
 		_anim_player.speed_scale = rate
+
+
+## The floor is the drawn body's, which on the host is the smoothed one (_write_visual_transform).
+## The authority keeps it up unwatched, since its hit tests read how far the body has come down.
+func _stand_feet(delta: float) -> void:
+	if _feet == null:
+		return
+	var standing := not (is_dead or is_dragon_mounted or sync_swimming or sync_jumping)
+	_feet.look(delta, _wizard_model.global_position.y - get_model_offset(sync_crouched).y, standing,
+		is_host_puppet)
 
 
 func _setup_arm_ik() -> void:

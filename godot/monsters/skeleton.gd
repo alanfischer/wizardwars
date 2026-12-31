@@ -63,6 +63,7 @@ var _rig := ModelRig.new()
 var _nav := MonsterNav.new()
 var _walk := MonsterBody.new()
 var _model: Node3D
+var _feet: FootIK
 var _target: Node3D
 var _seen := false               # the last retarget drew a clear ray to _target
 var _pursue_t := 0.0             # chase left on a target it has lost sight of
@@ -104,6 +105,7 @@ func _ready() -> void:
 	if _model:
 		AssetLoader.strip_hitboxes(_model)  # replaced by _add_hitboxes below — see why there
 		add_child(_model)
+		_feet = FootIK.attach(self, _model.find_child("Skeleton3D") as Skeleton3D, 0.16)
 		add_child(BlobShadow.new(RADIUS))
 		_summon.set_anim_player(_rig.anim_player)  # publishes the played clip via NetInterp:net_anim
 		_rig.play(IDLE_ANIMS[0])
@@ -145,6 +147,8 @@ func _add_hitboxes() -> void:
 func _physics_process(delta: float) -> void:
 	_summon.tick(delta)
 	_rig.tick(delta)
+	if _feet:
+		_feet.look(delta, global_position.y, not _walk.in_water)
 	if not _summon.is_host:
 		return
 
