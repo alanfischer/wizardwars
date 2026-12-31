@@ -1,5 +1,5 @@
 // Two wizards of any class, the player and a bot, with the staff and the spells there are (spells.h); or the player alone, to look
-// round. What they do is the game's own GDScript, src/shared/, as the C++ lite-godot's gdsub.py makes of it (*_gen.h): when
+// round. What they do is the game's own GDScript, src/, as the C++ lite-godot's gdsub.py makes of it (*_gen.h): when
 // the trigger fires, what a staff's blow, a fireball and a bolt do, how the bot plays. This is the match between
 // them, on the engine's map and movement; they, and what they cast and plant, are each in a file of its own, by
 // its name in Godot, and so is most of what the arena does: below it says where.

@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/relay.gd, whose host is src/entities/entity_base.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/relay.gd, whose host is godot/entities/entity_base.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // A multi_manager, trigger_relay or trigger_auto: when it passes a trigger on, and when it takes another. Seconds.

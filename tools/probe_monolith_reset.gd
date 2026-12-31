@@ -55,7 +55,7 @@ func _wait(sec: float) -> void:
 
 func _initialize() -> void:
 	goals = get_root().get_node("GoalSystem")
-	var main := (load("res://src/main.tscn") as PackedScene).instantiate()
+	var main := (load("res://godot/main.tscn") as PackedScene).instantiate()
 	get_root().add_child(main)
 	await _wait(3.0)
 	map_root = main.get("_map_root")

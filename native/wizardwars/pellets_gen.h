@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/pellets.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/pellets.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // The spells that are shotguns, thornblast and pebble blast: how many pellets, how far apart and how hard. Metres and seconds.

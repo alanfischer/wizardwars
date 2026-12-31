@@ -1,4 +1,4 @@
-// Where a wizard starts, and starts again, as src/systems/spawn_system.gd is in Godot; the map's own places are in spawns.h.
+// Where a wizard starts, and starts again, as godot/systems/spawn_system.gd is in Godot; the map's own places are in spawns.h.
 #pragma once
 #include "arena.h"
 #include "loop.h"

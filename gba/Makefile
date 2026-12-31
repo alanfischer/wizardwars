@@ -4,7 +4,7 @@
 #   make check     a match on each map played by the autopilot in mGBA, headless: the walk's hashes and
 #                  the matches, second by second, must be what the PC makes of them; frames as build/check.png
 #   make play      the same matches on the PC alone (build/match.txt)
-#   make ladder_points   src/tests/fixtures/ladder_points.csv anew, for the game's own test
+#   make ladder_points   godot/tests/fixtures/ladder_points.csv anew, for the game's own test
 #
 # Needs what lite-godot's gba/gba.mk lists, ffmpeg, and the git submodules under ../extern: lite-godot,
 # pmove-godot and hop-godot-native (git submodule update --init --recursive).
@@ -128,6 +128,6 @@ check: $(LEGS:%=$(B)/check_%.txt) play rays hurts
 $(B)/ladder_points: ../native/tests/ladder_points.cpp $(NE)/walk.cpp $(NE)/*.h $(GAME)/player_config.h $(B)/tables.h
 	$(HOSTCXX) -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter $(INC) -DWALK_BODIES=64 $(filter %.cpp,$^) -o $@
 ladder_points: $(B)/ladder_points $(B)/map_ww_wstland4.bin $(B)/hulls_ww_wstland4.bin
-	$(B)/ladder_points $(B)/map_ww_wstland4.bin $(B)/hulls_ww_wstland4.bin > ../src/tests/fixtures/ladder_points.csv
+	$(B)/ladder_points $(B)/map_ww_wstland4.bin $(B)/hulls_ww_wstland4.bin > ../godot/tests/fixtures/ladder_points.csv
 
 .PHONY: check play rays hurts ladder_points

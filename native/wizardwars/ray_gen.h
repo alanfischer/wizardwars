@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/ray.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/ray.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // The three rays, beams that are there at once and are held on someone: how far each goes and what it does to whom it meets.

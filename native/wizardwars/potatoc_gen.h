@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/potatoc.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/potatoc.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // PotatoC, the language of the maps' own scripts (potatoc entities). A port of the original's potatoc.cpp (Alan Fischer,

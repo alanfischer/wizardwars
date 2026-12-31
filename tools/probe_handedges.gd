@@ -12,9 +12,9 @@ extends Node
 ##
 ##   godot --headless --path . res://tools/probe_handedges.tscn -- --server --map ww_keep
 
-const WaypointGraph = preload("res://src/bot/waypoint_graph.gd")
-const WaypointBaker = preload("res://src/bot/waypoint_baker.gd")
-const WaypointBake = preload("res://src/bot/waypoint_bake.gd")
+const WaypointGraph = preload("res://godot/bot/waypoint_graph.gd")
+const WaypointBaker = preload("res://godot/bot/waypoint_baker.gd")
+const WaypointBake = preload("res://godot/bot/waypoint_bake.gd")
 ## The same settle the real bake waits out, read from the bake so the two cannot drift.
 const BAKE_WARMUP_SEC: float = WaypointBake.BAKE_WARMUP_SEC
 const Movement = preload("res://addons/pmove/movement.gd")
@@ -32,7 +32,7 @@ func _ready() -> void:
 
 func _run() -> void:
 	var tree := get_tree()
-	_main = load("res://src/main.tscn").instantiate()
+	_main = load("res://godot/main.tscn").instantiate()
 	tree.root.add_child(_main)
 	tree.current_scene = _main
 	var waited := 0.0

@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/fissure.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/fissure.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // The pyromancer's fissure: it opens before the caster, who can't move for a while, first long, then wide, and then goes off.

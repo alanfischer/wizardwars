@@ -1,4 +1,4 @@
-// What is planted, as src/shared/planter.gd has it. What it does is in planter_impl.h.
+// What is planted, as src/planter.gd has it. What it does is in planter_impl.h.
 #pragma once
 #include <stdint.h>
 

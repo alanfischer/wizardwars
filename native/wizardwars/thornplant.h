@@ -10,7 +10,7 @@
 
 namespace ww {
 
-// A thornplant, as src/monsters/thornplant.gd is in Godot.
+// A thornplant, as godot/monsters/thornplant.gd is in Godot.
 struct thorns : plant_root {
 	using rules = thornplant_spell::rules<thorns>;
 	using plants = thornplant::rules<thorns>;

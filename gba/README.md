@@ -74,8 +74,8 @@ A body here is one box, so there is no hitting a head for twice the harm, as the
 
 ## One copy of the rules
 
-The rules are GDScript in `src/shared/`, and the game itself runs on them. Each script there is what the node or the weapon it is
-about is made from: `Fireball` extends `shared/fireball.gd`, which has a fireball's numbers, its flight and its burst, and adds how
+The rules are GDScript in `src/`, and the game itself runs on them. Each script there is what the node or the weapon it is
+about is made from: `Fireball` extends `src/fireball.gd`, which has a fireball's numbers, its flight and its burst, and adds how
 it looks and sounds and what the physics does. Here the C++ that `gdsub.py` makes of the same script
 (`native/wizardwars/*_gen.h`) goes with a struct that adds this build's:
 
@@ -102,7 +102,7 @@ native/tests/run.sh    # that both do the same; GODOT=path if godot isn't on the
 ```
 
 What a script can't know (what a ray meets, who is near a blast, who is in a door's way, what mana is left) it asks for, in the
-`@abstract` functions at its end: a node in Godot answers, and `native/wizardwars/` here. [src/shared/README.md](../src/shared/README.md)
+`@abstract` functions at its end: a node in Godot answers, and `native/wizardwars/` here. [src/README.md](../src/README.md)
 says how to write one.
 
 ## Maps
@@ -130,7 +130,7 @@ the game; the backpacks, which are models, are drawn as a light. Its `trigger_hu
 the chasm is deadly.
 
 Its brush entities are drawn, stand in the way and can move, all of them alike (lite-godot's `brushes.h`).
-What moves them is the game's: `doors.h` slides a `func_door` or a button as `shared/door.gd` says, and the
+What moves them is the game's: `doors.h` slides a `func_door` or a button as `src/door.gd` says, and the
 map's own chains show and hide its walls.
 `make check` walks a wizard of each team at every door, and holds what is drawn against rays (`make rays`).
 
@@ -138,7 +138,7 @@ map's own chains show and hide its walls.
 
 What slides takes whoever stands on it along and pushes whoever is in its way (lite-godot's `pushers.h`, with pmove-godot's
 `carry`, which is written in GDScript for the game and in C++ here, and held together by `tests/carry_cases.csv` there). If someone can't be moved, a door turns back
-and a train waits, and both hurt them, as `shared/door.gd` and `shared/train.gd` say. The lifts of these maps are doors that go up: `ww_2fort`'s takes you
+and a train waits, and both hurt them, as `src/door.gd` and `src/train.gd` say. The lifts of these maps are doors that go up: `ww_2fort`'s takes you
 from the sewers to the top. `ww_checkmate`'s chess pieces are trains, `func_train`s that go from one `path_corner` to the next.
 Between two ticks they are drawn part of the way, as you are. `make check` rides both, and gets in a chess piece's way.
 

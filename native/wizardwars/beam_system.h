@@ -1,4 +1,4 @@
-// The spells that are there at once, rays and lightning, as src/systems/beam_system.gd is in Godot. How they look is in effects.h.
+// The spells that are there at once, rays and lightning, as godot/systems/beam_system.gd is in Godot. How they look is in effects.h.
 #pragma once
 #include "arena.h"
 #include "lightning_bolt_gen.h"

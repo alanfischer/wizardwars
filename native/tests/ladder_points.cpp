@@ -1,7 +1,7 @@
 // Where the native builds say a player is on one of a map's ladders, and which way its face looks, at
 // points round each: a line each, "x,y,z,on,nx,nz", the player's feet in metres. gba/Makefile's `make
-// ladder_points` keeps ww_wstland4's in src/tests/fixtures, for the game to be asked the same
-// (src/tests/test_ladder_points.gd).
+// ladder_points` keeps ww_wstland4's in godot/tests/fixtures, for the game to be asked the same
+// (godot/tests/test_ladder_points.gd).
 //
 // The game's player is a round post 0.4 m in radius there, and a box 0.4 m to a side here, as pmove's
 // is: they reach as far straight at a panel, but at one set across a corner the box reaches further.

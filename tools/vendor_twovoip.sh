@@ -1,7 +1,7 @@
 #!/bin/bash
 # Vendors the TwoVoIP GDExtension (github.com/goatchurchprime/two-voip-godot-4, MIT) into
 # addons/twovoip at a release tag. TwoVoIP is Opus + RNNoise + jitter buffering behind the
-# TwoVoipMic/TwoVoipSpeaker helper nodes; VoiceChat (src/systems/voice_chat.gd) drives it.
+# TwoVoipMic/TwoVoipSpeaker helper nodes; VoiceChat (godot/systems/voice_chat.gd) drives it.
 #
 #   ./tools/vendor_twovoip.sh          re-vendor the pinned tag
 #   ./tools/vendor_twovoip.sh v6.7     move to another release

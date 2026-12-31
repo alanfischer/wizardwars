@@ -2,7 +2,7 @@ extends Node
 ## Boots the game with an ASCII renderer beside it. The renderer outlives this scene; the game
 ## becomes current_scene exactly as it would launched normally.
 
-const MAIN_SCENE := "res://src/main.tscn"
+const MAIN_SCENE := "res://godot/main.tscn"
 const PLAY_WINDOW := Vector2i(160, 90)
 
 

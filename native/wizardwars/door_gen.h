@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/door.gd, on src/shared/gate.gd, whose host is src/entities/entity_base.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/door.gd, on src/gate.gd, whose host is godot/entities/entity_base.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // A door, or a button: when it opens, how long it waits, when it shuts, and what it does when someone is in its way. Metres and
@@ -38,14 +38,14 @@ template <typename Host> struct Door : Host {
 	real wait_left = Host::lit(0.0);
 	bool pending_flip = false; // a toggle that landed mid-move; applied once the door settles
 
-	// --- src/shared/gate.gd's
+	// --- src/gate.gd's
 
 	// Whether it is for a wizard of side_of.
 	bool lets_in(int32_t side_of) {
 		return team_no == 0 || side_of == ANY_SIDE || side_of == team_no;
 	}
 
-	// --- src/shared/door.gd's
+	// --- src/door.gd's
 
 	// Whether walking up to it opens it.
 	bool opens_on_touch() {

@@ -1,6 +1,6 @@
 # One corpse, ragdolled
 
-> **Status: built.** All six steps shipped. `src/corpse.gd` is gone, `TumblingCorpse` is the
+> **Status: built.** All six steps shipped. `godot/corpse.gd` is gone, `TumblingCorpse` is the
 > only corpse in the game, and a dead wizard is a 21-body ragdoll built from the model's own
 > MDL hitboxes. hop grew `constraint<T>::type::rigid` as Phase 12 (hop #90, hop-godot #51).
 > Read the rest of this document as the design it was; **What actually happened** at the
@@ -19,7 +19,7 @@
 
 ## What we have now — two classes that barely overlap
 
-| | `src/corpse.gd` (`Corpse`) | `src/weapons/tumbling_corpse.gd` (`TumblingCorpse`) |
+| | `godot/corpse.gd` (`Corpse`) | `godot/weapons/tumbling_corpse.gd` (`TumblingCorpse`) |
 |---|---|---|
 | spawned by | `main._spawn_corpse`, off `RemotePlayer._die` / offline `LocalPlayer` | `SkullProjectile` only |
 | body | capsule r0.3 h1.0 at y+0.5, `lock_rotation = true`, `can_sleep = false` | sphere sized to the model, free rotation, `angular_damp = 2` |
@@ -36,14 +36,14 @@ Two bugs fall out of that table regardless of the ragdoll:
   while `NetInterpBridge` writes the authority's transform on top. It goes unnoticed only
   because a skull corpse lives two seconds.
 - **Layer `0` means movers can't wake it.** `EntityBase._wake_touching_props`
-  (`src/entities/entity_base.gd:119`) queries `MASK_DYNAMIC | MASK_CORPSE`; a body on layer 0
+  (`godot/entities/entity_base.gd:119`) queries `MASK_DYNAMIC | MASK_CORPSE`; a body on layer 0
   is invisible to a descending platform and floats.
 
 ## The wizardwars side, in full
 
 This is all of it. One new file, one merged file, two retyped call sites.
 
-**`src/systems/ragdoll_builder.gd` (new, ~70 lines).** The MDL already ships the ragdoll:
+**`godot/systems/ragdoll_builder.gd` (new, ~70 lines).** The MDL already ships the ragdoll:
 `models/player/fire.mdl` is 22 bones, `Bip01`-named, with **21 hitboxes** — one per bone except
 the root — each an axis-aligned box in bone-local space. The importer already turns every one
 of them into a `BoneAttachment3D` + `Area3D` + `BoxShape3D` with the GoldSrc→Godot swizzle done
@@ -62,7 +62,7 @@ nearest bone that has one, and because bones 1–21 all have hitboxes, that reso
 skeleton hierarchy — pelvis as the free root, 20 joints below it. All six wizard element models
 are the same rig, so there is no per-model table.
 
-**`src/weapons/tumbling_corpse.gd` (merged).** Gains `raisable` (the `"corpses"` group —
+**`godot/weapons/tumbling_corpse.gd` (merged).** Gains `raisable` (the `"corpses"` group —
 a dead bird is not a body a necromancer can raise, so this is a spawn flag, wizards only),
 `MASK_CORPSE`, the client `freeze` branch, the death sound, and configurable `linger`/`fade`.
 Two shapes of corpse:
@@ -82,7 +82,7 @@ a `"seed"` int in the spawn payload — see prediction below, this is load-beari
 
 **Retyping.** `GrimfeastWeapon._find_target` returns `TumblingCorpse` and its `node is Corpse`
 test becomes the group + `raisable` test; `target._expire()` becomes `_entity.destroy()`.
-`SkeletonWeapon` is group-and-`Node3D` only and needs nothing; `src/tests/test_skeleton.gd`
+`SkeletonWeapon` is group-and-`Node3D` only and needs nothing; `godot/tests/test_skeleton.gd`
 builds its own stand-in and keeps passing.
 
 ## hop Phase 12 — rigid constraints
@@ -183,7 +183,7 @@ they are not bit-identical. Hence the correction, and hence the shape of it:
 ## Order of work
 
 1. **Fold the two classes** — no ragdoll yet. Wizard corpses get `lock_rotation = false` and a
-   box collider and still play a `die_*` clip. `src/corpse.gd` deleted, `WW_CORPSE_PROBE` gone.
+   box collider and still play a `die_*` clip. `godot/corpse.gd` deleted, `WW_CORPSE_PROBE` gone.
    Shippable and playtestable alone: corpses tumble down stairs instead of sliding rigidly.
 2. **Retype Grimfeast** (step above).
 3. **hop Phase 12**, developed against `demo_ragdoll.cpp` and unit tests, entirely inside hop.
@@ -201,7 +201,7 @@ they are not bit-identical. Hence the correction, and hence the shape of it:
 
 ## What this deletes
 
-- `src/corpse.gd` (117 lines) and the `Corpse` `class_name`
+- `godot/corpse.gd` (117 lines) and the `Corpse` `class_name`
 - the `WW_CORPSE_PROBE` instrumentation
 - `Corpse.DEATH_ANIMS` and the corpse's `net_anim` replication
 - `_spawn_corpse`'s `"element"` / `"yaw"` payload keys, replaced by `"model"` + `"velocity"` +

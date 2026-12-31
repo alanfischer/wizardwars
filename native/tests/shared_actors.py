@@ -24,7 +24,7 @@ class Script:
         self.name = name
         text = open(os.path.join(root, "native/wizardwars", f"{name}_gen.h")).read()
         head = " ".join(line[3:] for line in text.split("#pragma once")[0].split("\n"))
-        self.sources = re.findall(r"src/shared/\w+\.gd", head)
+        self.sources = re.findall(r"src/\w+\.gd", head)
         host = re.search(r"whose host is (\S+\.gd)", head)
         self.host = host[1] if host and host[1] not in self.sources[1:] else None  # one of the shared scripts is no host to stand in for
         rules = re.search(r"^template <typename Host> struct \w+ : Host \{\n(.*?)^\};", text, re.M | re.S)[1]

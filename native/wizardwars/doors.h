@@ -1,6 +1,6 @@
 // The map's sliding doors and its buttons, its func_doors and func_buttons. When one opens, waits, shuts and
-// turns back is the game's own GDScript, src/shared/door.gd, as the C++ lite-godot's gdsub.py makes of it
-// (door_gen.h). This is its body, as src/entities/func_door_base.gd is in Godot: it finds who is at the door,
+// turns back is the game's own GDScript, src/door.gd, as the C++ lite-godot's gdsub.py makes of it
+// (door_gen.h). This is its body, as godot/entities/func_door_base.gd is in Godot: it finds who is at the door,
 // and moves the engine's brush entity (brushes.h), which is drawn and walked into where it is.
 //
 // Left out: a button's other pictures, and one that is shot.

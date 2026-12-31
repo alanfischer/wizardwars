@@ -7,7 +7,7 @@
 
 namespace ww {
 
-// A fissure, as src/monsters/fissure.gd is in Godot: a crack in the air along its caster's aim.
+// A fissure, as godot/monsters/fissure.gd is in Godot: a crack in the air along its caster's aim.
 struct rift : missile {
 	static constexpr uint32_t burst_for = 0;
 	fissure::rules<rift> mind;

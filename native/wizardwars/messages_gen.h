@@ -1,4 +1,4 @@
-// Made by native/tools/messages.py from src/entities/goal_messages.gd: edit that, not this.
+// Made by native/tools/messages.py from godot/entities/goal_messages.gd: edit that, not this.
 #pragma once
 
 namespace messages {

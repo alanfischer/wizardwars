@@ -8,7 +8,7 @@
 
 namespace ww {
 
-// A beanstalk, whose segments are each a node in Godot (src/monsters/beanstalk.gd). A body of hop's can neither grow nor go, so there
+// A beanstalk, whose segments are each a node in Godot (godot/monsters/beanstalk.gd). A body of hop's can neither grow nor go, so there
 // are five, of 1, 2, 4, 8 and 16 segments: those that add up to it stand one on another, and the rest are out of the way.
 struct stalk : plant_root {
 	static constexpr int most = 24, bodies = 5; // your mana is good for 20

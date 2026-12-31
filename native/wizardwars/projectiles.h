@@ -1,4 +1,4 @@
-// What flies or rolls, as src/projectiles/ is in Godot. What they do is in projectiles_impl.h.
+// What flies or rolls, as godot/projectiles/ is in Godot. What they do is in projectiles_impl.h.
 #pragma once
 #include <stdint.h>
 
@@ -30,7 +30,7 @@ struct missile : shots::shot {
 	void gone() { flying = false; }
 };
 
-// A fireball, as src/projectiles/fireball.gd is in Godot.
+// A fireball, as godot/projectiles/fireball.gd is in Godot.
 struct ball : missile {
 	static constexpr uint32_t burst_for = 500; // ms it shows
 	fireball::rules<ball> mind;
@@ -40,7 +40,7 @@ struct ball : missile {
 };
 constexpr int max_balls = 6; // a caster's 1.7 s apart, and none flies longer than 5 s
 
-// A bolt, as src/projectiles/bolt.gd is in Godot: a missile, a shard of ice or a thornplant's spore. And a pellet, which has hit already as it is cast:
+// A bolt, as godot/projectiles/bolt.gd is in Godot: a missile, a shard of ice or a thornplant's spore. And a pellet, which has hit already as it is cast:
 // only the light of it is still on its way.
 struct dart : missile {
 	static constexpr uint32_t burst_for = 300;
@@ -60,7 +60,7 @@ struct dart : missile {
 };
 constexpr int max_darts = 24; // two casters' shards, and more; past that the oldest goes
 
-// A comet, a spawn guard's or an archmage's, as src/projectiles/comet.gd is in Godot: after one wizard, through walls. Whose it
+// A comet, a spawn guard's or an archmage's, as godot/projectiles/comet.gd is in Godot: after one wizard, through walls. Whose it
 // is it doesn't touch.
 struct meteor : missile {
 	static constexpr uint32_t burst_for = 500;
@@ -74,7 +74,7 @@ struct meteor : missile {
 };
 constexpr int max_comets = 4; // a guard's on each, and an archmage's a wizard: 3 s apart, and there in 2
 
-// A skull or a bird, as src/projectiles/skull.gd and bird.gd are in Godot: after whoever it finds, by homing.gd.
+// A skull or a bird, as godot/projectiles/skull.gd and bird.gd are in Godot: after whoever it finds, by homing.gd.
 struct hunter : missile {
 	static constexpr uint32_t burst_for = 500;
 	seeker::rules<hunter> mind;
@@ -101,7 +101,7 @@ struct hunter : missile {
 };
 constexpr int max_hunters = 6; // a caster's 1.3 s apart, and few fly longer than two
 
-// A rolling stone, as src/projectiles/rolling_stone.gd is in Godot, whose physics this does without its engine: pos is where
+// A rolling stone, as godot/projectiles/rolling_stone.gd is in Godot, whose physics this does without its engine: pos is where
 // it touches the ground.
 struct boulder : missile {
 	static constexpr uint32_t burst_for = 0;

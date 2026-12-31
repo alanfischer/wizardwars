@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/item.gd, on src/shared/set_off.gd, whose host is src/entities/tf_goal_base.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/item.gd, on src/set_off.gd, whose host is godot/entities/tf_goal_base.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // Something of the map's that is carried, item_tfgoal: a flag, a key, a ball. Who can take it, and how it goes home. Seconds.
@@ -41,7 +41,7 @@ template <typename Host> struct Item : Host {
 	bool going_home = false; // the next time it thinks
 	bool quietly = false;
 
-	// --- src/shared/set_off.gd's
+	// --- src/set_off.gd's
 
 	// Sets it off, by touch or by another goal; false if it can't be now.
 	bool activate() {
@@ -59,7 +59,7 @@ template <typename Host> struct Item : Host {
 		return true;
 	}
 
-	// --- src/shared/item.gd's
+	// --- src/item.gd's
 
 	// Whether walking into it would take it.
 	bool touchable() {

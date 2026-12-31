@@ -80,7 +80,7 @@ building anything else — if the flight feel is wrong, the rest is wasted.
 
 ### 2. `DragonBreathWeapon` + `DragonFire` projectile
 
-Mirrors `FireballWeapon` / `Fireball` (`src/weapons/fireball*.gd`). Differences:
+Mirrors `FireballWeapon` / `Fireball` (`godot/weapons/fireball*.gd`). Differences:
 - ~0.1s cadence (auto-repeat while held)
 - Drains the dragon's flame pool, not the player's mana
 - 30 damage / ~4.5m radius (matches original 180u)
@@ -94,7 +94,7 @@ dismount.
 
 ### 3. `Dragon` entity
 
-`src/dragon.gd`, classname `dragon`. Pattern after
+`godot/dragon.gd`, classname `dragon`. Pattern after
 `SentryCrystal` — `EntityBase`, registered for sync. State:
 
 ```
@@ -165,7 +165,7 @@ both). The dragon they were on persists until killed or empty timeout.
 
 Two bars (dragon HP + flame). Show only while mounted. Hooked to a
 `sync_dragon_status(hp_pct, flame_pct)` RPC at ~2Hz from the dragon entity to
-the rider only. Add to `src/systems/hud.gd` next to the existing health/mana
+the rider only. Add to `godot/systems/hud.gd` next to the existing health/mana
 sections.
 
 Sprite asset already exists (`sprites/hud_dragon.spr`).

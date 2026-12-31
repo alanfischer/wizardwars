@@ -14,7 +14,7 @@ extends SceneTree
 ## Usage: tools/probe_golem_window.gd
 
 const S := 0.025
-const SATCHEL_RADIUS := 0.15   # src/weapons/satchel.gd COLLISION_RADIUS
+const SATCHEL_RADIUS := 0.15   # godot/weapons/satchel.gd COLLISION_RADIUS
 
 var body_node: AnimatableBody3D
 var map: Node3D

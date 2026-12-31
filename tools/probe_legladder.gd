@@ -69,7 +69,7 @@ func _initialize() -> void:
 	area.add_child(col)
 	var wrapper := Node3D.new()
 	wrapper.name = "GolemLadderWrapper"
-	wrapper.set_script(load("res://src/entities/golem_ladder.gd"))
+	wrapper.set_script(load("res://godot/entities/golem_ladder.gd"))
 	wrapper.add_child(area)
 	leg.add_child(wrapper)
 

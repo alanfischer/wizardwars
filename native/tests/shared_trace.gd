@@ -1,5 +1,5 @@
 extends SceneTree
-## Plays scenarios through the game's shared scripts (src/shared/*.gd) as Godot runs them, on a stage that answers what each
+## Plays scenarios through the game's shared scripts (src/*.gd) as Godot runs them, on a stage that answers what each
 ## scenario says is sensed and writes down what the script has it do: the trace shared_trace.cpp writes for their
 ## C++. ./run.sh compares them. The scripts' actors, and the project they are in, are shared_actors.py's.
 ##

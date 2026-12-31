@@ -1,8 +1,8 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/duel_bot.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/duel_bot.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // A simple bot for the native builds: a wizard who duels one foe, a spell from a distance and the staff up close, or the staff
-// alone if its class has no spell. The game's own bots (src/bot/bot.gd) know the maps and every spell; this one only goes
+// alone if its class has no spell. The game's own bots (godot/bot/) know the maps and every spell; this one only goes
 // at whoever it sees. In GDScript all the same, so that it can be tested against its C++ (native/wizardwars/duel_bot_gen.h,
 // made by extern/lite-godot/tools/gdsub.py). Metres and seconds.
 #pragma once

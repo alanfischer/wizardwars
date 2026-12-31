@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/clone.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/clone.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // An aeromancer's likeness, on its way: clone_spell.gd sends it. Metres and seconds.

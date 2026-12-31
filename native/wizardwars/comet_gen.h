@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/comet.gd, whose host is src/projectiles/projectile.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/comet.gd, whose host is godot/projectiles/projectile.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // What a comet is, a spawn guard's (trigger_comet), the archmage's or a combo's: its numbers, when it bursts and what that

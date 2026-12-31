@@ -1,4 +1,4 @@
-// The bot, as src/bot/ is in Godot, but a simpler one (src/shared/duel_bot.gd). What it does is in bot_impl.h.
+// The bot, as godot/bot/ is in Godot, but a simpler one (src/duel_bot.gd). What it does is in bot_impl.h.
 #pragma once
 #include <stdint.h>
 

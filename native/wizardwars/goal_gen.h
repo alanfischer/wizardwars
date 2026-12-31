@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/goal.gd, on src/shared/set_off.gd, whose host is src/entities/tf_goal_base.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/goal.gd, on src/set_off.gd, whose host is godot/entities/tf_goal_base.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // A goal, info_tfgoal or i_t_g: who can set it off, when it does what it is for, and when it is back. A pickup is one. Seconds.
@@ -26,7 +26,7 @@ template <typename Host> struct Goal : Host {
 	real reset_left = Host::lit(0.0);
 	real rest_left = Host::lit(0.0);
 
-	// --- src/shared/set_off.gd's
+	// --- src/set_off.gd's
 
 	// Sets it off, by touch or by another goal; false if it can't be now.
 	bool activate() {
@@ -44,7 +44,7 @@ template <typename Host> struct Goal : Host {
 		return true;
 	}
 
-	// --- src/shared/goal.gd's
+	// --- src/goal.gd's
 
 	// Whether walking into it would set it off.
 	bool touchable() {

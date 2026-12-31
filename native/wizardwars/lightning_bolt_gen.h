@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/lightning_bolt.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/lightning_bolt.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // The lightning bolt, a beam that is there at once, again and again for as long as the trigger is held. Metres and seconds.

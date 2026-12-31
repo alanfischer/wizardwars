@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/rolling_stone.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/rolling_stone.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // The geomancer's rolling stone: it falls, bounces and rolls, and hurts a foe by how fast it is as it hits them. Metres and

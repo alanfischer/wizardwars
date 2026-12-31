@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests what the game shares with its native builds: ./native/tests/run.sh
 #
-# src/shared/*.gd are one copy: Godot runs them, and the native builds the C++ lite-godot's gdsub.py makes of
+# src/*.gd are one copy: Godot runs them, and the native builds the C++ lite-godot's gdsub.py makes of
 # them (native/wizardwars/*_gen.h). This checks that each *_gen.h is what ../tools/gen.sh makes now, the maps'
 # words (../tools/messages.py) and the wizards (../tools/wizards.py) with them, and that FUZZ (400) random
 # scenarios (shared_fuzz.py) play out the same through both. Without Godot (GODOT=path, or godot on the path) it

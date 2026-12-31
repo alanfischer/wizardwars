@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/trigger.gd, whose host is src/shared/shot.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/trigger.gd, whose host is src/shot.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // The trigger: when a weapon fires, from the buttons held and the time that passed.

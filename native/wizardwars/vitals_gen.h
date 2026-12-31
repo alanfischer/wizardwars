@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/vitals.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/vitals.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // The health of whatever can be felled and is no player: a plant, a beast, a thing. It may mend itself, so much every so often.

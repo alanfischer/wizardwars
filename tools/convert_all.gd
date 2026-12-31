@@ -75,7 +75,7 @@ func _convert_all_maps(rotation_only: bool) -> bool:
 	print("Found %d BSP files" % map_files.size())
 
 	# Load MapConverter at runtime so autoloads are available
-	var converter_script = load("res://src/systems/map_converter.gd")
+	var converter_script = load("res://godot/systems/map_converter.gd")
 	var converter := Node.new()
 	converter.set_script(converter_script)
 	root.add_child(converter)
@@ -121,7 +121,7 @@ func _read_mapcycle() -> PackedStringArray:
 func _convert_all_resources() -> bool:
 	print("\n=== Converting Resources (MDL, SPR, WAD, Sky, Sounds) ===")
 
-	var converter_script = load("res://src/systems/resource_converter.gd")
+	var converter_script = load("res://godot/systems/resource_converter.gd")
 	var converter := Node.new()
 	converter.set_script(converter_script)
 	root.add_child(converter)

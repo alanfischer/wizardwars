@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/sacrifice.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/sacrifice.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // The sanomancer's Sacrifice, their own: each foe near is healed past their most, which cures what ails them too, blinded, and left

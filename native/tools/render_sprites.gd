@@ -10,7 +10,7 @@ extends SceneTree
 ## extern/lite-godot/tools/sprites.py describes them: a row for each eighth of a turn round the
 ## model from its front, a column for each frame of its animations.
 
-const BoneMerge = preload("res://src/bone_merge.gd")
+const BoneMerge = preload("res://godot/bone_merge.gd")
 
 const OUT := "res://native/wizardwars/sprites"
 const SS := 4  # rendered this many times finer each way, then averaged down
