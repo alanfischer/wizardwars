@@ -37,7 +37,7 @@ Three consequences, all shipped and all live today:
 
 1. **No corpse ever sleeps.** `demo_ragdoll` Table 2: still awake after 600 ticks (9.6 s).
    Table 3's `asleep` column is `0/1, 0/2, 0/4, 0/8` — every body, every count.
-2. **The game stops corpses on a timer instead.** `src/weapons/tumbling_corpse.gd:45-67`
+2. **The game stops corpses on a timer instead.** `godot/weapons/tumbling_corpse.gd:45-67`
    measures the busiest bone's *displacement* over a 0.5 s window, bakes the pose when it
    travelled under 0.10 m, and hard-stops at 8 s. That entire mechanism exists because hop
    cannot answer "is it resting". It costs the player up to 0.5 s of window granularity on
@@ -292,7 +292,7 @@ into two phases wearing one commit message.
 
 Small, and the whole reason for the phase.
 
-`src/weapons/tumbling_corpse.gd` stops guessing. `_physics_process` (`:374-394`) currently
+`godot/weapons/tumbling_corpse.gd` stops guessing. `_physics_process` (`:374-394`) currently
 runs the window/displacement estimator; it should instead ask the bodies:
 
 ```gdscript
@@ -362,7 +362,7 @@ now legitimately yield two points.
 
 ## Not this phase
 
-- **Ragdoll self-collision.** Still `collision_layer = 0` (`src/systems/ragdoll_builder.gd:76`).
+- **Ragdoll self-collision.** Still `collision_layer = 0` (`godot/systems/ragdoll_builder.gd:76`).
   A limb still passes through the torso. Manifolds make self-collision *affordable to think
   about* but do not enable it, and turning it on is its own playtest.
 - **Continuous manifolds through a swept TOI.** A swept hit stays one point; only resting and

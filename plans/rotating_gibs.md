@@ -86,7 +86,7 @@ problem to the two open bugs; they are unrelated to it.
 
 ## The goal
 
-Delete `src/systems/gib_body.gd` (~95 lines) and let the physics solver tumble
+Delete `godot/systems/gib_body.gd` (~95 lines) and let the physics solver tumble
 gibs, instead of locking their rotation and hand-animating the pose: free tumble
 in the air, log-roll about `(up × v)` on the ground. **Done** — see above.
 

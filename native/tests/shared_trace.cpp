@@ -1,4 +1,4 @@
-// Plays scenarios through the C++ that lite-godot's gdsub.py makes of the game's shared scripts (src/shared/*.gd),
+// Plays scenarios through the C++ that lite-godot's gdsub.py makes of the game's shared scripts (src/*.gd),
 // on a stage that answers what each scenario says is sensed and writes down what the script has it do: the trace
 // shared_trace.gd writes for the GDScript. ./run.sh compares them. The scripts' actors are shared_actors.py's.
 //

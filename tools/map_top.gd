@@ -10,7 +10,7 @@ extends Node3D
 ## place a bot at a world position without knowing anything about the camera. An orthographic
 ## camera makes that mapping a plain linear one, which is the whole reason for using it.
 
-const TopDownFrame = preload("res://src/systems/top_down_frame.gd")
+const TopDownFrame = preload("res://godot/systems/top_down_frame.gd")
 
 const PIXELS_PER_M := 6.0 # resolution of the backdrop
 

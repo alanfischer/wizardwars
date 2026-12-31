@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/thornplant_spell.gd, on src/shared/planter.gd, whose host is src/weapons/planting_weapon.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/thornplant_spell.gd, on src/planter.gd, whose host is godot/weapons/planting_weapon.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // The thornplant, as it is planted, and tended after that. What it does itself is thornplant.gd's. Metres and seconds.
@@ -22,7 +22,7 @@ template <typename Host> struct ThornplantSpell : Host {
 
 	real warned_at = -Host::lit(1.0);
 
-	// --- src/shared/planter.gd's
+	// --- src/planter.gd's
 
 	bool again() {
 		if (warned_at > Host::lit(0.0) && this->now() - warned_at < CONFIRM) {
@@ -35,7 +35,7 @@ template <typename Host> struct ThornplantSpell : Host {
 		return false;
 	}
 
-	// --- src/shared/thornplant_spell.gd's
+	// --- src/thornplant_spell.gd's
 
 	// Whether the press casts anything.
 	bool ready() {

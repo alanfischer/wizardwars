@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/thornplant.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/thornplant.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // The phytomancer's thornplant: it grows, then shoots at whoever it sees, harder and further the more has been made of it; the

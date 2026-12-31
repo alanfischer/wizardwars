@@ -1,4 +1,4 @@
-// A wizard, the player's or the bot's, as src/player.gd is in Godot. What it does is in player_impl.h.
+// A wizard, the player's or the bot's, as godot/player.gd is in Godot. What it does is in player_impl.h.
 #pragma once
 #include <stdint.h>
 #include <string.h>

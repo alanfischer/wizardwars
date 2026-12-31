@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/spawns.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/spawns.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // The map's spawn points: which are in use as a round begins, and which a wizard starts from.

@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/goal_rules.gd, whose host is src/entities/entity_base.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/goal_rules.gd, whose host is godot/entities/entity_base.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // What a goal asks for before it is set off, and what it does to the map's other goals, the scores and the wizards when it is:

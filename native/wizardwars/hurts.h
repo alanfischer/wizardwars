@@ -1,5 +1,5 @@
 // The map's trigger_hurts: the bottom of ww_chasm's chasm, the doors of ww_wstland4's bases. Whom each hurts,
-// and when again, is the game's own GDScript, src/shared/hurt.gd, as the C++ lite-godot's gdsub.py makes
+// and when again, is the game's own GDScript, src/hurt.gd, as the C++ lite-godot's gdsub.py makes
 // of it (hurt_gen.h). This is its body, as trigger_hurt.gd is in Godot.
 #pragma once
 #include <stdint.h>

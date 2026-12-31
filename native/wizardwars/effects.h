@@ -1,4 +1,4 @@
-// How the match looks, as src/effects/ is in Godot: a frame's sprites, and the lights of all that flies, burns and strikes.
+// How the match looks, as godot/effects/ is in Godot: a frame's sprites, and the lights of all that flies, burns and strikes.
 #pragma once
 #include "arena.h"
 #include "draw_list.h"

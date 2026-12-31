@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/ailments.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/ailments.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // What fire, poison and frost leave behind on one wizard: how long, how hard, and when it is over. Seconds.

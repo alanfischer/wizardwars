@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/bolt.gd, whose host is src/projectiles/projectile.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/bolt.gd, whose host is godot/projectiles/projectile.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // What the spells that fly straight and hurt what they hit are: the magic missile (the plain one, the pair Life throws and

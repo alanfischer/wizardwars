@@ -1,4 +1,4 @@
-// What everything of a match shares, as src/game_consts.gd is in Godot: who is who, and the numbers of them all.
+// What everything of a match shares, as godot/game_consts.gd is in Godot: who is who, and the numbers of them all.
 //
 // Lengths are Q16 map units, 40 to the metre; health, mana and the scripts' numbers thousandths.
 #pragma once

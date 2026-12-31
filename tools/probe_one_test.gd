@@ -1,5 +1,5 @@
 extends Node
-## Run ONE suite out of src/tests. The whole suite is minutes of map conversion, which is a long
+## Run ONE suite out of godot/tests. The whole suite is minutes of map conversion, which is a long
 ## way to go for one assertion while chasing a single bug.
 ##
 ##   godot --headless --path . tools/probe_one_test.tscn -- --test=test_liquid_face_doubling
@@ -19,7 +19,7 @@ func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--test="):
 			suite = a.substr(7)
-	var path := "res://src/tests/%s.gd" % suite
+	var path := "res://godot/tests/%s.gd" % suite
 	var script := load(path) as GDScript
 	if script == null:
 		printerr("no such suite: %s" % path)

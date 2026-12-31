@@ -20,7 +20,7 @@ the teams. It runs on macOS, Windows, Linux, Meta Quest (VR) and, against bots, 
 - [Combo Spells](docs/combo_spells.md): the eight two-element spells, and how to earn one by
   clashing staves with a teammate.
 
-A game controller works too, on the desktop and in the browser (`src/systems/gamepad.gd`). The
+A game controller works too, on the desktop and in the browser (`godot/systems/gamepad.gd`). The
 layout is fixed; the keys stay rebindable from the Controls menu.
 
 | Controller | | Controller | |
@@ -86,11 +86,11 @@ The scripts look for Godot at `/Applications/Godot.app` or `~/Applications/Godot
 
 Game flags go after the `--`. The useful ones: `--map`, `--bots <n>`, `--botskill`, `--name`,
 `--team`, `--class`, `--timelimit`, `--scorelimit`, `--fraglimit`, `--mapcycle <file>`,
-`--admin-password` and `--bsp-hulls on|off`. `src/main.gd`'s `_flag_handlers()` is the full
+`--admin-password` and `--bsp-hulls on|off`. `godot/main.gd`'s `_flag_handlers()` is the full
 list, and a mistyped flag is reported rather than ignored.
 
 Maps convert from `.bsp` to a cached `.scn` the first time they load; `./convert.sh` does all
-of them ahead of time. The cache is keyed on `CACHE_VERSION` in `src/systems/map_converter.gd`
+of them ahead of time. The cache is keyed on `CACHE_VERSION` in `godot/systems/map_converter.gd`
 (and `MDL_CACHE_VERSION` in `resource_converter.gd` for models) — bump it when a change alters
 what conversion produces, or stale caches win. Maps are also keyed on a hash of goldsrc-godot's
 source, so a change there reconverts them on its own. `./clean_cache.sh` wipes them.
@@ -117,16 +117,16 @@ web template for extensions, without threads, so the page needs no special heade
 
 The browser plays against bots only, for now. A page can open no UDP socket and listen on nothing,
 so it cannot join a server or be one that others join: "Play vs Bots" hosts a listen server nobody
-can reach (`src/systems/local_only_peer.gd`), with five bots, or as many as `?bots=<n>` on the
+can reach (`godot/systems/local_only_peer.gd`), with five bots, or as many as `?bots=<n>` on the
 page's address asks for. The LAN list, the address box and the renderer choice are hidden.
 
 The page's pack leaves out the maps. `web/pack_maps.gd` writes each map's `.bsp` (or a Blender map's `.glb`) and sidecars to
 `maps/<name>.pck` beside the page, and the WADs to `maps/wads.pck`; when a map is picked the game
-downloads its pack (`src/systems/web_maps.gd`) and converts it in the browser, as any host does.
+downloads its pack (`godot/systems/web_maps.gd`) and converts it in the browser, as any host does.
 That takes about a minute the first time, during which the page does not respond. The browser
 keeps the pack and the converted map, so the next visit starts it at once.
 
-On a phone or tablet the game draws touch controls over the view (`src/systems/touch_controls.gd`,
+On a phone or tablet the game draws touch controls over the view (`godot/systems/touch_controls.gd`,
 taken from Wanderyn's): a stick at the bottom left walks, dragging anywhere else turns, and buttons
 cast, alt-cast, jump, throw a satchel and use; Prev and Next along the top switch spells, beside
 Class and Menu. They show while playing and hide when a menu that joins the `touch_menu` group is
@@ -140,12 +140,13 @@ http (`python3 -m http.server -d build/web`).
 
 | Path | Contents |
 |---|---|
-| `src/` | The game. `main.gd` is the entry point; `systems/` holds the autoloads (networking, goals, spawning, sound, bots…), `wizards/` the classes, `weapons/`, `projectiles/`, `entities/` (GoldSrc entity behaviours), `shared/` (the rules the Game Boy Advance build shares), `bot/`, `tests/` |
+| `src/` | The rules, in GDScript that every build runs ([src/README.md](src/README.md)): what each spell, door and flag does when, and its numbers |
+| `godot/` | The game in Godot. `main.gd` is the entry point; `systems/` holds the autoloads (networking, goals, spawning, sound, bots…), `wizards/` the classes, `weapons/`, `projectiles/`, `entities/` (GoldSrc entity behaviours), `bot/`, `tests/` |
 | `extern/` | The five library submodules, and two for the GBA build: [lite-godot](https://github.com/alanfischer/lite-godot) and the hop-godot it needs |
 | `addons/` | Godot plugins: symlinks into `extern/`, plus TwoVoIP and OpenXR |
 | `maps/`, `models/`, `sounds/`, `sprites/`, `sky/`, `*.wad` | Game assets in their GoldSrc formats |
 | `tools/` | Asset tools (`mdl.py`, `spr.py`, `wad.py`, `bsp.py`), the `*_art.py` generators that made the replacement art, one-off map patches (`ww_*.py`), `probe_*.gd` debug scenes, the terminal renderer (`ascii_view`), and the screenshot scenes behind the README (`readme_shots`) and the player docs (`doc_shots`) |
-| `native/`, `gba/` | The Game Boy Advance build ([gba/README.md](gba/README.md)): the wizards' bodies in C++, running the scripts in `src/shared/`, which the game runs too |
+| `native/`, `gba/` | The Game Boy Advance build ([gba/README.md](gba/README.md)): the wizards' bodies in C++, running the scripts in `src/`, which the game runs too |
 | `web/` | The browser build: `build.sh`, the page (`shell.html`) and the map packer (`pack_maps.gd`) |
 | `plans/`, `TODO.md` | Design notes and open work |
 
@@ -207,9 +208,9 @@ WW_SSH_PORT=22
 ## Running tests
 
 ```bash
-# src/tests runs as a scene so the project's autoloads (GoalSystem, NetworkManager, …)
+# godot/tests runs as a scene so the project's autoloads (GoalSystem, NetworkManager, …)
 # are registered for the tests; a `-s` script main-loop skips autoload setup.
-/Applications/Godot.app/Contents/MacOS/Godot --headless --path . res://src/tests/run_tests.tscn
+/Applications/Godot.app/Contents/MacOS/Godot --headless --path . res://godot/tests/run_tests.tscn
 ```
 
 Or set `GODOT` to override the binary path:
@@ -218,7 +219,7 @@ Or set `GODOT` to override the binary path:
 GODOT=/path/to/Godot ./run_tests.sh
 ```
 
-`native/tests/run.sh` checks that the scripts in `src/shared/` do the same in GDScript and in the C++ the
+`native/tests/run.sh` checks that the scripts in `src/` do the same in GDScript and in the C++ the
 GBA build makes of them. After changing one, run `native/tools/gen.sh`, then it and `make -C gba check`.
 
 Each `extern/*-godot` submodule is its own project and tests itself, so its suite runs in its
@@ -230,7 +231,7 @@ than on every WizardWars test pass.
 Some scripts deliberately have no `class_name` and are reached with `preload` instead:
 
 ```gdscript
-const GameVersion = preload("res://src/systems/game_version.gd")
+const GameVersion = preload("res://godot/systems/game_version.gd")
 ```
 
 A `class_name` only resolves once it is in Godot's global class cache (`.godot/global_script_class_cache.cfg`),
@@ -303,7 +304,7 @@ tints and dims only that share. A map with no `light_environment` has nothing to
 The same share is what a lightstyle on the `light_environment` fades — ww_chasm's PotatoC dusk
 (`SetLightStyle('sky', ...)`) — so a map that names its `light_environment` can fade its sun that
 way whether or not it was compiled onto a style of its own. The dusk and moonlight colours are
-Overcast's (`OvercastSky.scene_light_at`); the night sky swap is in `src/systems/night_mode.gd`.
+Overcast's (`OvercastSky.scene_light_at`); the night sky swap is in `godot/systems/night_mode.gd`.
 
 ## Weather
 
@@ -376,7 +377,7 @@ prop, but any blow (a shot, a spell, a blast, a swing) pops it in a burst of con
 back 20-35 s later. Nothing aims at them: they are `unhunted`, so bots, homing spells and monsters
 look past them.
 
-The server picks the spots, along walls on the bot nav's floor points (`src/systems/holiday_decor.gd`),
+The server picks the spots, along walls on the bot nav's floor points (`godot/systems/holiday_decor.gd`),
 and spawns each group as an ordinary dynamic entity (`holiday_group.gd`) that carries its props'
 recipe; every peer builds the props from that, in code (`holiday_props.gd`), coloured over detail
 layers drawn by `tools/holiday_art.py` and lit by the map's light grid like any model, each with a

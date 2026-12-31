@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The nine wizards (src/wizards/*_wizard.gd) as a table for the native builds: how fast each is, its health, and what it carries.
+"""The nine wizards (godot/wizards/*_wizard.gd) as a table for the native builds: how fast each is, its health, and what it carries.
 
     wizards.py [--check]        native/wizardwars/wizards_gen.h; --check only says whether it is up to date
 
@@ -26,7 +26,7 @@ def one(pattern, text, what):
     return found[0]
 
 
-consts, base = read("src/game_consts.gd"), read("src/wizards/wizard.gd")
+consts, base = read("godot/game_consts.gd"), read("godot/wizards/wizard.gd")
 elements = re.findall(r"^\t([A-Z]+) = (\d+),$", one(r"^enum Element \{\n(.*?)^\}", consts, "Element"), re.M)
 harms = re.findall(r"([A-Z]+) = (\d+)", one(r"^enum DamageType \{(.*?)\}", consts, "DamageType"))
 names = dict(re.findall(r'Element\.([A-Z]+): "([a-z]+)"', one(r"^const ELEMENT_NAMES := \{(.*?)^\}", consts, "ELEMENT_NAMES")))
@@ -35,11 +35,11 @@ labels = dict(re.findall(r'Element\.([A-Z]+): "([A-Za-z]+)"', one(r"^const ELEME
 
 def own_reach(spell):
     """How far a bot uses a spell whose maker doesn't say: a ray as far as it goes, as RayWeapon has it; any other not at all."""
-    script = read(f"src/weapons/{spell.lower()}_weapon.gd") if os.path.exists(os.path.join(ROOT, f"src/weapons/{spell.lower()}_weapon.gd")) else ""
+    script = read(f"godot/weapons/{spell.lower()}_weapon.gd") if os.path.exists(os.path.join(ROOT, f"godot/weapons/{spell.lower()}_weapon.gd")) else ""
     if "extends RayWeapon" not in script:
         return 0
-    one(r"^\t(bot_range = REACH)", read("src/weapons/ray_weapon.gd"), "RayWeapon")
-    return float(one(r"^const REACH := ([\d.]+)", read("src/shared/ray.gd"), "ray.gd"))
+    one(r"^\t(bot_range = REACH)", read("godot/weapons/ray_weapon.gd"), "RayWeapon")
+    return float(one(r"^const REACH := ([\d.]+)", read("src/ray.gd"), "ray.gd"))
 
 
 def carried(script, item, what):
@@ -57,7 +57,7 @@ def carried(script, item, what):
 
 spells, rows = ["STAFF"], []
 for element, number in elements:
-    path = f"src/wizards/{names[element]}_wizard.gd"
+    path = f"godot/wizards/{names[element]}_wizard.gd"
     script = read(path)
     listed = one(r"^\tweapons = \[(.*?)\]$", script, path)
     weapons = []
@@ -72,8 +72,8 @@ for element, number in elements:
     speed, health = (float(one(rf"^\t{k} = ([\d.]+)", script, f"{path}: {k}")) for k in ("speed_multiplier", "max_health"))
     rows.append(f'\t{{ "{labels[element].upper()}", "{names[element].capitalize()}", {round(speed * 1000)}, {round(health * 1000)}, {len(weapons)},\n'
                 f'\t  {{ {", ".join(weapons)} }} }},')
-# The bear a geomancer can be (EarthWizard.make_bear_loadout), its numbers src/shared/bear.gd's: a bite in the staff's slot, and the way back.
-earth, bear = read("src/wizards/earth_wizard.gd"), read("src/shared/bear.gd")
+# The bear a geomancer can be (EarthWizard.make_bear_loadout), its numbers src/bear.gd's: a bite in the staff's slot, and the way back.
+earth, bear = read("godot/wizards/earth_wizard.gd"), read("src/bear.gd")
 made = dict(re.findall(r"var (\w+) := (\w+)Weapon\.new\(\)", one(r"^func make_bear_loadout\(.*?\n(.*)", earth, "make_bear_loadout")))
 carries = [re.sub(r"(?<!^)(?=[A-Z])", "_", made[k]).upper() for k in one(r"^\treturn \[(bite, spell)\]$", earth, "make_bear_loadout").split(", ")]
 spells += [s for s in carries if s not in spells]
@@ -82,7 +82,7 @@ bear_row = (f'inline constexpr wizard bear = {{ "BEAR", "Bear", {round(speed * 1
             f'\t{{ {", ".join(f"{{ {s}, harm::PHYSICAL, 0 }}" for s in carries)} }} }};')
 most = max(row.count("{") - 2 for row in rows)
 text = "\n".join([
-    "// Made by native/tools/wizards.py from src/wizards/*_wizard.gd: edit those, not this. Numbers are thousandths.", "#pragma once", "#include <stdint.h>", "",
+    "// Made by native/tools/wizards.py from godot/wizards/*_wizard.gd: edit those, not this. Numbers are thousandths.", "#pragma once", "#include <stdint.h>", "",
     "namespace wizards {", "",
     "// GameConsts.Element, from 0.", f"enum element : uint8_t {{ {', '.join(e for e, _ in elements)}, elements }};",
     "// GameConsts.DamageType.", f"enum class harm : uint8_t {{ {', '.join(h for h, _ in harms)} }};",

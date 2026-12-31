@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/charge.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/charge.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // A spell that is held to charge and cast by letting go, the Spot Bolt: how long it has been, what that is worth, and what

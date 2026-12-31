@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/living.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/living.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // A wizard's health, and their way back from death. Seconds.

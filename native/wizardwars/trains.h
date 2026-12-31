@@ -1,6 +1,6 @@
 // The map's trains, its func_trains, along their path_corners. When one sets off, for where, how fast and how long it
-// waits is the game's own GDScript, src/shared/train.gd, as the C++ lite-godot's gdsub.py makes of it
-// (train_gen.h). This is its body, as src/entities/func_train.gd is in Godot: it slides the engine's brush entity, with
+// waits is the game's own GDScript, src/train.gd, as the C++ lite-godot's gdsub.py makes of it
+// (train_gen.h). This is its body, as godot/entities/func_train.gd is in Godot: it slides the engine's brush entity, with
 // whoever stands on it (pushers.h).
 //
 // Left out: its sounds. No map here gives a train any.

@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/comet_spell.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/comet_spell.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // The archmage's comet, as it is cast: whom it is for. What the comet does is comet.gd's. Metres and seconds.

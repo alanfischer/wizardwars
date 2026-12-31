@@ -32,7 +32,7 @@ func _ready() -> void:
 	shooter.name = "ReadmeShooter"
 	shooter.set_meta("active", true)
 	get_tree().root.add_child.call_deferred(shooter)
-	get_tree().change_scene_to_file.call_deferred("res://src/main.tscn")
+	get_tree().change_scene_to_file.call_deferred("res://godot/main.tscn")
 
 
 func _enter_tree() -> void:

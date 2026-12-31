@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/blow.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/blow.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // A staff's blow.

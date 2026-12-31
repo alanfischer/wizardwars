@@ -1,4 +1,4 @@
-// What the match says on the screen, as src/systems/hud.gd does in Godot.
+// What the match says on the screen, as godot/systems/hud.gd does in Godot.
 #pragma once
 #include "arena.h"
 #include "caption.h"

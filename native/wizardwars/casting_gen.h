@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/casting.gd, whose host is src/shared/shot.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/casting.gd, whose host is src/shot.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // Casting: what a spell asks of a wizard's mana, and takes. One that lasts for as long as it is held, the rays, Levitate and

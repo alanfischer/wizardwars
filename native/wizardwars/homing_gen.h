@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/homing.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/homing.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // How what seeks someone finds them and turns to them. It keeps to the one it found till they are dead or gone. Metres, seconds

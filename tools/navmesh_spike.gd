@@ -30,8 +30,8 @@ extends Node3D
 ## trusting that as an oracle, confirm those cells are genuinely standable rather than wall tops
 ## or surfaces under water -- that check has not been done.
 
-const WaypointGraph = preload("res://src/bot/waypoint_graph.gd")
-const WaypointBake = preload("res://src/bot/waypoint_bake.gd")
+const WaypointGraph = preload("res://godot/bot/waypoint_graph.gd")
+const WaypointBake = preload("res://godot/bot/waypoint_bake.gd")
 const BAKE_WARMUP_SEC: float = WaypointBake.BAKE_WARMUP_SEC
 
 const AGENT_HEIGHT := 0.05   # hull 1 already accounts for the player's height and width, so the
@@ -102,7 +102,7 @@ func _run() -> void:
 		# Exactly what main.gd does before loading, so a trigger_auto's spawn delay collapses and
 		# round-start actually happens. Without it the warm-up is 60s of an idle map.
 		TriggerRelay.bake_fast_forward = true
-		var main = load("res://src/main.tscn").instantiate()
+		var main = load("res://godot/main.tscn").instantiate()
 		tree.root.add_child(main)
 		tree.current_scene = main
 		var w := 0.0

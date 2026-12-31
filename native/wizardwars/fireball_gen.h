@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/fireball.gd, whose host is src/projectiles/projectile.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/fireball.gd, whose host is godot/projectiles/projectile.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // What a fireball is: its numbers, how long it flies and what its burst does. Metres and seconds.

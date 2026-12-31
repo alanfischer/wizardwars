@@ -104,7 +104,7 @@ rm -f default_server.txt   # the page cannot join a server yet
 mkdir -p build/web
 touch build/.gdignore   # keep the export out of the project's import
 
-# The map sources the page downloads one map at a time (src/systems/web_maps.gd), packed outside the
+# The map sources the page downloads one map at a time (godot/systems/web_maps.gd), packed outside the
 # project so the run neither imports it nor starts its autoloads; the list of them rides in the
 # page's own pack as res://web_maps.txt.
 rm -rf build/web/maps

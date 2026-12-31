@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/hurt.gd, on src/shared/gate.gd, whose host is src/entities/entity_base.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/hurt.gd, on src/gate.gd, whose host is godot/entities/entity_base.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // A trigger_hurt: whom it hurts, and when. Seconds.
@@ -24,14 +24,14 @@ template <typename Host> struct Hurt : Host {
 	bool occupied = false; // someone was inside at the last, or has come in since: else there is nothing to do
 	bool fired = false;
 
-	// --- src/shared/gate.gd's
+	// --- src/gate.gd's
 
 	// Whether it is for a wizard of side_of.
 	bool lets_in(int32_t side_of) {
 		return team_no == 0 || side_of == ANY_SIDE || side_of == team_no;
 	}
 
-	// --- src/shared/hurt.gd's
+	// --- src/hurt.gd's
 
 	void set_delay(real seconds) {
 		delay = (seconds > Host::lit(0.0) ? seconds : DEFAULT_DELAY);

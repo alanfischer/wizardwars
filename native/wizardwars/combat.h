@@ -1,4 +1,4 @@
-// What hurts and what shoves, as src/systems/combat.gd is in Godot: the arena's lines, blasts and blows.
+// What hurts and what shoves, as godot/systems/combat.gd is in Godot: the arena's lines, blasts and blows.
 #pragma once
 #include "arena.h"
 #include "loop.h"

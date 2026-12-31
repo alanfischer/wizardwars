@@ -1,4 +1,4 @@
-// Made by native/tools/wizards.py from src/wizards/*_wizard.gd: edit those, not this. Numbers are thousandths.
+// Made by native/tools/wizards.py from godot/wizards/*_wizard.gd: edit those, not this. Numbers are thousandths.
 #pragma once
 #include <stdint.h>
 

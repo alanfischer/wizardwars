@@ -2,7 +2,7 @@
 # Generate bot-navigation waypoint graphs for maps that ship no hand-authored .HPB_wpt file.
 #
 # For each such map this runs the engine headless in --bake-waypoints mode (see
-# src/bot/waypoint_bake.gd): it loads the map, samples a walkable node/edge graph from the
+# godot/bot/waypoint_bake.gd): it loads the map, samples a walkable node/edge graph from the
 # collision world with WaypointBaker, and writes maps/waypoints/<map>.gen_wpt. Bots then get
 # real A* pathing on those maps instead of the reactive whisker fallback that traps them.
 #

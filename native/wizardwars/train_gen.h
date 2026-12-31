@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/train.gd, whose host is src/entities/func_door_base.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/train.gd, whose host is godot/entities/func_door_base.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // A func_train: where it goes next along its corners, how fast, when it waits, and what setting it off does (GoldSrc's

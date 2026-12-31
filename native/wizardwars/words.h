@@ -1,5 +1,5 @@
 // The map's words, for the HUD: a message token's from the game's own table (messages_gen.h), or the text the
-// map has itself, as GoalMessages.translate (src/entities/goal_messages.gd) makes them. The font is upper case.
+// map has itself, as GoalMessages.translate (godot/entities/goal_messages.gd) makes them. The font is upper case.
 #pragma once
 #include <string.h>
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The words behind the maps' message tokens ("#2fort_your_flag_taken"), from the game's own table
-(src/entities/goal_messages.gd), as C++ for the native builds.
+(godot/entities/goal_messages.gd), as C++ for the native builds.
 
     messages.py [--check]        native/wizardwars/messages_gen.h; --check only says whether it is up to date
 """
@@ -9,7 +9,7 @@ import re
 import sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")
-SCRIPT, OUT = "src/entities/goal_messages.gd", "native/wizardwars/messages_gen.h"
+SCRIPT, OUT = "godot/entities/goal_messages.gd", "native/wizardwars/messages_gen.h"
 
 with open(os.path.join(ROOT, SCRIPT)) as f:
     table = re.search(r"const TOKENS := \{(.*?)\n\}", f.read(), re.S).group(1)

@@ -66,7 +66,7 @@ SRV_PID=""
 
 cleanup() {
     [ -n "$SRV_PID" ] && kill "$SRV_PID" 2>/dev/null; wait "$SRV_PID" 2>/dev/null
-    # run.sh execs Godot, so the usual "res://src/main" pattern matches nothing (see the dev notes).
+    # run.sh execs Godot, so the usual "res://godot/main" pattern matches nothing (see the dev notes).
     pkill -f "Godot.*--server" 2>/dev/null
     if [ "$KEEP" = 1 ]; then echo "logs kept in: $OUT"; else rm -rf "$OUT"; fi
 }

@@ -1,4 +1,4 @@
-// Lengths and ways, as src/geom_util.gd is in Godot: Q16 map units, 40 to the metre, and ways of a length of 1 in Q14.
+// Lengths and ways, as godot/geom_util.gd is in Godot: Q16 map units, 40 to the metre, and ways of a length of 1 in Q14.
 #pragma once
 #include <stdint.h>
 #include <string.h>

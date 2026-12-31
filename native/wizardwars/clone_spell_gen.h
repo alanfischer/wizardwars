@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/clone_spell.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/clone_spell.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // The aeromancer's clone, as it is cast: the caster, running, turns an eighth of a turn to one side, and a likeness of them

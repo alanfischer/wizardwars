@@ -24,7 +24,7 @@ Two things compound, and they need separating because only one of them is this p
 
 1. **No angular limits.** The fold itself. Everything below.
 2. **No self-collision.** Bones are `collision_layer = 0`, `collision_mask = MASK_WORLD`
-   (`src/systems/ragdoll_builder.gd:76-77`), so a limb passes through the torso as well as
+   (`godot/systems/ragdoll_builder.gd:76-77`), so a limb passes through the torso as well as
    through every other limb. Nothing geometric resists the fold either. See *Not this phase*.
 
 **The trap, up front:** you cannot fix this by changing one line in the builder.
@@ -135,7 +135,7 @@ node's inspector shows degrees.
 
 ## The game side
 
-`src/systems/ragdoll_builder.gd:69` becomes `PhysicalBone3D.JOINT_TYPE_CONE` (which is enum
+`godot/systems/ragdoll_builder.gd:69` becomes `PhysicalBone3D.JOINT_TYPE_CONE` (which is enum
 value `2`; the node's name for it is `CONE`, not `CONE_TWIST`), plus a per-joint table.
 
 **The bone axis is free.** GoldSrc bones run down their own local **+X** — the hitbox dump

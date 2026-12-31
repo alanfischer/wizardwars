@@ -17,7 +17,7 @@ extends Node
 ## `--write-movie out.avi --fixed-fps 30`. SHOT_TAIL (s) keeps a shot running past its last frame.
 
 const InputCommand = preload("res://addons/pmove/input_command.gd")
-const ServerRequests = preload("res://src/systems/server_requests.gd")
+const ServerRequests = preload("res://godot/systems/server_requests.gd")
 const E := GameConsts.Element
 
 ## GoldSrc units. The deck is z -64, x -100..100, y -450..450.
@@ -115,7 +115,7 @@ func _ready() -> void:
 	shooter.name = "DocShooter"
 	shooter.set_meta("active", true)
 	get_tree().root.add_child.call_deferred(shooter)
-	get_tree().change_scene_to_file.call_deferred("res://src/main.tscn")
+	get_tree().change_scene_to_file.call_deferred("res://godot/main.tscn")
 
 
 func _enter_tree() -> void:

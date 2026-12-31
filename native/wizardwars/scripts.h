@@ -1,5 +1,5 @@
 // The maps' own scripts, their potatoc entities. What the language means is the game's own GDScript,
-// src/shared/potatoc.gd, as the C++ lite-godot's gdsub.py makes of it (potatoc_gen.h). This is its body, as
+// src/potatoc.gd, as the C++ lite-godot's gdsub.py makes of it (potatoc_gen.h). This is its body, as
 // potatoc.gd is in Godot: the text while it runs, and the variables. What the functions do is chains.h's.
 #pragma once
 #include <stdint.h>

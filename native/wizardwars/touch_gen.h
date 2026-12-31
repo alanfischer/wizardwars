@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/touch.gd, on src/shared/gate.gd, whose host is src/entities/entity_base.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/touch.gd, on src/gate.gd, whose host is godot/entities/entity_base.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // A trigger_multiple or trigger_once: whose touch fires it, and when again. Seconds.
@@ -21,14 +21,14 @@ template <typename Host> struct Touch : Host {
 	bool fired = false;
 	real rest_left = Host::lit(0.0);
 
-	// --- src/shared/gate.gd's
+	// --- src/gate.gd's
 
 	// Whether it is for a wizard of side_of.
 	bool lets_in(int32_t side_of) {
 		return team_no == 0 || side_of == ANY_SIDE || side_of == team_no;
 	}
 
-	// --- src/shared/touch.gd's
+	// --- src/touch.gd's
 
 	void set_wait(real seconds) {
 		wait = (seconds > Host::lit(0.0) ? seconds : DEFAULT_WAIT);

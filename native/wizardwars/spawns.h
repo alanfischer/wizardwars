@@ -1,5 +1,5 @@
 // The map's spawn points. Which are in use as a round begins, and which one a wizard gets, is the game's own
-// GDScript, src/shared/spawns.gd, as the C++ lite-godot's gdsub.py makes of it (spawns_gen.h). This is its
+// GDScript, src/spawns.gd, as the C++ lite-godot's gdsub.py makes of it (spawns_gen.h). This is its
 // body, as spawn_system.gd is in Godot.
 #pragma once
 #include <stdint.h>

@@ -7,7 +7,7 @@ geometry you *walk*, so a `func_plat` / `func_platrot` is invisible to it: the
 deck is sampled wherever it happens to be resting, the level it serves is not
 connected to it, and no edge in the graph ever says "stand here and wait".
 
-This is not the same as the door handling already in `src/bot/waypoint_bake.gd`,
+This is not the same as the door handling already in `godot/bot/waypoint_bake.gd`,
 which fast-forwards `BAKE_WARMUP_SEC` of round start and then deletes doors still
 shut. That works because a door's two states are *open* and *closed* — one of them
 is the play-time topology. A lift's two states are both real and the bot has to

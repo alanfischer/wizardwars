@@ -1,4 +1,4 @@
-// What casting each spell does, as src/weapons/ is in Godot, but for the beams (beam_system.h).
+// What casting each spell does, as godot/weapons/ is in Godot, but for the beams (beam_system.h).
 #pragma once
 #include "arena.h"
 #include "burst_gen.h"

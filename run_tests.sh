@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs WizardWars' own test suite (src/tests/run_tests.tscn) and exits non-zero if it fails.
+# Runs WizardWars' own test suite (godot/tests/run_tests.tscn) and exits non-zero if it fails.
 # It boots as a scene, not a `-s` script main-loop, so the project's autoloads (Log,
 # NetworkManager, …) are registered and usable by tests.
 #
@@ -36,7 +36,7 @@ trap 'rm -f override.cfg' EXIT
 
 status=0
 log="$(mktemp)"
-if ! "$GODOT" --headless --path . res://src/tests/run_tests.tscn 2>&1 | tee "$log"; then
+if ! "$GODOT" --headless --path . res://godot/tests/run_tests.tscn 2>&1 | tee "$log"; then
     status=1   # pipefail: this is Godot's status, not tee's
 fi
 

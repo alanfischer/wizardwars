@@ -1,8 +1,8 @@
 extends Node
 ## Throwaway: boot the real game with bots and film it from above.
 ##   REC_SECONDS=40 godot --path . res://tools/topview_test.tscn -- --server --map ww_storm
-const Top = preload("res://src/systems/top_view_recorder.gd")
-const Rec = preload("res://src/systems/match_recorder.gd")
+const Top = preload("res://godot/systems/top_view_recorder.gd")
+const Rec = preload("res://godot/systems/match_recorder.gd")
 func _ready() -> void: _run.call_deferred()
 func _carried() -> Array:
 	var out: Array = []
@@ -13,7 +13,7 @@ func _carried() -> Array:
 
 func _run() -> void:
 	var tree := get_tree()
-	var main = load("res://src/main.tscn").instantiate()
+	var main = load("res://godot/main.tscn").instantiate()
 	tree.root.add_child(main); tree.current_scene = main
 	var w := 0.0
 	while w < 240.0 and not bool(main.get("_game_active")):

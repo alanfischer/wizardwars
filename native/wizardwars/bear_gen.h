@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/bear.gd, which is its own host: edit
+// Made by lite-godot's tools/gdsub.py from src/bear.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // The geomancer as a bear: slower, harder to kill, with a bite for a staff, for as long as the mana lasts. Metres and seconds.

@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from src/shared/seeker.gd, whose host is src/projectiles/projectile.gd: edit
+// Made by lite-godot's tools/gdsub.py from src/seeker.gd, whose host is godot/projectiles/projectile.gd: edit
 // those, not this. gdsub.py --check says whether it is up to date.
 //
 // The spells that fly after someone: the necromancer's skull, which goes off, and the geomancer's bird, which strikes and
