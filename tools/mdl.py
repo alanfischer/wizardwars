@@ -307,6 +307,8 @@ class Mdl:
         new_textures: {index: (width, height, pixels, palette)}; the name and flags stay.
         new_meshes: {index: (verts, vert_bones, norms, norm_bones, skinref, tris)}, coordinates
         bone-local and triangles as write() has them, their indices into these lists.
+        An index past the last texture or mesh adds one, a texture as (..., palette, name): it is
+        the same in every skin family.
         """
         d = self.data
         get = lambda fmt, off: struct.unpack_from("<" + fmt, d, off)
@@ -388,9 +390,16 @@ class Mdl:
                             raise ValueError("%s: too much motion for one sequence" % seq["label"])
                         struct.pack_into("<H", out, entry + ch * 2, offset)
 
-        tex_at = put(d[self.textureindex:self.textureindex + self.numtextures * 80])
-        head[11] = tex_at
-        head[15] = put(d[head[15]:head[15] + head[13] * head[14] * 2])
+        textures = self.numtextures + sum(i >= self.numtextures for i in new_textures)
+        table = bytearray(d[self.textureindex:self.textureindex + self.numtextures * 80])
+        families = [get("%dh" % head[13], head[15] + f * head[13] * 2) for f in range(head[14])]
+        for i in range(self.numtextures, textures):
+            table += new_textures[i][4].encode("latin1")[:63].ljust(64, b"\0") + bytes(16)
+        tex_at = put(table)
+        head[10], head[11] = textures, tex_at
+        width = max(head[13], textures) if textures > self.numtextures else head[13]
+        head[15] = put(b"".join(struct.pack("<%dh" % width, *f, *range(head[13], width)) for f in families))
+        head[13] = width
 
         (part,) = self.bodyparts
         (sm,) = part["models"]
@@ -401,7 +410,8 @@ class Mdl:
         struct.pack_into("<i", out, part_at + 72, model_at)
         verts, vbone, norms, nbone, runs, meshes = [], bytearray(), [], bytearray(), [], []
         old = (self.verts(sm), self.vert_bone(sm), self.norms(sm), self.norm_bone(sm))
-        for i, mesh in enumerate(self.meshes(sm)):
+        had = self.meshes(sm)
+        for i, mesh in enumerate(had + [None] * sum(i >= len(had) for i in new_meshes)):
             if i in new_meshes:
                 v, vb, n, nb, skinref, tris = new_meshes[i]
                 base = (len(verts), len(norms))
@@ -447,12 +457,12 @@ class Mdl:
         struct.pack_into("<2i", out, model_at + 104, 0, 0)
 
         head[12] = len(out)
-        for i in range(self.numtextures):
-            o = self.textureindex + i * 80
-            w, h, index = get("3i", o + 68)
-            pixels, palette = d[index:index + w * h], d[index + w * h:index + w * h + 768]
+        for i in range(textures):
             if i in new_textures:
-                w, h, pixels, palette = new_textures[i]
+                w, h, pixels, palette = new_textures[i][:4]
+            else:
+                w, h, index = get("3i", self.textureindex + i * 80 + 68)
+                pixels, palette = d[index:index + w * h], d[index + w * h:index + w * h + 768]
             struct.pack_into("<3i", out, tex_at + i * 80 + 68, w, h, put(bytes(pixels) + bytes(palette)))
         pad()
         struct.pack_into("<26i", out, 140, *head)
