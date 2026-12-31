@@ -22,9 +22,9 @@
 		]
 	],
 	"below": 0,
-	"cell": 168,
+	"cell": 210,
 	"dirs": 1,
-	"reach": 1.5,
+	"reach": 1.875,
 	"screen": true,
 	"span": 0.0
 }
