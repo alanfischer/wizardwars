@@ -5,8 +5,9 @@ Like the .bsp maps, the view models under `models/` are shipped binaries we edit
 studiomdl is a Windows tool and the .qc/.smd sources live outside the repo, so a fix has to
 be byte surgery on the compiled file. Everything here is therefore offset-preserving --
 vertices, normals and their bone assignments are rewritten where they already sit, never
-resized -- which keeps every other offset in the header valid. The one exception is `write()`,
-which builds a static model from nothing (tools/model_art.py's replacements).
+resized -- which keeps every other offset in the header valid. The exceptions are `write()`,
+which builds a static model from nothing (tools/model_art.py's replacements), and `remake()`,
+which writes a model out again with some of its meshes and skins replaced (tools/hand_art.py's).
 
 A GoldSrc skin is rigid: one bone per vertex, no weights. Vertex and normal coordinates are
 stored in that bone's local space, relative to the bone's DEFAULT pose (`bone.value[]`), not
@@ -295,6 +296,168 @@ class Mdl:
 
     def save(self, path=None):
         open(path or self.path, "wb").write(bytes(self.data))
+
+    def remake(self, new_bones, new_textures, new_meshes):
+        """This model with bones added, and some skins and meshes replaced, as a new file's bytes.
+        Everything else -- the other meshes' triangles, the bones' motion, events, hit boxes,
+        attachments, skin families -- is copied as it stands. One bodypart of one submodel only.
+
+        new_bones: (name, parent, pos, rot) added after the ones there are; pos and rot are
+        {sequence index: frames x 3} and, under None, the rest value.
+        new_textures: {index: (width, height, pixels, palette)}; the name and flags stay.
+        new_meshes: {index: (verts, vert_bones, norms, norm_bones, skinref, tris)}, coordinates
+        bone-local and triangles as write() has them, their indices into these lists.
+        """
+        d = self.data
+        get = lambda fmt, off: struct.unpack_from("<" + fmt, d, off)
+        head = list(get("26i", 140))
+        out = bytearray(d[:244])
+
+        def pad():
+            out.extend(b"\0" * (-len(out) % 4))
+
+        def put(data):
+            pad()
+            at = len(out)
+            out.extend(data)
+            return at
+
+        total = self.numbones + len(new_bones)
+        seqs = self.sequences()
+        # A new bone's channels are 16-bit steps from its rest value, as fine as their range allows.
+        bones = bytearray(d[self.boneindex:self.boneindex + self.numbones * _BONE_SIZE])
+        scales = []
+        for name, parent, pos, rot in new_bones:
+            rest = [*pos[None], *rot[None]]
+            scale = []
+            for ch in range(6):
+                src = pos if ch < 3 else rot
+                reach = max((abs(f[ch % 3] - rest[ch]) for i in range(len(seqs)) for f in src[i]), default=0)
+                scale.append(max(reach / 32000.0, 1e-7))
+            scales.append(scale)
+            bones += name.encode("latin1")[:31].ljust(32, b"\0")
+            bones += struct.pack("<ii6i6f6f", parent, 0, *[-1] * 6, *rest, *scale)
+        head[0], head[1] = total, put(bones)
+        head[3] = put(d[head[3]:head[3] + head[2] * 24])
+        head[5] = put(d[head[5]:head[5] + head[4] * _HITBOX_SIZE])
+        head[19] = put(d[head[19]:head[19] + head[18] * 88])
+
+        seq_at = put(d[self.seqindex:self.seqindex + self.numseq * _SEQ_SIZE])
+        head[7] = seq_at
+        head[9] = put(d[head[9]:head[9] + head[8] * 104])
+        for i, seq in enumerate(seqs):
+            if seq["seqgroup"]:
+                raise ValueError("%s: a sequence in another file" % seq["label"])
+            o = self.seqindex + i * _SEQ_SIZE
+            numevents, eventindex, frames, numpivots, pivotindex = get("5i", o + 48)
+            struct.pack_into("<i", out, seq_at + i * _SEQ_SIZE + 52, put(d[eventindex:eventindex + numevents * 76]))
+            struct.pack_into("<i", out, seq_at + i * _SEQ_SIZE + 64, put(d[pivotindex:pivotindex + numpivots * 20]))
+            table = put(bytearray(seq["numblends"] * total * 12))
+            struct.pack_into("<i", out, seq_at + i * _SEQ_SIZE + 124, table)
+            for blend in range(seq["numblends"]):
+                for b in range(total):
+                    entry = table + (blend * total + b) * 12
+                    for ch in range(6):
+                        if b < self.numbones:
+                            old = seq["animindex"] + (blend * self.numbones + b) * 12
+                            off = get("6H", old)[ch]
+                            if not off:
+                                continue
+                            start = p = old + off
+                            left = frames
+                            while left > 0:
+                                valid, count = d[p], d[p + 1]
+                                p += 2 + valid * 2
+                                if count == 0:
+                                    break
+                                left -= count
+                            run = d[start:p]
+                        else:
+                            _, _, pos, rot = new_bones[b - self.numbones]
+                            src = pos if ch < 3 else rot
+                            steps = [round((f[ch % 3] - src[None][ch % 3]) / scales[b - self.numbones][ch]) for f in src[i]]
+                            if not any(steps):
+                                continue
+                            run = b""
+                            for k in range(0, frames, 255):
+                                part = steps[k:k + 255]
+                                run += struct.pack("<BB%dh" % len(part), len(part), len(part), *part)
+                        out.extend(run)
+                        offset = len(out) - len(run) - entry
+                        if offset > 0xFFFF:
+                            raise ValueError("%s: too much motion for one sequence" % seq["label"])
+                        struct.pack_into("<H", out, entry + ch * 2, offset)
+
+        tex_at = put(d[self.textureindex:self.textureindex + self.numtextures * 80])
+        head[11] = tex_at
+        head[15] = put(d[head[15]:head[15] + head[13] * head[14] * 2])
+
+        (part,) = self.bodyparts
+        (sm,) = part["models"]
+        part_at = put(d[self.bodypartindex:self.bodypartindex + 76])
+        head[17] = part_at
+        old_model = get("i", self.bodypartindex + 72)[0]
+        model_at = put(d[old_model:old_model + _MODEL_SIZE])
+        struct.pack_into("<i", out, part_at + 72, model_at)
+        verts, vbone, norms, nbone, runs, meshes = [], bytearray(), [], bytearray(), [], []
+        old = (self.verts(sm), self.vert_bone(sm), self.norms(sm), self.norm_bone(sm))
+        for i, mesh in enumerate(self.meshes(sm)):
+            if i in new_meshes:
+                v, vb, n, nb, skinref, tris = new_meshes[i]
+                base = (len(verts), len(norms))
+                verts += v
+                vbone += bytes(vb)
+                norms += n
+                nbone += bytes(nb)
+                run = b"".join(struct.pack("<h", 3) + b"".join(
+                    struct.pack("<4h", c[0] + base[0], c[1] + base[1], c[2], c[3]) for c in t) for t in tris)
+                meshes.append([len(tris), skinref, len(n), run + b"\0\0"])
+                continue
+            seen = ({}, {})
+            run = bytearray()
+            p = mesh["triindex"]
+            while True:
+                (cmd,) = get("h", p)
+                p += 2
+                run += struct.pack("<h", cmd)
+                if cmd == 0:
+                    break
+                for _ in range(abs(cmd)):
+                    vi, ni, s, t = get("4h", p)
+                    p += 8
+                    if vi not in seen[0]:
+                        seen[0][vi] = len(verts)
+                        verts.append(old[0][vi])
+                        vbone.append(old[1][vi])
+                    if ni not in seen[1]:
+                        seen[1][ni] = len(norms)
+                        norms.append(old[2][ni])
+                        nbone.append(old[3][ni])
+                    run += struct.pack("<4h", seen[0][vi], seen[1][ni], s, t)
+            meshes.append([mesh["numtris"], mesh["skinref"], len(seen[1]), bytes(run)])
+        if max(len(verts), len(norms)) > 0x7FFF:
+            raise ValueError("more vertices than a triangle can name")
+        vertinfo, norminfo = put(vbone), put(nbone)
+        vertindex = put(b"".join(struct.pack("<3f", *v) for v in verts))
+        normindex = put(b"".join(struct.pack("<3f", *n) for n in norms))
+        starts = [put(m[3]) for m in meshes]
+        mesh_at = put(b"".join(struct.pack("<5i", m[0], at, m[1], m[2], 0) for m, at in zip(meshes, starts)))
+        struct.pack_into("<8i", out, model_at + 72, len(meshes), mesh_at, len(verts), vertinfo, vertindex,
+                         len(norms), norminfo, normindex)
+        struct.pack_into("<2i", out, model_at + 104, 0, 0)
+
+        head[12] = len(out)
+        for i in range(self.numtextures):
+            o = self.textureindex + i * 80
+            w, h, index = get("3i", o + 68)
+            pixels, palette = d[index:index + w * h], d[index + w * h:index + w * h + 768]
+            if i in new_textures:
+                w, h, pixels, palette = new_textures[i]
+            struct.pack_into("<3i", out, tex_at + i * 80 + 68, w, h, put(bytes(pixels) + bytes(palette)))
+        pad()
+        struct.pack_into("<26i", out, 140, *head)
+        struct.pack_into("<i", out, 72, len(out))
+        return bytes(out)
 
 
 def write(path, name, textures, submodels):
