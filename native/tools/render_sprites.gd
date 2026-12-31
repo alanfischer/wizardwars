@@ -16,10 +16,10 @@ const OUT := "res://native/wizardwars/sprites"
 const SS := 4  # rendered this many times finer each way, then averaged down
 const CELL := 80  # a wizard's cell, SPAN metres of it
 const SPAN := 2.4
-const HELD_CELL := 168  # the hand's cell: HELD_REACH times the view's height, so as wide as the view
-const HELD_REACH := 1.5
+const HELD_CELL := 210  # the hand's cell: HELD_REACH times the view's height, so as wide as the view
+const HELD_REACH := VIEW_ASPECT
 const VIEW_FOV := 75.0  # local_player.tscn's camera, top to bottom
-const VIEW_ASPECT := 1.5  # the GBA's screen
+const VIEW_ASPECT := 240.0 / 128.0  # the GBA's view, over its strip of text
 const MODEL_CENTRE := 0.9  # a model's origin is this far over its feet
 const MODEL_FRONT := -PI / 2.0  # turns a model's front, its +X, to +Z
 
